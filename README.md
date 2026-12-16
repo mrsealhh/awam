@@ -4,7 +4,7 @@
 
 - 名称：**Awam**（Awa Task Manager 的短名，读作 “A-wam”）
 - 许可证：[MIT](LICENSE)
-- 界面框架：AwAUI 0.2.16 · 纯 C# code-first · 无 XAML / 无 `.awaui` 标记
+- 界面框架：AwAUI 0.2.19 · 纯 C# code-first · 无 XAML / 无 `.awaui` 标记 · 包版本由 `Directory.Packages.props` 集中管理
 - 运行环境：Windows 10 22H2+ / Windows 11 · .NET 10（`net10.0-windows`）· 支持 NativeAOT 发布
 - 仓库：<https://github.com/mrsealhh/awam>
 - 当前版本：**v0.7.0** —— 对标 Argus 的进程图标全量异步解析（实时模式全部可访问 exe 的真实图标，不再只有应用根行）、裁边后的全幅青绿脉冲应用图标、单实例限制（再次启动唤醒并前置已有窗口）、任务栏托盘实时状态图标（CPU 负载条 + 基础性能 tooltip）与右键菜单（显示主窗口、CPU/内存/GPU/磁盘/网络、暂停/继续、设置、退出）
@@ -75,8 +75,8 @@
 - **进程图标（Argus）**：`crates/argus-core/src/meta.rs` 的 `MetaStore` 以可执行文件路径为键缓存 `FileMeta`，由低优先级后台 `argus-meta` worker 初始化 COM STA 后调用 `SHGetFileInfoW`（`\\?\` 路径回退 `SHDefExtractIconW`），经 `GetIconInfo` + `GetDIBits` 读取颜色/掩码位图生成 32-bit straight-alpha RGBA/PNG，按路径与 PNG 内容去重，空闲 10 分钟回收；`src-gpui/src/frontend/process_icons.rs` 再按 LRU 预算管理解码/GPU atlas。**每条有可访问 exe 路径的进程（包括应用子进程、后台进程）都显示真实图标**，SVG/占位只在无路径/失败时使用。
   - **Awam v0.6 的缺口**：只有 `ProcessCategory.Application`（有可见窗口的根进程）同步调用图标提取，应用子进程（如 WebView2/dbx 子进程）与后台进程全部落到通用矢量图标，所以看起来“应用程序图标显示不全”。v0.7 改为 Argus 式按路径解析。
 - **单实例（Argus）**：`src-gpui/src/instance.rs` 持有会话内命名互斥体（不是检查名字是否存在）；第二个进程向已有实例发送激活请求后立即退出，已有实例恢复/前置窗口（Argus 用 hidden window + `WM_COPYDATA` 与权限交接）。Awam v0.7 在纯 C# 中采用 per-session 命名 Mutex + 命名 AutoReset `EventWaitHandle` + `IDispatcher.Post` 调用 `Window.BringToFront()`；启动早期到达的激活请求会保留，窗口就绪后补执行。
-- **托盘/任务栏状态（Argus）**：`src-gpui/src/shell/tray_icon.rs` 在 `SM_CXSMICON` 尺寸实时栅格化 CPU 负载图标（trend/share/number/runner），tooltip 提供基础读数，右键默认打开 quick panel（CPU/内存/GPU/网络卡片、Top 进程与 Open/Pause/Settings/Exit）或切换为普通菜单。Awam v0.7 通过 AwAUI 0.2.16 `TrayIconProvider`（`Win32TrayIcon`：`Shell_NotifyIconW` + 原生 `NativeMenu`）实现：实时绘制青绿圆角底板 + 5 根 CPU 负载条（小尺寸 4 根，绿色正常 / 琥珀 ≥70% / 红色 ≥90%，暂停时灰化），tooltip 显示 CPU、内存、GPU、磁盘读写、网络收发，右键菜单展示同样的基础性能并提供显示主窗口、暂停/继续采样、设置、退出。
-  - **简化差异（如实说明）**：AwAUI 0.2.16 的 `TrayIcon` 只暴露点击/双击事件与原生菜单，没有 hover card 或自绘 quick panel 窗口 API；因此本轮右键为“原生性能菜单”而非 Argus 的自绘 quick panel，也未实现 runner 猫动画与 hover 悬浮卡片。
+- **托盘/任务栏状态（Argus）**：`src-gpui/src/shell/tray_icon.rs` 在 `SM_CXSMICON` 尺寸实时栅格化 CPU 负载图标（trend/share/number/runner），tooltip 提供基础读数，右键默认打开 quick panel（CPU/内存/GPU/网络卡片、Top 进程与 Open/Pause/Settings/Exit）或切换为普通菜单。Awam v0.7 通过 AwAUI 0.2.19 `TrayIconProvider`（`Win32TrayIcon`：`Shell_NotifyIconW` + 原生 `NativeMenu`）实现：实时绘制青绿圆角底板 + 5 根 CPU 负载条（小尺寸 4 根，绿色正常 / 琥珀 ≥70% / 红色 ≥90%，暂停时灰化），tooltip 显示 CPU、内存、GPU、磁盘读写、网络收发，右键菜单展示同样的基础性能并提供显示主窗口、暂停/继续采样、设置、退出。
+  - **简化差异（如实说明）**：AwAUI 0.2.19 的 `TrayIcon` 只暴露点击/双击事件与原生菜单，没有 hover card 或自绘 quick panel 窗口 API；因此本轮右键为“原生性能菜单”而非 Argus 的自绘 quick panel，也未实现 runner 猫动画与 hover 悬浮卡片。
 
 ### 2. 全量真实进程图标（后台 worker，缓存去重）
 
@@ -403,7 +403,7 @@
 | 启动 | HKCU / HKLM（含 32 位视图）Run 项；读取/写 `StartupApproved\Run`；启用/禁用/删除（确认 + 权限失败提示） | 未包含启动文件夹、计划任务 |
 | 连接 | TCP/UDP IPv4/IPv6 端点表；状态/进程/PID；每 2.2 秒刷新；搜索、过滤；IPv4 TCP 断开（确认 + 权限提示） | IPv6/UDP 不断开；无流量/延迟；无按应用分组 |
 | 文件 | Restart Manager 查询占用进程；`Root.StorageProvider` 原生文件选择器或手动输入；占用进程可确认后结束 | 仅文件不支持文件夹；不支持窗口拖放 |
-| 设置 / 关于 | **语言与区域（简体中文 / English / 한국어，即时切换）**；**默认浅色主题**/深色切换；语言/主题/更新偏好持久化到 `preferences.txt`；单实例（再次启动唤醒已有窗口）；任务栏托盘实时 CPU 负载条图标与基础性能 tooltip；右键菜单（显示主窗口、CPU/内存/GPU/磁盘/网络只读性能、暂停/继续采样、设置、退出）；无系统边框自绘标题栏、窗口控制与顶部 GitHub 仓库/更新中心入口；更新日志、检查/下载/应用更新、默认自动更新与允许后续更新（预发布）开关；Lucide 图标按钮；0.5/1/2/5 秒采样间隔；暂停/继续；立即采样；实时/演示数据源；诊断状态与**诊断信息文本导出**；历史日志状态/错误；恢复默认；窗口内快捷键；参考链接（`Root.Launcher`） | 未实现托盘 hover 卡片/自绘 quick panel 与 runner 动画（AwAUI 0.2.16 TrayIcon 仅原生菜单）、无系统级全局热键、无 Mica/系统强调色、无安装器；更新仅覆盖单文件 `Awam.exe` |
+| 设置 / 关于 | **语言与区域（简体中文 / English / 한국어，即时切换）**；**默认浅色主题**/深色切换；语言/主题/更新偏好持久化到 `preferences.txt`；单实例（再次启动唤醒已有窗口）；任务栏托盘实时 CPU 负载条图标与基础性能 tooltip；右键菜单（显示主窗口、CPU/内存/GPU/磁盘/网络只读性能、暂停/继续采样、设置、退出）；无系统边框自绘标题栏、窗口控制与顶部 GitHub 仓库/更新中心入口；更新日志、检查/下载/应用更新、默认自动更新与允许后续更新（预发布）开关；Lucide 图标按钮；0.5/1/2/5 秒采样间隔；暂停/继续；立即采样；实时/演示数据源；诊断状态与**诊断信息文本导出**；历史日志状态/错误；恢复默认；窗口内快捷键；参考链接（`Root.Launcher`） | 未实现托盘 hover 卡片/自绘 quick panel 与 runner 动画（AwAUI 0.2.19 TrayIcon 仅原生菜单）、无系统级全局热键、无 Mica/系统强调色、无安装器；更新仅覆盖单文件 `Awam.exe` |
 | 验证工具 | **88 个自动测试**（历史/日志/CSV/诊断/预算/视图逻辑/内存口径/泄漏检测/原生集成/更新解析与偏好/单实例/托盘图标与菜单/后台图标 worker/Store/AwAUI 渲染 Smoke/真实指针键盘/右键/表头拖拽调宽/更新弹窗交互/三语词条与切换）；基准探针（core/live/profile）；分配预算门禁脚本；一键验证脚本；GitHub Actions CI + NativeAOT 流水线；23 张确定性截图预览（含英文/韩文与更新中心）+ 2 张真实桌面截图 | 仍需补充右键列菜单、窗口拖放文件、系统级热键等的自动化；无真实 D3D11 GPU 帧率 CI 门禁（GPU 路径靠本地桌面实测） |
 
 > **演示模式说明**：演示数据源仅替换**进程、性能与历史**为确定性合成遥测（预载 24 小时合成历史，含逐进程 GPU 合成值）；**服务、启动项、连接、文件占用**页面仍只读浏览本机实时系统。演示模式不会结束任何进程或修改系统设置。
@@ -580,18 +580,18 @@ AwamApp 根组件（只订阅 页面/主题/弹窗/通知 等结构状态；根�
 
 **正面**
 
-- 纯 C# code-first（`AwAUIUseMarkup=false`）在 0.2.16 上能够独立完成完整桌面工具；对象初始化器 + 集合表达式写界面树可读、可重构。
+- 纯 C# code-first（`AwAUIUseMarkup=false`）在 0.2.19 上能够独立完成完整桌面工具；对象初始化器 + 集合表达式写界面树可读、可重构。
 - CSS Flex/Grid、变量、`:hover`、`:focus-within`、圆角、阴影足以复刻 Argus 风格；浅色主题仅切换 CSS 变量与图表调色板。
 - `DrawingSurface` + `DrawingContext` 的 `FillRect` / 渐变 `FillPath` / `StrokePath` / `FillRoundRect` 自绘折线、面积、网格与十字线很自然；`DrawingSurfaceElement.InvalidatePaint()` 的零重建悬停路径工作正常。
 - `Input` 受控输入、内建 `Button`、`Portal` 覆盖层、`State<T>` 后台写入调度、`GlobalStyleSheet`、根元素 `TabIndex + OnKeyDown` 键盘事件冒泡、`Ref<Element>.Focus()` 都按预期工作。
 - `AwAUI.Headless` + `SoftwareRenderBackend` + `ManualUIClock` 的确定性渲染非常适合 CI 截图回归；本次 23 张页面/弹窗截图（含 zh/en/ko 与更新中心）、渲染 Smoke 与 13 个真实指针/键盘/右键/表头拖拽/调宽/更新弹窗交互用例以及 HeadlessTrayIcon/TrayIconRenderer 用例均基于它。
-- `WindowDecorations.None` + `IWindowChrome`（`BeginDragMove` / `Minimize` / `ToggleMaximize`）与 `BeginDragResize` 可实现可用的无边框自绘窗口；`AwAUI.Icons.Lucide` 0.2.16 的 `Icon` / `Svg` 渲染路径正常，`Portal` 弹出层需自行复制 CSS 变量作用域（本项目用 `.app-scope`）。
-- `AwAUI.Platform.TrayIconProvider`（Win32 后端 `Shell_NotifyIconW`）与 `NativeMenu` 在 0.2.16 可用：支持动态 `Bitmap` 图标、tooltip、左键/双击事件及右键原生菜单；限制是只有原生菜单，没有 hover card/quick panel 自绘浮层 API，托盘身份也未暴露 GUID（因此新图标默认在系统溢出区，需用户手动固定到任务栏）。
+- `WindowDecorations.None` + `IWindowChrome`（`BeginDragMove` / `Minimize` / `ToggleMaximize`）与 `BeginDragResize` 可实现可用的无边框自绘窗口；`AwAUI.Icons.Lucide` 0.2.19 的 `Icon` / `Svg` 渲染路径正常，`Portal` 弹出层需自行复制 CSS 变量作用域（本项目用 `.app-scope`）。
+- `AwAUI.Platform.TrayIconProvider`（Win32 后端 `Shell_NotifyIconW`）与 `NativeMenu` 在 0.2.19 可用：支持动态 `Bitmap` 图标、tooltip、左键/双击事件及右键原生菜单；限制是只有原生菜单，没有 hover card/quick panel 自绘浮层 API，托盘身份也未暴露 GUID（因此新图标默认在系统溢出区，需用户手动固定到任务栏）。
 - NativeAOT 发布链路可用：`Awam.exe` 约 13.2 MiB，窗口句柄出现中位数约 0.45 s，稳态 CPU 明显低于 JIT/Debug 版本；改用显式四个 AwAUI 包 + WinHTTP/MiniJson 后控制住了增长，v0.7.0 含全量图标 worker、托盘状态与单实例仍为 13.2 MiB。
 
 **注意点 / 文档缺口**
 
-1. 0.2.16 的 `ClassValue` / `StyleValue` 在 `AwAUI.UI` 命名空间（不是 `AwAUI.Css`）；安装到的 `awaui-csharp` 模板仍写 `ComponentStyleSheet`，实际应使用 `GlobalStyleSheet`，建议官方同步模板。
+1. 0.2.19 的 `ClassValue` / `StyleValue` 在 `AwAUI.UI` 命名空间（不是 `AwAUI.Css`）；安装到的 `awaui-csharp` 模板仍写 `ComponentStyleSheet`，实际应使用 `GlobalStyleSheet`，建议官方同步模板。
 2. `DrawingSurface` 作为 replaced 元素需要**确定高度**：弹性容器内 `height: 100%` 曾导致高度 0（曲线不显示），显式像素高度（如 `.chart-h200`）正常；建议在自定义控件文档中作为首要注意事项。
 3. NuGet 包未带手写组件的 Props 源生成器；本项目用 **Context + 无参子组件 + 静态投影方法** 规避手写 `PropsEqual/AdoptProps`，也在一定程度上减少了模板代码。
 4. 同一元素上组件类（如 `card` 的 `flex-direction: column`）与布局覆写类（如 `about-hero`）合并时，覆写类必须显式写出 `flex-direction: row` 才会恢复横向；文档可补一个例子。
@@ -655,4 +655,4 @@ AwamApp 根组件（只订阅 页面/主题/弹窗/通知 等结构状态；根�
 - **Awam 源码与文档**：MIT，见 [LICENSE](LICENSE)。
 - **原始 Argus**：[Ray-lea/Argus](https://github.com/Ray-lea/Argus)，Rust + GPUI Kit，AGPL-3.0-or-later。Awam 是独立的 C# / AwAUI 复刻验证项目，非官方；不包含复制其源代码或图片资源。
 - **AwAUI**：<https://awaui.com/>（文档入口：<https://awaui.com/docs/build-with-ai>、<https://awaui.com/llms.txt>）。
-- 本项目使用的 NuGet 包及其许可证由各自作者提供（AwAUI 0.2.16、xUnit 等）；截图与基准结果均由本仓库代码生成。
+- 本项目使用的 NuGet 包及其许可证由各自作者提供（AwAUI 0.2.19、xUnit 等）；截图与基准结果均由本仓库代码生成。

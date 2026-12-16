@@ -31,6 +31,7 @@ public static class UiIcons
     public static SvgDocument Check => LucideIcons.Check;
     public static SvgDocument Ellipsis => LucideIcons.Ellipsis;
 
+    public static SvgDocument Pin { get; } = Stroke("<path d=\"M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 1 1 0 0 0 1-1V4a2 2 0 0 0-2-2H9a2 2 0 0 0-2 2v1a1 1 0 0 0 1 1 1 1 0 0 1 1 1z\"/>");
     public static SvgDocument Pause { get; } = Stroke("<path d=\"M9 5v14M15 5v14\"/>");
     public static SvgDocument Play { get; } = Fill("<path d=\"M7 4l13 8-13 8z\"/>");
     public static SvgDocument Leaf { get; } = Stroke("<path d=\"M20 4c-8 0-16 4-16 12 0 2 2 4 4 4 8 0 12-8 12-16zM4 20l8-8\"/>");

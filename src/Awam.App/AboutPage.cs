@@ -27,7 +27,7 @@ public sealed partial class AboutPage : Component
                     Children =
                     [
                         new Text("Awam · Awa Task Manager") { Class = (ClassValue)"about-title" },
-                        new Text(Loc.T("Awam（Awa Task Manager）是一个用 AwAUI 0.2.16 纯 C# code-first 构建的 Windows 任务管理器，也是 Argus（Rust + GPUI Kit）的独立 C# 复刻验证项目。目标是用纯 C# 组件树、标准 CSS 与原生自绘曲线验证 AwAUI 的界面表达力、运行性能与可维护性。")) { Class = (ClassValue)"about-sub" },
+                        new Text(Loc.T("Awam（Awa Task Manager）是一个用 AwAUI 0.2.19 纯 C# code-first 构建的 Windows 任务管理器，也是 Argus（Rust + GPUI Kit）的独立 C# 复刻验证项目。目标是用纯 C# 组件树、标准 CSS 与原生自绘曲线验证 AwAUI 的界面表达力、运行性能与可维护性。")) { Class = (ClassValue)"about-sub" },
                         new Div { Class = (ClassValue)"pill success", Children = [new Text(Loc.T("v0.7.0 · 全量真实图标 / 单实例 / 托盘状态与右键菜单 / 可拖拽列 / 自动更新 · MIT"))] },
                     ],
                 },
@@ -60,7 +60,7 @@ public sealed partial class AboutPage : Component
                     Loc.T("• 根组件仅订阅页面、主题与弹窗等结构状态；1 Hz 采样不会重建 Shell。"),
                 ]),
                 InfoCard(Loc.T("AwAUI 验证结论"), [
-                    Loc.T("• 纯 C# Component.Build() 在 0.2.16 上可以独立完成完整桌面应用，无需 XAML 或 .awaui 标记文件。"),
+                    Loc.T("• 纯 C# Component.Build() 在 0.2.19 上可以独立完成完整桌面应用，无需 XAML 或 .awaui 标记文件。"),
                     Loc.T("• CSS Flex + Grid 足以复刻 Argus 风格的顶部概览卡、可排序表格、右侧详情栏与底部状态栏。"),
                     Loc.T("• DrawingSurface 原生自绘折线与渐变面积接入成本低，悬停十字线无需每帧 VDOM 重建。"),
                     Loc.T("• 需要留意的点：DrawingSurface 在弹性布局中应使用确定高度；无手写 Props 胶水时优先通过 Context + 纯投影方法拆分组件。"),
@@ -72,7 +72,7 @@ public sealed partial class AboutPage : Component
                     Loc.T("• Awam 不是 Argus 官方项目；“Argus”名称与链接仅用于说明复刻对象与致谢。"),
                 ]),
                 InfoCard(Loc.T("构建信息"), [
-                    Loc.T("• 界面框架：AwAUI 0.2.16 · 纯 C# code-first · 自绘 DrawingSurface"),
+                    Loc.T("• 界面框架：AwAUI 0.2.19 · 纯 C# code-first · 自绘 DrawingSurface"),
                     Loc.T("• 目标框架：.NET 10 · net10.0-windows · C# 最新语言版本"),
                     Loc.T("• 渲染：AwAUI Desktop GPU（Direct3D 11）优先，支持 --software 强制软件渲染；主窗口 WindowDecorations.None 自绘标题栏与边缘缩放"),
                     Loc.T("• 数据源：Windows 原生采样器 + 可切换的确定性演示采样器（演示泄漏标记会明确标注为模拟）"),

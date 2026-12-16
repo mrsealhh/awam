@@ -21,10 +21,10 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Assets\awam-icon.png" LogicalName="Awam.App.Assets.awam-icon.png" />
-    <PackageReference Include="AwAUI.UI" Version="0.2.16" />
-    <PackageReference Include="AwAUI.Themes.Fluent" Version="0.2.16" />
-    <PackageReference Include="AwAUI.Desktop.Windows" Version="0.2.16" />
-    <PackageReference Include="AwAUI.Icons.Lucide" Version="0.2.16" />
+    <PackageReference Include="AwAUI.UI" />
+    <PackageReference Include="AwAUI.Themes.Fluent" />
+    <PackageReference Include="AwAUI.Desktop.Windows" />
+    <PackageReference Include="AwAUI.Icons.Lucide" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Awam.Core\Awam.Core.csproj" />

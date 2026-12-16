@@ -207,6 +207,7 @@ public sealed class AwamStore : IDisposable
     public State<bool> ContextPriorityOpen { get; } = new(false);
     public const string AppVersion = "0.7.0";
     public State<bool> IsMaximized { get; } = new(false);
+    public State<bool> IsPinned { get; } = new(false);
     public State<ProcessTableLayout> TableLayout { get; } = new(ProcessTableLayout.Default);
     public State<UpdateRelease?> AvailableUpdate { get; } = new((UpdateRelease?)null);
     public State<bool> UpdateDialogOpen { get; } = new(false);
@@ -546,6 +547,12 @@ public sealed class AwamStore : IDisposable
     {
         IsLight.Value = !IsLight.Peek();
         SavePreferences();
+    }
+
+    public void SetPinned(bool pinned)
+    {
+        IsPinned.Value = pinned;
+        if (HostWindow is { } window) window.Topmost = pinned;
     }
 
     public void Navigate(AwamPage page) => Page.Value = page;

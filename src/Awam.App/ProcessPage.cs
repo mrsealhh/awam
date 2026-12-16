@@ -61,16 +61,6 @@ public sealed partial class ProcessPage : Component
             toolbarChildren.Add(leakPill);
         }
 
-        toolbarChildren.Add(new Div
-        {
-            Class = (AwAUI.UI.ClassValue)"seg",
-            Children =
-            [
-                ViewModeButton(store, ProcessViewMode.Applications, Loc.T("应用"), UiIcons.Layout, mode),
-                ViewModeButton(store, ProcessViewMode.Tree, Loc.T("树"), UiIcons.Tree, mode),
-                ViewModeButton(store, ProcessViewMode.List, Loc.T("列表"), UiIcons.List, mode),
-            ],
-        });
         toolbarChildren.Add(Ui.IconTextButton(
             "kill-selected",
             UiIcons.Close,
@@ -133,16 +123,6 @@ public sealed partial class ProcessPage : Component
             Children = [tableCard, side],
         };
     }
-
-    static ButtonNode ViewModeButton(AwamStore store, ProcessViewMode value, string label, AwAUI.Svg.SvgDocument icon, ProcessViewMode current) =>
-        Ui.IconTextButton(
-            "view-" + value.ToString().ToLowerInvariant(),
-            icon,
-            label,
-            _ => store.SetViewMode(value),
-            current == value ? "seg-btn is-active" : "seg-btn",
-            tooltip: label,
-            iconSize: "12px");
 
     static string HeaderId(ProcessSortColumn column) => column switch
     {

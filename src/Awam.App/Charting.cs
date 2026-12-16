@@ -35,28 +35,28 @@ public sealed class ChartPalette
 
     public static ChartPalette Dark { get; } = new()
     {
-        Cpu = Color.Parse("#22c7de"),
+        Cpu = Color.Parse("#46cff4"),
         Memory = Color.Parse("#9b8cff"),
-        Disk = Color.Parse("#f5a524"),
-        Net = Color.Parse("#2dd4a7"),
-        Gpu = Color.Parse("#f472b6"),
-        Grid = Color.Parse("#243244"),
-        GridStrong = Color.Parse("#324458"),
-        Cursor = Color.Parse("#e8f1ff"),
-        Selection = Color.Parse("#4aa8ff"),
+        Disk = Color.Parse("#f4b446"),
+        Net = Color.Parse("#4fd18b"),
+        Gpu = Color.Parse("#ff7aa8"),
+        Grid = Color.Parse("#2f2f2f"),
+        GridStrong = Color.Parse("#3a3a3a"),
+        Cursor = Color.Parse("#f1f2f6"),
+        Selection = Color.Parse("#4cc2ff"),
     };
 
     public static ChartPalette Light { get; } = new()
     {
-        Cpu = Color.Parse("#0891b2"),
-        Memory = Color.Parse("#7c5cfc"),
-        Disk = Color.Parse("#d97706"),
-        Net = Color.Parse("#0d9f75"),
-        Gpu = Color.Parse("#db2777"),
-        Grid = Color.Parse("#dce5f0"),
-        GridStrong = Color.Parse("#c4d1e0"),
-        Cursor = Color.Parse("#10233b"),
-        Selection = Color.Parse("#1677d2"),
+        Cpu = Color.Parse("#0a8bbd"),
+        Memory = Color.Parse("#6a52ec"),
+        Disk = Color.Parse("#c27a00"),
+        Net = Color.Parse("#1f9d55"),
+        Gpu = Color.Parse("#d6336c"),
+        Grid = Color.Parse("#e1e1e1"),
+        GridStrong = Color.Parse("#cccccc"),
+        Cursor = Color.Parse("#1b1c22"),
+        Selection = Color.Parse("#0067c0"),
     };
 }
 
