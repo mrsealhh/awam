@@ -60,16 +60,16 @@ public sealed partial class StartupPage : Component
             Children =
             [
                 new Text(Loc.T("启动项")) { Class = (ClassValue)"card-title" },
-                new Text(Loc.F("{0} 个 Run 注册表启动项 · {1} 个已启用", items.Length, enabledCount)) { Class = (ClassValue)"card-sub" },
+                new Text(OperatingSystem.IsMacOS() ? Loc.F("启动配置 · {0} 项", items.Length) : Loc.F("{0} 个 Run 注册表启动项 · {1} 个已启用", items.Length, enabledCount)) { Class = (ClassValue)"card-sub" },
                 new Div { Class = (ClassValue)"spacer" },
-                Ui.Button("startup-refresh", Loc.T("刷新"), _ => Refresh(), "btn sm"),
+                Ui.Button("startup-refresh", Loc.T("刷新"), _ => Refresh(), "btn sm", loading: loading),
             ],
         };
 
         Node body;
         if (loading && items.Length == 0)
         {
-            body = Empty(Loc.T("正在读取启动项…"), Loc.T("从当前用户与所有用户的 Run 注册表键读取登录启动项。"));
+            body = Empty(Loc.T("正在读取启动项…"), OperatingSystem.IsMacOS() ? Loc.T("显示用户和本机的 LaunchAgents 与 LaunchDaemons 配置文件。文件存在不代表已启用。") : Loc.T("从当前用户与所有用户的 Run 注册表键读取登录启动项。"));
         }
         else if (!string.IsNullOrEmpty(error) && items.Length == 0)
         {
@@ -77,7 +77,7 @@ public sealed partial class StartupPage : Component
         }
         else if (items.Length == 0)
         {
-            body = Empty(Loc.T("没有发现 Run 启动项"), Loc.T("当前用户和所有用户的 Run 注册表键中都没有登录启动项。"));
+            body = Empty(OperatingSystem.IsMacOS() ? Loc.T("没有找到启动配置") : Loc.T("没有发现 Run 启动项"), OperatingSystem.IsMacOS() ? Loc.T("显示用户和本机的 LaunchAgents 与 LaunchDaemons 配置文件。文件存在不代表已启用。") : Loc.T("当前用户和所有用户的 Run 注册表键中都没有登录启动项。"));
         }
         else
         {
@@ -106,14 +106,14 @@ public sealed partial class StartupPage : Component
                             Class = (ClassValue)"col-narrow",
                             Children =
                             [
-                                new Text(entry.Enabled ? Loc.T("已启用") : Loc.T("已禁用")) { Class = (ClassValue)("state-pill " + (entry.Enabled ? "ok" : "off")) },
+                                new Text(OperatingSystem.IsMacOS() ? "—" : entry.Enabled ? Loc.T("已启用") : Loc.T("已禁用")) { Class = (ClassValue)("state-pill " + (entry.Enabled ? "ok" : "off")) },
                             ],
                         },
                         new Div
                         {
                             Class = (ClassValue)"col-actions",
                             Style = "width: 170px;",
-                            Children =
+                            Children = OperatingSystem.IsMacOS() ? [new Text(Loc.T("只读")) { Class = (ClassValue)"card-sub" }] :
                             [
                                 Ui.Button("startup-toggle-" + entry.Name, entry.Enabled ? Loc.T("禁用") : Loc.T("启用"), _ => Toggle(entry, !entry.Enabled), "btn sm"),
                                 Ui.Button("startup-delete-" + entry.Name, Loc.T("删除"), _ => RequestDelete(entry), "btn sm danger"),
@@ -153,7 +153,7 @@ public sealed partial class StartupPage : Component
                     [
                         toolbar,
                         body,
-                        new Text(Loc.T("启用/禁用通过写入 Explorer 的 StartupApproved\\Run 二进制状态完成；删除会移除 Run 条目。修改所有用户的启动项需要管理员权限。Windows 启动文件夹与计划任务不在本页范围内。")) { Class = (ClassValue)"history-hint" },
+                        new Text(OperatingSystem.IsMacOS() ? Loc.T("显示用户和本机的 LaunchAgents 与 LaunchDaemons 配置文件。文件存在不代表已启用。") : Loc.T("启用/禁用通过写入 Explorer 的 StartupApproved\\Run 二进制状态完成；删除会移除 Run 条目。修改所有用户的启动项需要管理员权限。Windows 启动文件夹与计划任务不在本页范围内。")) { Class = (ClassValue)"history-hint" },
                     ],
                 },
             ],

@@ -164,6 +164,7 @@ public static class Formatting
     public static string ExeLabel(string name)
     {
         if (string.IsNullOrEmpty(name)) return "";
+        if (OperatingSystem.IsMacOS()) return name;
         return name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name : name + ".exe";
     }
 }

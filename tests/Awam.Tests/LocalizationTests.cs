@@ -54,8 +54,9 @@ public class LocalizationTests
                         "2026-12-16T00:00:00Z", null, null, 0);
                     updateStore.OpenUpdateDialog();
                     using var updateSession = HeadlessSession.Start(updateStore, AwamPage.Processes, light: true, frames: 5);
-                    Assert.NotNull(updateSession.FindById("update-check"));
-                    Assert.NotNull(updateSession.FindById("update-allow-toggle"));
+                    Assert.NotNull(updateSession.FindById(OperatingSystem.IsMacOS() ? "update-open-release" : "update-check"));
+                    if (OperatingSystem.IsWindows()) Assert.NotNull(updateSession.FindById("update-allow-toggle"));
+                    else Assert.Null(updateSession.FindById("update-allow-toggle"));
                     Assert.Equal(0, updateSession.ErrorCount);
                 }
                 using (var trayStore = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true))

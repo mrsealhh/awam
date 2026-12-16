@@ -104,25 +104,27 @@ public sealed partial class ConnectionsPage : Component
                     Placeholder = Loc.T("搜索端口、地址、进程或 PID…"),
                     OnInput = e => _query.Value = e.Value,
                 },
-                new Div
+                new AwA.Arc.SegmentedControl
                 {
-                    Class = (ClassValue)"seg",
-                    Children =
+                    Value = filter.ToString(CultureInfo.InvariantCulture),
+                    ValueChanged = key => _filter.Value = int.Parse(key, CultureInfo.InvariantCulture),
+                    Size = AwA.Arc.ControlSize.Small,
+                    Options =
                     [
-                        FilterButton(0, Loc.T("全部"), filter),
-                        FilterButton(1, Loc.T("侦听"), filter),
-                        FilterButton(2, Loc.T("已建立"), filter),
-                        FilterButton(3, "UDP", filter),
+                        new AwA.Arc.SegmentedOption("0", Loc.T("全部")),
+                        new AwA.Arc.SegmentedOption("1", Loc.T("侦听")),
+                        new AwA.Arc.SegmentedOption("2", Loc.T("已建立")),
+                        new AwA.Arc.SegmentedOption("3", "UDP"),
                     ],
                 },
-                Ui.Button("connections-refresh", Loc.T("刷新"), _ => Refresh(), "btn sm"),
+                Ui.Button("connections-refresh", Loc.T("刷新"), _ => Refresh(), "btn sm", loading: loading),
             ],
         };
 
         Node body;
         if (loading && items.Length == 0)
         {
-            body = Empty(Loc.T("正在读取 TCP / UDP 端点表…"), Loc.T("通过 GetExtendedTcpTable 与 GetExtendedUdpTable 枚举 IPv4 与 IPv6 端点及所属进程。"));
+            body = Empty(Loc.T("正在读取 TCP / UDP 端点表…"), OperatingSystem.IsMacOS() ? Loc.T("每 3 秒刷新当前账户可见的 TCP 和 UDP 端点。此处无法断开连接。") : Loc.T("通过 GetExtendedTcpTable 与 GetExtendedUdpTable 枚举 IPv4 与 IPv6 端点及所属进程。"));
         }
         else if (!string.IsNullOrEmpty(error) && items.Length == 0)
         {
@@ -215,20 +217,12 @@ public sealed partial class ConnectionsPage : Component
                     [
                         toolbar,
                         body,
-                        new Text(Loc.T("每 3 秒刷新一次。断开连接调用 SetTcpEntry(DELETE_TCB)，仅支持 IPv4 TCP 且通常需要管理员权限；UDP、IPv6 与系统服务侦听端点不提供断开操作。")) { Class = (ClassValue)"history-hint" },
+                        new Text(OperatingSystem.IsMacOS() ? Loc.T("每 3 秒刷新当前账户可见的 TCP 和 UDP 端点。此处无法断开连接。") : Loc.T("每 3 秒刷新一次。断开连接调用 SetTcpEntry(DELETE_TCB)，仅支持 IPv4 TCP 且通常需要管理员权限；UDP、IPv6 与系统服务侦听端点不提供断开操作。")) { Class = (ClassValue)"history-hint" },
                     ],
                 },
             ],
         };
     }
-
-    Button FilterButton(int value, string label, int current) => new()
-    {
-        Id = "conn-filter-" + value,
-        Class = (ClassValue)(current == value ? "seg-btn is-active" : "seg-btn"),
-        OnClick = _ => _filter.Value = value,
-        Children = [new Text(label)],
-    };
 
     static bool Matches(ConnectionInfo c, string query)
     {

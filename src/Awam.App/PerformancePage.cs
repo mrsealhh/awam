@@ -81,7 +81,7 @@ public sealed partial class PerformancePage : Component
         var tiles = new NodeList
         {
             Tile(store, 1, "CPU", "cpu", "100%", palette.Cpu, empty ? "—" : Formatting.PercentWhole(snap.CpuPercent), "%",
-                empty ? Loc.T("线程与核心利用率") : Loc.F("{0} 个逻辑处理器 · {1:0.00} GHz 基准", snap.CpuPerCore.Length, snap.CpuFrequencyMHz / 1000.0),
+                empty ? Loc.T("线程与核心利用率") : snap.CpuFrequencyMHz <= 0 ? store.Hardware.CpuName : Loc.F("{0} 个逻辑处理器 · {1:0.00} GHz 基准", snap.CpuPerCore.Length, snap.CpuFrequencyMHz / 1000.0),
                 frame.Cpu, 100f, palette.Cpu, "chart-h136"),
             Tile(store, 2, Loc.T("内存"), "memory", "100%", palette.Memory, empty ? "—" : Formatting.StatBytes(snap.MemoryUsedBytes).Value,
                 empty ? "" : Formatting.StatBytes(snap.MemoryUsedBytes).Unit,
@@ -177,7 +177,7 @@ public sealed partial class PerformancePage : Component
                 var card = DetailCard(
                     Loc.T("当前利用率"), Formatting.StatPercent(snap.CpuPercent), "%", Loc.T("CPU 利用率"),
                     Loc.F("最近 60 秒 · 全部 {0} 个逻辑处理器", Math.Max(1, snap.CpuPerCore.Length)),
-                    [(Loc.T("利用率"), Formatting.Percent(snap.CpuPercent)), (Loc.T("基准速度"), $"{snap.CpuFrequencyMHz / 1000.0:0.00} GHz"), (Loc.T("逻辑处理器"), Math.Max(1, snap.CpuPerCore.Length).ToString()), (Loc.T("物理核心"), hardware.PhysicalCores.ToString())],
+                    [(Loc.T("利用率"), Formatting.Percent(snap.CpuPercent)), (Loc.T("基准速度"), snap.CpuFrequencyMHz <= 0 ? "—" : $"{snap.CpuFrequencyMHz / 1000.0:0.00} GHz"), (Loc.T("逻辑处理器"), Math.Max(1, snap.CpuPerCore.Length).ToString()), (Loc.T("物理核心"), hardware.PhysicalCores.ToString())],
                     [cpu], 100f, palette, legend: null, chartClass: "chart-h200");
                 var cores = new Div { Class = (ClassValue)"card perf-card cores-card" };
                 cores.Children.Add(new Text(Loc.T("各逻辑处理器")) { Class = (ClassValue)"cores-heading" });
@@ -228,7 +228,7 @@ public sealed partial class PerformancePage : Component
                 var card = DetailCard(
                     Loc.T("正在使用"), used.Value, used.Unit, Loc.T("内存"),
                     Loc.F("最近 60 秒 · 共 {0} · 已用 {1:0.0}%", Formatting.Bytes(snap.MemoryTotalBytes), snap.MemoryPercent),
-                    [(Loc.T("正在使用"), Formatting.Bytes(snap.MemoryUsedBytes)), (Loc.T("可用"), Formatting.Bytes((long)usable)), (Loc.T("已提交"), $"{Formatting.Bytes(snap.CommitUsedBytes)} / {Formatting.Bytes(snap.CommitLimitBytes)}"), (Loc.T("已缓存"), snap.SystemCacheBytes > 0 ? Formatting.Bytes(snap.SystemCacheBytes) : "—")],
+                    [(Loc.T("正在使用"), Formatting.Bytes(snap.MemoryUsedBytes)), (Loc.T("可用"), Formatting.Bytes((long)usable)), (Loc.T("已提交"), snap.CommitLimitBytes <= 0 ? "—" : $"{Formatting.Bytes(snap.CommitUsedBytes)} / {Formatting.Bytes(snap.CommitLimitBytes)}"), (Loc.T("已缓存"), snap.SystemCacheBytes > 0 ? Formatting.Bytes(snap.SystemCacheBytes) : "—")],
                     [new ChartSeries(Loc.T("内存"), frame.Memory, palette.Memory)], 100f, palette, legend: null, chartClass: "chart-h200");
                 double memPct = Math.Clamp(snap.MemoryPercent, 0, 100);
                 var composition = new Div
@@ -242,7 +242,7 @@ public sealed partial class PerformancePage : Component
                             Class = (ClassValue)"meter-track",
                             Children = [new Div { Class = (ClassValue)"meter-used", Style = $"width: {memPct:0.##}%;" }],
                         },
-                        new Text(Loc.F("物理内存已使用 {0:0.0}%，剩余 {1} 可用。提交使用量为 {2}，提交上限为 {3}。", memPct, Formatting.Bytes((long)usable), Formatting.Bytes(snap.CommitUsedBytes), Formatting.Bytes(snap.CommitLimitBytes))) { Class = (ClassValue)"settings-desc" },
+                        new Text(snap.CommitLimitBytes <= 0 ? Loc.T("内存列采用物理内存占用量，无法读取时使用常驻内存。磁盘速率为可见进程的读写合计。") : Loc.F("物理内存已使用 {0:0.0}%，剩余 {1} 可用。提交使用量为 {2}，提交上限为 {3}。", memPct, Formatting.Bytes((long)usable), Formatting.Bytes(snap.CommitUsedBytes), Formatting.Bytes(snap.CommitLimitBytes))) { Class = (ClassValue)"settings-desc" },
                     ],
                 };
                 return new Fragment([card, composition]);
@@ -254,7 +254,7 @@ public sealed partial class PerformancePage : Component
                 var card = DetailCard(
                     Loc.T("总吞吐量"), rate.Value, rate.Unit, Loc.T("磁盘"),
                     Loc.F("最近 60 秒 · 读 {0} · 写 {1}", Formatting.Rate(snap.DiskReadBytesPerSec), Formatting.Rate(snap.DiskWriteBytesPerSec)),
-                    [(Loc.T("活动时间"), Formatting.Percent(snap.DiskActivePercent)), (Loc.T("读取速率"), Formatting.Rate(snap.DiskReadBytesPerSec)), (Loc.T("写入速率"), Formatting.Rate(snap.DiskWriteBytesPerSec)), (Loc.T("物理磁盘"), hardware.Disks.Length.ToString())],
+                    [(Loc.T("活动时间"), OperatingSystem.IsMacOS() && !snap.IsDemo ? "—" : Formatting.Percent(snap.DiskActivePercent)), (Loc.T("读取速率"), Formatting.Rate(snap.DiskReadBytesPerSec)), (Loc.T("写入速率"), Formatting.Rate(snap.DiskWriteBytesPerSec)), (Loc.T("物理磁盘"), hardware.Disks.Length.ToString())],
                     [new ChartSeries(Loc.T("磁盘"), frame.Disk, palette.Disk)], max, palette, legend: null, chartClass: "chart-h200");
                 var list = new Div { Class = (ClassValue)"card perf-card" };
                 list.Children.Add(new Div { Class = (ClassValue)"cores-heading", Children = [new Text(Loc.T("物理磁盘"))] });
@@ -353,7 +353,7 @@ public sealed partial class PerformancePage : Component
                         Children =
                         [
                             new Text(Loc.T("GPU 遥测不可用")) { Class = (ClassValue)"settings-title" },
-                            new Text(Loc.F("当前系统没有提供可读取的 Windows GPU Engine 性能计数器。已检测到的显卡：{0}。", hardware.GpuName)) { Class = (ClassValue)"settings-desc" },
+                            new Text(OperatingSystem.IsMacOS() ? Loc.T("未检测到 GPU 性能计数器") : Loc.F("当前系统没有提供可读取的 Windows GPU Engine 性能计数器。已检测到的显卡：{0}。", hardware.GpuName)) { Class = (ClassValue)"settings-desc" },
                             new Text(Loc.T("进程、CPU、内存、磁盘与网络采样不受影响。")) { Class = (ClassValue)"settings-desc" },
                         ],
                     };

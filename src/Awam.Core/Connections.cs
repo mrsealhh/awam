@@ -83,6 +83,7 @@ public static unsafe class ConnectionCatalog
 
     public static ConnectionInfo[] Load(MonitorSnapshot? snapshot, out string? error)
     {
+        if (!OperatingSystem.IsWindows()) return MacCatalogs.Connections(snapshot, out error);
         error = null;
         var namesByPid = new Dictionary<int, (string Friendly, string Name)>(snapshot?.Processes.Length ?? 256);
         if (snapshot is not null)
@@ -344,6 +345,7 @@ public static unsafe class ConnectionCatalog
     /// <summary>Disconnects an IPv4 TCP connection using SetTcpEntry with DELETE_TCB. Null = success.</summary>
     public static string? Disconnect(ConnectionInfo connection)
     {
+        if (!OperatingSystem.IsWindows()) return MacCatalogs.Unsupported;
         if (!connection.CanDisconnect) return Localizer.T("仅支持断开 IPv4 TCP 连接。");
         var row = new MibTcpRow
         {

@@ -12,6 +12,9 @@ namespace Awam.App;
 /// </summary>
 public sealed class SingleInstanceGuard : IDisposable
 {
+    readonly AwAUI.Platform.SingleInstanceGuard? _macGuard;
+    readonly object _activationGate = new();
+    bool _pending;
     readonly string _eventName;
     Mutex? _mutex;
     EventWaitHandle? _activateEvent;
@@ -31,6 +34,12 @@ public sealed class SingleInstanceGuard : IDisposable
         if (string.IsNullOrWhiteSpace(id)) throw new ArgumentException("Instance id is required.", nameof(id));
         string mutexName = @"Local\" + id + ".mutex";
         _eventName = @"Local\" + id + ".activate";
+        if (OperatingSystem.IsMacOS())
+        {
+            _macGuard = AwAUI.Platform.SingleInstanceGuard.TryAcquire(id, [], _ => ActivateMac());
+            IsOwner = _macGuard.IsPrimaryInstance;
+            return;
+        }
         var mutex = new Mutex(false, mutexName);
         bool owned;
         try
@@ -54,8 +63,20 @@ public sealed class SingleInstanceGuard : IDisposable
         _activateEvent = new EventWaitHandle(false, EventResetMode.AutoReset, _eventName);
     }
 
+    void ActivateMac()
+    {
+        Action? handler;
+        lock (_activationGate)
+        {
+            handler = _onActivate;
+            if (handler is null) _pending = true;
+        }
+        handler?.Invoke();
+    }
+
     void SignalExisting()
     {
+        if (!OperatingSystem.IsWindows()) return;
         try
         {
             // Like Argus, hand our foreground permission to the already-running instance so its window can be
@@ -94,8 +115,21 @@ public sealed class SingleInstanceGuard : IDisposable
     {
         if (!IsOwner || _disposed) return;
         if (_listening) throw new InvalidOperationException("The instance listener has already started.");
-        _onActivate = onActivate ?? throw new ArgumentNullException(nameof(onActivate));
+        ArgumentNullException.ThrowIfNull(onActivate);
         _listening = true;
+        if (_macGuard is not null)
+        {
+            bool pending;
+            lock (_activationGate)
+            {
+                _onActivate = onActivate;
+                pending = _pending;
+                _pending = false;
+            }
+            if (pending) onActivate();
+            return;
+        }
+        _onActivate = onActivate;
         _stopEvent = new ManualResetEvent(false);
         _listener = new Thread(ListenLoop)
         {
@@ -125,6 +159,7 @@ public sealed class SingleInstanceGuard : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _macGuard?.Dispose();
         if (_listening)
         {
             try { _stopEvent?.Set(); } catch { }

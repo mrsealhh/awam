@@ -197,6 +197,7 @@ public static class TrayIconRenderer
 
     public static int SystemSmallIconSize()
     {
+        if (!OperatingSystem.IsWindows()) return 36; // 18 pt at Retina scale
         int size = Math.Max(GetSystemMetrics(SmCxSmIcon), GetSystemMetrics(SmCySmIcon));
         return Math.Clamp(size <= 0 ? 24 : size, 16, 64);
     }

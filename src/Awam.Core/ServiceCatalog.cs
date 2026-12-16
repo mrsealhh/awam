@@ -25,8 +25,8 @@ public sealed record ServiceInfo(
     int StartType,
     int ProcessId)
 {
-    public bool CanStart => State == ServiceState.Stopped;
-    public bool CanStop => State == ServiceState.Running;
+    public bool CanStart => OperatingSystem.IsWindows() && State == ServiceState.Stopped;
+    public bool CanStop => OperatingSystem.IsWindows() && State == ServiceState.Running;
     public bool IsRunning => State == ServiceState.Running;
 
     public string StartTypeLabel => Localizer.T(StartType switch
@@ -69,6 +69,7 @@ public static unsafe class ServiceCatalog
 
     public static ServiceInfo[] Load(out string? error)
     {
+        if (!OperatingSystem.IsWindows()) return MacCatalogs.Services(out error);
         error = null;
         var result = new List<ServiceInfo>(256);
         nint manager = Native.OpenSCManagerW(null, null, ScManagerConnect | ScManagerEnumerateService);
@@ -185,6 +186,7 @@ public static unsafe class ServiceCatalog
     /// <summary>Starts a service. Returns null on success, otherwise a user-readable error.</summary>
     public static string? Start(string name)
     {
+        if (!OperatingSystem.IsWindows()) return MacCatalogs.Unsupported;
         nint manager = Native.OpenSCManagerW(null, null, ScManagerConnect);
         if (manager == 0) return new Win32Exception(Marshal.GetLastWin32Error()).Message;
         try
@@ -205,6 +207,7 @@ public static unsafe class ServiceCatalog
     /// <summary>Stops a service. Returns null on success, otherwise a user-readable error.</summary>
     public static string? Stop(string name)
     {
+        if (!OperatingSystem.IsWindows()) return MacCatalogs.Unsupported;
         nint manager = Native.OpenSCManagerW(null, null, ScManagerConnect);
         if (manager == 0) return new Win32Exception(Marshal.GetLastWin32Error()).Message;
         try

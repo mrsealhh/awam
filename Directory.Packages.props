@@ -7,6 +7,8 @@
     <PackageVersion Include="AwAUI.UI" Version="$(AwAUIVersion)" />
     <PackageVersion Include="AwAUI.Themes.Fluent" Version="$(AwAUIVersion)" />
     <PackageVersion Include="AwAUI.Desktop.Windows" Version="$(AwAUIVersion)" />
+    <PackageVersion Include="AwAUI.Desktop.macOS" Version="$(AwAUIVersion)" />
+    <PackageVersion Include="AwAUI.Arc" Version="0.1.9" />
     <PackageVersion Include="AwAUI.Icons.Lucide" Version="$(AwAUIVersion)" />
     <PackageVersion Include="AwAUI.Headless" Version="$(AwAUIVersion)" />
     <PackageVersion Include="AwAUI.Imaging" Version="$(AwAUIVersion)" />

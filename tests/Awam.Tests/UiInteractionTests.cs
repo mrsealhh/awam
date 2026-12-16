@@ -204,8 +204,16 @@ public class UiInteractionTests
         Assert.NotNull(session.FindById("ctx-eco"));
         Assert.NotNull(session.FindById("ctx-copy-name"));
 
-        // Priority submenu expands inline, then choosing a level opens the confirmation modal.
+        // The Windows priority selector must not issue requests on macOS.
         session.Click(session.FindById("ctx-priority")!);
+        if (OperatingSystem.IsMacOS())
+        {
+            Assert.False(store.ContextPriorityOpen.Peek());
+            Assert.Null(session.FindById("ctx-priority-normal"));
+            Assert.Null(store.Pending.Peek());
+            Assert.Equal(0, session.ErrorCount);
+            return;
+        }
         Assert.True(store.ContextPriorityOpen.Peek());
         Assert.NotNull(session.FindById("ctx-priority-normal"));
         session.Click(session.FindById("ctx-priority-normal")!);
@@ -365,6 +373,16 @@ public class UiInteractionTests
         using var session = HeadlessSession.Start(store, AwamPage.Processes, light: true, frames: 5);
         Assert.True(store.UpdateDialogOpen.Peek());
         Assert.NotNull(session.FindById("update-close"));
+        if (OperatingSystem.IsMacOS())
+        {
+            Assert.NotNull(session.FindById("update-open-release"));
+            Assert.Null(session.FindById("update-download"));
+            Assert.Null(session.FindById("update-auto-toggle"));
+            session.Click(session.FindById("update-close")!);
+            Assert.False(store.UpdateDialogOpen.Peek());
+            Assert.Equal(0, session.ErrorCount);
+            return;
+        }
         Assert.NotNull(session.FindById("update-check"));
         Assert.NotNull(session.FindById("update-download"));
         Assert.Equal("v9.9.9", session.FindByAttribute("data-release", "v9.9.9")?.GetAttribute("data-release"));

@@ -23,6 +23,7 @@ public static unsafe class FileLockService
         if (Directory.Exists(fullPath)) return new FileLockResult(false, Localizer.T("Restart Manager 按文件登记占用；文件夹请展开后选择具体文件。"), []);
         if (!File.Exists(fullPath)) return new FileLockResult(false, Localizer.F("文件不存在：{0}", fullPath), []);
 
+        if (OperatingSystem.IsMacOS()) return MacCatalogs.Holders(fullPath);
         uint session = 0;
         char* key = stackalloc char[33];
         int status = Native.RmStartSession(out session, 0, key);
@@ -86,6 +87,7 @@ public static unsafe class ProcessActions
     public static string? TryGetPath(int pid)
     {
         if (pid <= 0) return null;
+        if (OperatingSystem.IsMacOS()) return MacSystemSampler.GetPath(pid);
         nint handle = Native.OpenProcess(Native.ProcessQueryLimitedInformation, false, pid);
         if (handle == 0) return null;
         try
@@ -110,6 +112,11 @@ public static unsafe class ProcessActions
         try
         {
             if (!File.Exists(path)) return Localizer.F("可执行文件已不存在：{0}", path);
+            if (OperatingSystem.IsMacOS())
+            {
+                using var finder = Process.Start(new ProcessStartInfo("/usr/bin/open") { ArgumentList = { "-R", path } });
+                return null;
+            }
             Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
             return null;
         }
@@ -171,6 +178,7 @@ public static unsafe class ProcessActions
     public static string? GetEfficiencyMode(int pid, out bool enabled)
     {
         enabled = false;
+        if (!OperatingSystem.IsWindows()) return MacCatalogs.Unsupported;
         if (pid <= 0) return Localizer.T("无效的进程 ID。");
         nint handle = Native.OpenProcess(Native.ProcessQueryLimitedInformation, false, pid);
         if (handle == 0)
@@ -195,6 +203,7 @@ public static unsafe class ProcessActions
     /// <summary>Enables or disables EcoQoS efficiency mode. Null = success; protected processes are always rejected.</summary>
     public static string? SetEfficiencyMode(int pid, bool enabled)
     {
+        if (!OperatingSystem.IsWindows()) return MacCatalogs.Unsupported;
         if (IsProtected(pid)) return Localizer.T("该进程受保护，不能调整效率模式。");
         nint handle = Native.OpenProcess(Native.ProcessSetInformation | Native.ProcessQueryLimitedInformation, false, pid);
         if (handle == 0)
@@ -222,6 +231,7 @@ public static unsafe class ProcessActions
     /// <summary>Sets a Win32 priority class (0x40 low, 0x20 normal, 0x80 high, ...). Null = success.</summary>
     public static string? SetPriority(int pid, uint priorityClass)
     {
+        if (!OperatingSystem.IsWindows()) return MacCatalogs.Unsupported;
         if (IsProtected(pid)) return Localizer.T("该进程受保护，不能调整优先级。");
         if (priorityClass is not (0x40 or 0x4000 or 0x20 or 0x8000 or 0x80))
             return Localizer.T("不支持的优先级。");

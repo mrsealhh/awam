@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
     <RootNamespace>Awam.App</RootNamespace>
     <AssemblyName>Awam</AssemblyName>
     <Version>0.7.0</Version>
@@ -21,9 +20,11 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Assets\awam-icon.png" LogicalName="Awam.App.Assets.awam-icon.png" />
+    <PackageReference Include="AwAUI.Arc" />
     <PackageReference Include="AwAUI.UI" />
     <PackageReference Include="AwAUI.Themes.Fluent" />
-    <PackageReference Include="AwAUI.Desktop.Windows" />
+    <PackageReference Include="AwAUI.Desktop.Windows" Condition="'$(AwamMacOS)' != 'true'" />
+    <PackageReference Include="AwAUI.Desktop.macOS" Condition="'$(AwamMacOS)' == 'true'" />
     <PackageReference Include="AwAUI.Icons.Lucide" />
   </ItemGroup>
   <ItemGroup>

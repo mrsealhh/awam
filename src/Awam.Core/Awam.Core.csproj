@@ -1,6 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0-windows</TargetFramework>
     <RootNamespace>Awam.Core</RootNamespace>
     <AssemblyName>Awam.Core</AssemblyName>
     <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
@@ -8,4 +7,15 @@
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <TieredPGO>true</TieredPGO>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(AwamMacOS)' == 'true'">
+    <MacBridge>$(BaseIntermediateOutputPath)$(Configuration)/$(TargetFramework)/libawam.dylib</MacBridge>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(AwamMacOS)' == 'true'">
+    <None Include="$(MacBridge)" Link="libawam.dylib" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="BuildMacBridge" BeforeTargets="PrepareForBuild" Condition="'$(AwamMacOS)' == 'true'"
+          Inputs="MacOS/Native.m;$(MSBuildProjectFullPath)" Outputs="$(MacBridge)">
+    <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(MacBridge)'))" />
+    <Exec Command="xcrun clang -dynamiclib -O2 -Wall -fobjc-arc -arch arm64 -arch x86_64 -mmacosx-version-min=12.0 -framework AppKit -framework CoreGraphics MacOS/Native.m -o &quot;$(MacBridge)&quot;" />
+  </Target>
 </Project>

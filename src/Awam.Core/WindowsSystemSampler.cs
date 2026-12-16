@@ -367,10 +367,11 @@ public readonly record struct SampleProfile(
 
 public static class SystemSamplerFactory
 {
-    /// <summary>Returns the native Windows sampler, or the deterministic demo sampler when explicitly requested or unavailable.</summary>
+    /// <summary>Returns the native platform sampler, or the deterministic demo sampler when explicitly requested or unavailable.</summary>
     public static IMonitorSampler Create(bool demo)
     {
         if (demo) return new DemoSystemSampler(DateTimeOffset.Now);
+        if (OperatingSystem.IsMacOS()) return new MacSystemSampler();
         if (!OperatingSystem.IsWindows()) return new DemoSystemSampler(DateTimeOffset.Now);
         try
         {
@@ -385,6 +386,7 @@ public static class SystemSamplerFactory
     public static HardwareInfo GetHardware(bool demo, IMonitorSampler? sampler = null)
     {
         if (demo) return DemoSnapshotFactory.DemoHardware;
+        if (sampler is MacSystemSampler mac) return mac.Hardware;
         if (sampler is WindowsSystemSampler w) return w.Hardware;
         try { return HardwareInfoCollector.Collect(); } catch { return DemoSnapshotFactory.DemoHardware; }
     }

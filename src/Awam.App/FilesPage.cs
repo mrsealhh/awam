@@ -28,10 +28,10 @@ public sealed partial class FilesPage : Component
             Children =
             [
                 new Text(Loc.T("文件占用")) { Class = (ClassValue)"card-title" },
-                new Text(Loc.T("查找正在占用某个文件的进程 · Windows Restart Manager")) { Class = (ClassValue)"card-sub" },
+                new Text(OperatingSystem.IsMacOS() ? Loc.T("仅显示当前账户可见的文件持有者。打开文件不一定会阻止修改。") : Loc.T("查找正在占用某个文件的进程 · Windows Restart Manager")) { Class = (ClassValue)"card-sub" },
                 new Div { Class = (ClassValue)"spacer" },
                 Ui.Button("file-pick", Loc.T("选择文件…"), _ => BeginPick(), "btn sm", disabled: busy),
-                Ui.Button("file-analyze-top", busy ? Loc.T("分析中…") : Loc.T("分析占用"), _ => BeginAnalyze(), "btn primary sm", disabled: busy || string.IsNullOrWhiteSpace(path)),
+                Ui.Button("file-analyze-top", busy ? Loc.T("分析中…") : Loc.T("分析占用"), _ => BeginAnalyze(), "btn primary sm", disabled: busy || string.IsNullOrWhiteSpace(path), loading: busy),
             ],
         };
 
@@ -41,7 +41,7 @@ public sealed partial class FilesPage : Component
             Class = (ClassValue)"input-box",
             Style = "flex: 1;",
             Value = path,
-            Placeholder = Loc.T("输入要检查的文件完整路径，例如 C:\\Windows\\System32\\notepad.exe"),
+            Placeholder = OperatingSystem.IsMacOS() ? Loc.T("输入文件完整路径，例如 /Users/me/report.pdf") : Loc.T("输入要检查的文件完整路径，例如 C:\\Windows\\System32\\notepad.exe"),
             OnInput = e => _path.Value = e.Value,
             OnSubmit = _ => BeginAnalyze(),
         };
@@ -56,14 +56,14 @@ public sealed partial class FilesPage : Component
                     Class = (ClassValue)"file-row",
                     Children = [input],
                 },
-                new Text(Loc.T("Restart Manager 按文件登记占用：若一个文件被多个程序同时打开，本页会列出全部持有者。分析本身是只读操作；结束进程前仍需确认。目录占用请展开后选择具体文件。")) { Class = (ClassValue)"file-tip" },
+                new Text(OperatingSystem.IsMacOS() ? Loc.T("仅显示当前账户可见的文件持有者。打开文件不一定会阻止修改。") : Loc.T("Restart Manager 按文件登记占用：若一个文件被多个程序同时打开，本页会列出全部持有者。分析本身是只读操作；结束进程前仍需确认。目录占用请展开后选择具体文件。")) { Class = (ClassValue)"file-tip" },
             ],
         };
 
         Node body;
         if (busy)
         {
-            body = Empty(Loc.T("正在分析文件占用…"), Loc.T("已向 Restart Manager 注册该文件并等待占用进程列表。"));
+            body = Empty(Loc.T("正在分析文件占用…"), OperatingSystem.IsMacOS() ? Loc.T("仅显示当前账户可见的文件持有者。打开文件不一定会阻止修改。") : Loc.T("已向 Restart Manager 注册该文件并等待占用进程列表。"));
         }
         else if (result is null)
         {
@@ -75,7 +75,7 @@ public sealed partial class FilesPage : Component
         }
         else if (result.Holders.Length == 0)
         {
-            body = Empty(Loc.T("没有发现占用进程"), Loc.T("Restart Manager 没有报告任何正在登记使用此文件的进程。部分以独占方式映射或缺少保存通知支持的程序可能不会出现在列表中。"));
+            body = Empty(Loc.T("没有发现占用进程"), OperatingSystem.IsMacOS() ? Loc.T("仅显示当前账户可见的文件持有者。打开文件不一定会阻止修改。") : Loc.T("Restart Manager 没有报告任何正在登记使用此文件的进程。部分以独占方式映射或缺少保存通知支持的程序可能不会出现在列表中。"));
         }
         else
         {

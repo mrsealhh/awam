@@ -175,6 +175,7 @@ public class DiagnosticsAndBudgetTests
     [Fact]
     public void PdhSample_AllocationBudget_IsNearZeroAfterWarmup()
     {
+        if (!OperatingSystem.IsWindows()) return;
         using var pdh = new PdhTelemetry();
         Thread.Sleep(150);
         for (int i = 0; i < 20; i++) pdh.Sample(i % 2 == 0);
@@ -189,7 +190,8 @@ public class DiagnosticsAndBudgetTests
     [Fact]
     public void NativeSampler_AllocationPerProcess_IsUnderStableBaselineBudget()
     {
-        using var sampler = new WindowsSystemSampler();
+        using var sampler = SystemSamplerFactory.Create(false);
+        Assert.False(sampler.IsDemo);
         Thread.Sleep(200);
         var warm = sampler.Sample(DateTimeOffset.Now); // warm name caches, metadata and dictionaries
         long before = GC.GetAllocatedBytesForCurrentThread();

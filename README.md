@@ -1,6 +1,32 @@
 # Awam · Awa Task Manager
 
-> **用 AwAUI（纯 C# code-first）复刻 [Ray-lea/Argus](https://github.com/Ray-lea/Argus) 的 Windows 任务管理器实验项目**——验证新 UI 框架的界面表达力、运行性能与工程可维护性，并用可复现的基准对比优化前后的实际效果。
+> 基于 AwAUI 和 [AwA.Arc](https://awaui.com/arc/llms.txt) 的桌面任务管理器。界面用 C# 编写，参考 [Argus](https://github.com/Ray-lea/Argus)。
+
+## macOS 快速启动
+
+安装 .NET 10 SDK 与 Xcode Command Line Tools（`xcode-select --install`）。在项目根目录执行：
+
+```sh
+dotnet run --project src/Awam.App -c Release -- --no-history
+# 或构建包含运行时、本地临时签名的 .app
+./scripts/package-macos.sh
+open bin/osx-arm64/Awam.app
+```
+
+脚本选择当前 Mac 的架构。Intel 输出路径为 `bin/osx-x64/Awam.app`；目前实机验证的是 Apple Silicon。本地签名用于自用，公开分发还需 Developer ID 签名和 Apple 公证。默认实时采样；`--demo` 查看演示数据，`--software` 切换软件渲染。`--no-history` 关闭本地历史写入。macOS 更新入口打开发布页面，不会下载安装 Windows 包。
+
+### 数据流与组件
+
+- `Directory.Build.props` 根据构建主机选择目标框架，`Awam.App` 加载对应的 AwAUI 桌面后端。`Awam.Core/MacOS/Native.m` 在 Mac 上由 clang 编译为 `libawam.dylib` 并随应用复制，封装 Mach、libproc、网络接口与图标读取。
+- `SystemSamplerFactory` 选择 `MacSystemSampler`、`WindowsSystemSampler` 或演示采样器。`MonitorEngine` 将不可变 `MonitorSnapshot` 写入内存历史，`AwamStore` 分发 UI 状态并管理日志、泄漏趋势与动作确认。高频采样不启动外部命令。
+- `ArcDesign` 为桌面、无头预览和测试统一主题、密度、按钮及动效。设置里的“减少动态效果”会关闭 Arc 动效与页面、弹窗过渡；页面按路由切换，普通采样不重播入场动画。进程表保留原有虚拟化和列拖动。
+- 服务、启动配置、连接与文件查询通过各自的 Catalog 按需执行。Mac 列出当前会话 `launchctl list`、本机和用户 LaunchAgents 与本机 LaunchDaemons 配置，以及当前权限可见的 `lsof` 结果。配置存在不等于已启用。服务、启动配置和网络连接只读；不提供 Windows 优先级、EcoQoS 或自动安装功能。
+- Mac 系统内存使用量估算为物理内存减空闲页和文件页。进程内存用 physical footprint，不可用时回退 RSS；占用量与 Windows 的 private commit 不能横向比较。CPU 百分比按全机容量归一化；磁盘读写是可读取进程的 I/O 合计，不等于物理盘吞吐。网络排除回环和点对点接口。GPU 使用率、磁盘活动率和基准频率缺少可靠来源时显示不可用。
+
+验证：`dotnet test Awam.slnx -c Release`；实时探测：`dotnet run --project tools/Awam.Bench -c Release -- live`；界面预览：`dotnet run --project tools/Awam.Preview -c Release -- --page settings --dark --frames 24 --out /tmp/awam-settings.png`。
+
+## Windows 版本与历史验证记录
+
 
 - 名称：**Awam**（Awa Task Manager 的短名，读作 “A-wam”）
 - 许可证：[MIT](LICENSE)
@@ -9,7 +35,7 @@
 - 仓库：<https://github.com/mrsealhh/awam>
 - 当前版本：**v0.7.0** —— 对标 Argus 的进程图标全量异步解析（实时模式全部可访问 exe 的真实图标，不再只有应用根行）、裁边后的全幅青绿脉冲应用图标、单实例限制（再次启动唤醒并前置已有窗口）、任务栏托盘实时状态图标（CPU 负载条 + 基础性能 tooltip）与右键菜单（显示主窗口、CPU/内存/GPU/磁盘/网络、暂停/继续、设置、退出）
 
-![Awam 进程页（默认浅色主题 · 演示数据源）](artifacts/processes-light.png)
+![Awam 进程页（默认浅色主题 · 演示数据源）](https://raw.githubusercontent.com/mrsealhh/awam/8ef020f5b20120675dc1eee75f5d567e7111d476/artifacts/processes-light.png)
 
 > 真实桌面运行截图：`artifacts/desktop-demo.png`（NativeAOT `--demo` 无边框自绘窗口）与 `artifacts/desktop-live.png`（NativeAOT 实时数据，展示所有可访问进程的真实 exe 图标）。
 
@@ -30,39 +56,39 @@
 
 | 进程页（默认浅色 · 应用父行汇总） | 进程页（应用右键菜单） |
 | --- | --- |
-| ![进程页默认浅色](artifacts/processes-light.png) | ![应用右键菜单](artifacts/processes-context.png) |
+| ![进程页默认浅色](https://raw.githubusercontent.com/mrsealhh/awam/8ef020f5b20120675dc1eee75f5d567e7111d476/artifacts/processes-light.png) | ![应用右键菜单](https://raw.githubusercontent.com/mrsealhh/awam/8ef020f5b20120675dc1eee75f5d567e7111d476/artifacts/processes-context.png) |
 
 | 进程页（疑似内存泄漏详情） | 进程页（深色主题） |
 | --- | --- |
-| ![泄漏提示](artifacts/processes-leak.png) | ![深色主题](artifacts/processes-dark.png) |
+| ![泄漏提示](https://raw.githubusercontent.com/mrsealhh/awam/8ef020f5b20120675dc1eee75f5d567e7111d476/artifacts/processes-leak.png) | ![深色主题](https://raw.githubusercontent.com/mrsealhh/awam/8ef020f5b20120675dc1eee75f5d567e7111d476/artifacts/processes-dark.png) |
 
 | 进程页（English） | 进程页（한국어） |
 | --- | --- |
-| ![进程页英文](artifacts/processes-en.png) | ![进程页韩文](artifacts/processes-ko.png) |
+| ![进程页英文](https://raw.githubusercontent.com/mrsealhh/awam/8ef020f5b20120675dc1eee75f5d567e7111d476/artifacts/processes-en.png) | ![进程页韩文](https://raw.githubusercontent.com/mrsealhh/awam/8ef020f5b20120675dc1eee75f5d567e7111d476/artifacts/processes-ko.png) |
 
 | 设置页（한국어 · 语言切换） | 软件更新中心（更新日志与默认开关） |
 | --- | --- |
-| ![韩文设置](artifacts/settings-ko.png) | ![软件更新中心](artifacts/update-center.png) |
+| ![韩文设置](https://raw.githubusercontent.com/mrsealhh/awam/8ef020f5b20120675dc1eee75f5d567e7111d476/artifacts/settings-ko.png) | ![软件更新中心](https://raw.githubusercontent.com/mrsealhh/awam/8ef020f5b20120675dc1eee75f5d567e7111d476/artifacts/update-center.png) |
 
 | 真实桌面（演示数据 · AOT 默认窗口） | 真实桌面（实时数据 · 全进程真实 exe 图标） |
 | --- | --- |
-| ![真实桌面演示](artifacts/desktop-demo.png) | ![真实桌面实时](artifacts/desktop-live.png) |
+| ![真实桌面演示](https://raw.githubusercontent.com/mrsealhh/awam/8ef020f5b20120675dc1eee75f5d567e7111d476/artifacts/desktop-demo.png) | ![真实桌面实时](https://raw.githubusercontent.com/mrsealhh/awam/8ef020f5b20120675dc1eee75f5d567e7111d476/artifacts/desktop-live.png) |
 
 | 性能 · CPU 与每逻辑处理器 | 历史回溯（单击曲线回看时刻） |
 | --- | --- |
-| ![CPU 性能](artifacts/performance-cpu.png) | ![历史](artifacts/history.png) |
+| ![CPU 性能](https://raw.githubusercontent.com/mrsealhh/awam/8ef020f5b20120675dc1eee75f5d567e7111d476/artifacts/performance-cpu.png) | ![历史](https://raw.githubusercontent.com/mrsealhh/awam/8ef020f5b20120675dc1eee75f5d567e7111d476/artifacts/history.png) |
 
 | 服务 | 启动项 |
 | --- | --- |
-| ![服务](artifacts/services.png) | ![启动项](artifacts/startup.png) |
+| ![服务](https://raw.githubusercontent.com/mrsealhh/awam/8ef020f5b20120675dc1eee75f5d567e7111d476/artifacts/services.png) | ![启动项](https://raw.githubusercontent.com/mrsealhh/awam/8ef020f5b20120675dc1eee75f5d567e7111d476/artifacts/startup.png) |
 
 | 连接与端口 | 文件占用 |
 | --- | --- |
-| ![连接](artifacts/connections.png) | ![文件](artifacts/files.png) |
+| ![连接](https://raw.githubusercontent.com/mrsealhh/awam/8ef020f5b20120675dc1eee75f5d567e7111d476/artifacts/connections.png) | ![文件](https://raw.githubusercontent.com/mrsealhh/awam/8ef020f5b20120675dc1eee75f5d567e7111d476/artifacts/files.png) |
 
 | 设置（含默认浅色说明） | 关于（复刻声明） |
 | --- | --- |
-| ![设置](artifacts/settings.png) | ![关于](artifacts/about.png) |
+| ![设置](https://raw.githubusercontent.com/mrsealhh/awam/8ef020f5b20120675dc1eee75f5d567e7111d476/artifacts/settings.png) | ![关于](https://raw.githubusercontent.com/mrsealhh/awam/8ef020f5b20120675dc1eee75f5d567e7111d476/artifacts/about.png) |
 
 其他截图：`artifacts/performance-overview.png`、`performance-memory.png`、`performance-disk.png`、`performance-network.png`、`performance-gpu.png`、`processes-1360.png`（1360×820 紧凑窗口）、`update-center.png`、`desktop-demo.png`、`desktop-live.png`（两张真实桌面窗口裁剪，NativeAOT）。全部 23 张无头截图（覆盖简体中文 / English / 한국어）与 2 张真实桌面截图均由本项目代码生成。
 

@@ -3,87 +3,23 @@ using System.Collections.Generic;
 using Awam.Core;
 using AwAUI.Svg;
 using AwAUI.UI;
-using ButtonNode = AwAUI.UI.Button;
 
 namespace Awam.App;
 
 /// <summary>Small allocation-light helpers for composing code-first AwAUI node trees.</summary>
 public static class Ui
 {
-    public static ButtonNode Button(string id, string label, Action<PointerEvent> onClick, string cls = "btn", bool disabled = false, string? tooltip = null)
-    {
-        var button = new ButtonNode
-        {
-            Id = id,
-            Class = (AwAUI.UI.ClassValue)(disabled ? cls + " disabled" : cls),
-            OnClick = disabled ? null : onClick,
-            Children = [new Text(label)],
-        };
-        if (tooltip is not null) button.Attributes["title"] = tooltip;
-        return button;
-    }
+    public static Node Button(string id, string label, Action<PointerEvent> onClick, string cls = "btn",
+        bool disabled = false, string? tooltip = null, bool loading = false) =>
+        ArcDesign.Action(id, label, [new Text(label)], onClick, cls, disabled, tooltip, loading);
 
-    public static ButtonNode IconButton(
-        string id,
-        SvgDocument icon,
-        string tooltip,
-        Action<PointerEvent> onClick,
-        string cls = "btn icon-btn",
-        bool disabled = false,
-        string size = "15px")
-    {
-        var button = new ButtonNode
-        {
-            Id = id,
-            Class = (AwAUI.UI.ClassValue)(disabled ? cls + " disabled" : cls),
-            OnClick = disabled ? null : onClick,
-            Children = [new Icon(icon) { Size = size }],
-        };
-        button.Attributes["title"] = tooltip;
-        button.Attributes["aria-label"] = tooltip;
-        return button;
-    }
+    public static Node IconButton(string id, SvgDocument icon, string tooltip, Action<PointerEvent> onClick,
+        string cls = "btn icon-btn", bool disabled = false, string size = "15px") =>
+        ArcDesign.Action(id, tooltip, [new Icon(icon) { Size = size }], onClick, cls, disabled, tooltip);
 
-    public static ButtonNode IconTextButton(
-        string id,
-        SvgDocument icon,
-        string label,
-        Action<PointerEvent> onClick,
-        string cls = "btn",
-        bool disabled = false,
-        string? tooltip = null,
-        string iconSize = "14px")
-    {
-        var button = new ButtonNode
-        {
-            Id = id,
-            Class = (AwAUI.UI.ClassValue)(disabled ? cls + " disabled" : cls),
-            OnClick = disabled ? null : onClick,
-            Children =
-            [
-                new Icon(icon) { Size = iconSize },
-                new Text(label),
-            ],
-        };
-        button.Attributes["title"] = tooltip ?? label;
-        return button;
-    }
-
-    public static ButtonNode ButtonWithChild(string id, string label, Node? leading, Action<PointerEvent> onClick, string cls, bool disabled = false, string? tooltip = null)
-    {
-        var children = new NodeList();
-        if (leading is not null) children.Add(leading);
-        children.Add(new Text(label));
-        var button = new ButtonNode
-        {
-            Id = id,
-            Class = (AwAUI.UI.ClassValue)(disabled ? cls + " disabled" : cls),
-            OnClick = disabled ? null : onClick,
-            Children = children,
-        };
-        if (tooltip is not null) button.Attributes["title"] = tooltip;
-        return button;
-    }
+    public static Node IconTextButton(string id, SvgDocument icon, string label, Action<PointerEvent> onClick,
+        string cls = "btn", bool disabled = false, string? tooltip = null, string iconSize = "14px") =>
+        ArcDesign.Action(id, label, [new Icon(icon) { Size = iconSize }, new Text(label)], onClick, cls, disabled, tooltip ?? label);
 
     public static Text Label(string text, string cls = "") => new(text) { Class = (AwAUI.UI.ClassValue)cls };
 

@@ -37,7 +37,11 @@ public sealed partial class AboutPage : Component
         scroll.Children.Add(new Div
         {
             Class = (ClassValue)"about-grid",
-            Children =
+            Children = OperatingSystem.IsMacOS() ?
+            [
+                InfoCard("macOS · Mach / libproc", [Loc.T("实时模式采集本机进程和性能。演示模式使用合成数据，切换数据源会重置历史缓冲区。"), Loc.T("内存列采用物理内存占用量，无法读取时使用常驻内存。磁盘速率为可见进程的读写合计。"), Loc.T("当前账户可能无法读取其他用户或系统进程的全部指标。")]),
+                InfoCard(Loc.T("隐私与权限"), [Loc.T("历史记录仅保存在本机，可用 --no-history 关闭。CSV 和诊断报告由你选择保存位置。"), Loc.T("仅列出当前会话的 launchd 服务。未运行的服务可能会按需启动。"), Loc.T("显示用户和本机的 LaunchAgents 与 LaunchDaemons 配置文件。文件存在不代表已启用。")]),
+            ] :
             [
                 InfoCard(Loc.T("已实现范围"), [
                     Loc.T("• 进程：按应用聚合（父行显示所有子进程的专用工作集/提交内存合计并按真实应用大小排序，可折叠）、进程树、平铺列表；搜索、列排序（含 GPU）；真实应用图标与自绘矢量图标；可拖动表头调整列顺序、拖动右缘调整列宽；逐进程 GPU；右键菜单（结束全部、优先级、效率模式、复制、打开文件位置）；EcoQoS 效率模式。"),

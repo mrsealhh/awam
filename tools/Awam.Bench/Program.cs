@@ -24,6 +24,7 @@ public static class Program
     static void RunProfile()
     {
         Console.WriteLine("=== Allocation & timing profile (current process, single thread) ===");
+        if (OperatingSystem.IsWindows())
         using (var pdh = new PdhTelemetry())
         {
             Thread.Sleep(300);
@@ -68,7 +69,7 @@ public static class Program
             Console.WriteLine($"   PDH heavy breakdown: coreCollect={pdh.LastCoreCollectMs:0.00} coreRead={pdh.LastCoreReadMs:0.00} gpuCollect={pdh.LastGpuCollectMs:0.00} gpuRead={pdh.LastGpuReadMs:0.00}");
         }
 
-        using (var sampler = new WindowsSystemSampler())
+        using (var sampler = SystemSamplerFactory.Create(false))
         {
             Thread.Sleep(300);
             sampler.Sample(DateTimeOffset.Now);
@@ -84,30 +85,31 @@ public static class Program
                 var snap = sampler.Sample(DateTimeOffset.Now);
                 swTicks += Stopwatch.GetTimestamp() - t0;
                 processTotal += snap.Processes.Length;
-                last = sampler.LastProfile;
+                if (sampler is WindowsSystemSampler win) last = win.LastProfile;
             }
             long alloc = GC.GetAllocatedBytesForCurrentThread() - allocBefore;
             double ms = swTicks * 1000.0 / Stopwatch.Frequency / rounds;
             long avgProcesses = Math.Max(1, processTotal / rounds);
-            Console.WriteLine($"WindowsSystemSampler.Sample x{rounds} (250 ms apart): {ms:0.00} ms/sample, {alloc / rounds:N0} B/sample allocated, avg-processes={avgProcesses}");
-            Console.WriteLine($"   last profile: total={last.TotalMs:0.00} mem={last.MemoryMs:0.00} cpu={last.CpuMs:0.00} pdh={last.PdhMs:0.00} procs={last.ProcessesMs:0.00} (ntquery={last.NtQueryMs:0.00} windows={last.WindowEnumMs:0.00} parseLoop={last.ParseLoopMs:0.00})");
+            Console.WriteLine($"{sampler.GetType().Name}.Sample x{rounds} (250 ms apart): {ms:0.00} ms/sample, {alloc / rounds:N0} B/sample allocated, avg-processes={avgProcesses}");
+            if (sampler is WindowsSystemSampler) Console.WriteLine($"   last profile: total={last.TotalMs:0.00} mem={last.MemoryMs:0.00} cpu={last.CpuMs:0.00} pdh={last.PdhMs:0.00} procs={last.ProcessesMs:0.00} (ntquery={last.NtQueryMs:0.00} windows={last.WindowEnumMs:0.00} parseLoop={last.ParseLoopMs:0.00})");
         }
     }
 
     static void LiveProbe()
     {
-        Console.WriteLine("=== Live Windows sampler probe ===");
-        using var sampler = new WindowsSystemSampler();
-        var hw = sampler.Hardware;
-        Console.WriteLine($"Hardware: {hw.CpuName} | {hw.PhysicalCores}C/{hw.LogicalCores}T | {hw.MemoryTotalBytes / 1073741824.0:0.0} GiB | GPU: {hw.GpuName} ({hw.GpuMemoryBytes / 1073741824.0:0.0} GiB) | disks: {hw.Disks.Length} | adapters: {hw.Adapters.Length} | admin={hw.IsAdministrator} | PDH={sampler.PdhAvailable}");
+        Console.WriteLine("=== Live sampler probe ===");
+        using var sampler = SystemSamplerFactory.Create(false);
+        if (sampler.IsDemo) throw new InvalidOperationException("Native sampler unavailable");
+        var hw = SystemSamplerFactory.GetHardware(false, sampler);
+        Console.WriteLine($"Hardware: {hw.CpuName} | {hw.PhysicalCores}C/{hw.LogicalCores}T | {hw.MemoryTotalBytes / 1073741824.0:0.0} GiB | GPU: {hw.GpuName} ({hw.GpuMemoryBytes / 1073741824.0:0.0} GiB) | disks: {hw.Disks.Length} | adapters: {hw.Adapters.Length} | admin={hw.IsAdministrator} | PDH={sampler is WindowsSystemSampler { PdhAvailable: true }}");
         MonitorSnapshot? last = null;
         for (int i = 0; i < 3; i++)
         {
             var s = sampler.Sample(DateTimeOffset.Now);
             last = s;
             Console.WriteLine($"[{i}] procs={s.TotalProcesses} rows={s.Processes.Length} threads={s.TotalThreads} handles={s.TotalHandles} cpu={s.CpuPercent:0.0}% cores={s.CpuPerCore.Length} mem={s.MemoryUsedBytes / 1073741824.0:0.0}/{s.MemoryTotalBytes / 1073741824.0:0.0}GiB ({s.MemoryPercent:0.0}%) diskR={s.DiskReadBytesPerSec / 1048576.0:0.0}MiB/s diskW={s.DiskWriteBytesPerSec / 1048576.0:0.0}MiB/s active={s.DiskActivePercent:0.0}% netR={s.NetRecvBytesPerSec / 1048576.0:0.00}MiB/s netS={s.NetSendBytesPerSec / 1048576.0:0.00}MiB/s gpu={s.GpuPercent:0.0}% ({s.GpuAvailable}) vram={s.GpuDedicatedBytes / 1048576.0:0}MiB parseTime={s.SampleDurationMs:0.0}ms");
-            var pr = sampler.LastProfile;
-            Console.WriteLine($"   profile: total={pr.TotalMs:0.00}ms mem={pr.MemoryMs:0.00} cpu={pr.CpuMs:0.00} pdh={pr.PdhMs:0.00} procs={pr.ProcessesMs:0.00} (ntquery={pr.NtQueryMs:0.00} windows={pr.WindowEnumMs:0.00} parseLoop={pr.ParseLoopMs:0.00})");
+            if (sampler is WindowsSystemSampler { LastProfile: var pr })
+                Console.WriteLine($"   profile: total={pr.TotalMs:0.00}ms mem={pr.MemoryMs:0.00} cpu={pr.CpuMs:0.00} pdh={pr.PdhMs:0.00} procs={pr.ProcessesMs:0.00} (ntquery={pr.NtQueryMs:0.00} windows={pr.WindowEnumMs:0.00} parseLoop={pr.ParseLoopMs:0.00})");
             var top = s.Processes.OrderByDescending(p => p.CpuPercent).Take(3).Select(p => $"{p.FriendlyName}[{p.Pid}] {p.CpuPercent:0.00}% {p.WorkingSetBytes / 1048576.0:0}MiB");
             Console.WriteLine("   top: " + string.Join(" | ", top));
             Thread.Sleep(1000);

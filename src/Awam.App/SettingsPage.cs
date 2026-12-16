@@ -34,6 +34,11 @@ public sealed partial class SettingsPage : Component
             Loc.T("外观与主题"),
             Loc.T("默认浅色主题，可随时切换深色。主窗口使用无系统边框的自绘标题栏与窗口按钮，主题由 CSS 变量控制；切换主题不会重建监控引擎，也不会清空进程或历史数据。"),
             [
+                Row(Loc.T("动画"), [new AwA.Arc.Switch
+                {
+                    Id = "settings-reduce-motion", Label = Loc.T("减少动态效果"),
+                    Checked = store.ReduceMotion.Value, CheckedChanged = store.SetReduceMotion,
+                }]),
                 Row(Loc.T("主题"), [
                     OptionButton("settings-theme-dark", Loc.T("深色"), !light, () => { if (store.IsLight.Peek()) store.ToggleTheme(); }),
                     OptionButton("settings-theme-light", Loc.T("浅色（默认）"), light, () => { if (!store.IsLight.Peek()) store.ToggleTheme(); }),
@@ -80,7 +85,7 @@ public sealed partial class SettingsPage : Component
 
         scroll.Children.Add(Card(
             Loc.T("数据源"),
-            Loc.T("实时模式直接读取本机 Windows 原生接口；演示模式仅替换进程、性能与历史遥测为确定性合成数据（含 24 小时合成历史），不会操作系统进程；服务、启动项、连接与文件占用页面仍只读浏览本机实时系统。切换数据源会重置历史缓冲区。"),
+            OperatingSystem.IsMacOS() ? Loc.T("实时模式采集本机进程和性能。演示模式使用合成数据，切换数据源会重置历史缓冲区。") : Loc.T("实时模式直接读取本机 Windows 原生接口；演示模式仅替换进程、性能与历史遥测为确定性合成数据（含 24 小时合成历史），不会操作系统进程；服务、启动项、连接与文件占用页面仍只读浏览本机实时系统。切换数据源会重置历史缓冲区。"),
             [
                 Row(Loc.T("当前数据"), [
                     OptionButton("settings-source-live", Loc.T("实时系统数据"), !demo, () => store.SwitchDemo(false)),
@@ -90,10 +95,10 @@ public sealed partial class SettingsPage : Component
 
         scroll.Children.Add(Card(
             Loc.T("隐私与权限"),
-            Loc.T("进程、CPU、内存、磁盘、网络、GPU、服务、启动项、连接与文件占用数据全部在本机处理；应用不包含遥测、账号、云同步或自动上传逻辑。实时历史会按批写入本机 LocalAppData 下的日志目录（默认保留 30 天），纯手动写入，可用 --no-history 关闭；演示历史永不写入磁盘。导出的 CSV 与诊断文件只会写入你在系统保存对话框中选择的路径。"),
+            OperatingSystem.IsMacOS() ? Loc.T("历史记录仅保存在本机，可用 --no-history 关闭。CSV 和诊断报告由你选择保存位置。") : Loc.T("进程、CPU、内存、磁盘、网络、GPU、服务、启动项、连接与文件占用数据全部在本机处理；应用不包含遥测、账号、云同步或自动上传逻辑。实时历史会按批写入本机 LocalAppData 下的日志目录（默认保留 30 天），纯手动写入，可用 --no-history 关闭；演示历史永不写入磁盘。导出的 CSV 与诊断文件只会写入你在系统保存对话框中选择的路径。"),
             [
                 Row(Loc.T("当前权限"), [
-                    new Text(store.Hardware.IsAdministrator ? Loc.T("管理员权限：可以读取完整系统计数并尝试结束更多进程。") : Loc.T("标准权限：可以查看全部进程；结束系统进程、调整部分优先级或停止服务可能被 Windows 拒绝。")) { Class = (ClassValue)"settings-desc" },
+                    new Text(OperatingSystem.IsMacOS() ? Loc.T("当前账户可能无法读取其他用户或系统进程的全部指标。") : store.Hardware.IsAdministrator ? Loc.T("管理员权限：可以读取完整系统计数并尝试结束更多进程。") : Loc.T("标准权限：可以查看全部进程；结束系统进程、调整部分优先级或停止服务可能被 Windows 拒绝。")) { Class = (ClassValue)"settings-desc" },
                 ]),
             ]));
 
@@ -171,6 +176,6 @@ public sealed partial class SettingsPage : Component
         return row;
     }
 
-    static Button OptionButton(string id, string label, bool active, Action onClick) =>
+    static Node OptionButton(string id, string label, bool active, Action onClick) =>
         Ui.Button(id, label, _ => onClick(), active ? "chip is-active" : "chip");
 }

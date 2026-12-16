@@ -41,77 +41,90 @@ public sealed partial class UpdateDialogView : Component
                 Ui.IconButton("update-close", UiIcons.Close, Loc.T("关闭"), _ => store.CloseUpdateDialog(), "btn ghost icon-btn", size: "14px"),
             ],
         });
-        content.Add(new Text(status) { Class = (ClassValue)"update-status" });
-
-        if (release is not null)
+        if (OperatingSystem.IsMacOS())
         {
-            string date = release.PublishedAt.Length >= 10 ? release.PublishedAt[..10] : release.PublishedAt;
-            var releaseRow = new Div
+            content.Add(new Text(Loc.T("请在发布页查看 macOS 版本。此平台不支持自动安装更新。")) { Class = (ClassValue)"update-status" });
+            content.Add(Ui.IconTextButton("update-open-release", UiIcons.Github, Loc.T("打开发布页面"),
+                _ => OpenUrl(UpdateService.RepoUrl + "/releases"), "btn primary"));
+        }
+        else BuildWindowsContent();
+
+        void BuildWindowsContent()
+        {
+            content.Add(new Text(status) { Class = (ClassValue)"update-status" });
+
+            if (release is not null)
             {
-                Class = (ClassValue)"update-release-row",
+                string date = release.PublishedAt.Length >= 10 ? release.PublishedAt[..10] : release.PublishedAt;
+                var releaseRow = new Div
+                {
+                    Class = (ClassValue)"update-release-row",
+                    Children =
+                    [
+                        new Text(Loc.F("最新版本 {0}", release.Tag)) { Class = (ClassValue)"update-version" },
+                        new Text(Loc.F("发布于 {0}", date)) { Class = (ClassValue)"card-sub" },
+                        release.AssetUrl is null ? new Text(Loc.T("该版本未附带 Awam.exe 资产，请打开发布页面手动下载。")) { Class = (ClassValue)"update-warn" } : null,
+                    ],
+                };
+                releaseRow.Attributes["data-release"] = release.Tag;
+                content.Add(releaseRow);
+            }
+
+            if (!string.IsNullOrEmpty(error))
+                content.Add(new Text(Loc.F("错误：{0}", error)) { Class = (ClassValue)"update-error" });
+
+            content.Add(new Text(Loc.T("更新日志")) { Class = (ClassValue)"section-label" });
+            var notesBox = new Div
+            {
+                Class = (ClassValue)"update-notes",
                 Children =
                 [
-                    new Text(Loc.F("最新版本 {0}", release.Tag)) { Class = (ClassValue)"update-version" },
-                    new Text(Loc.F("发布于 {0}", date)) { Class = (ClassValue)"card-sub" },
-                    release.AssetUrl is null ? new Text(Loc.T("该版本未附带 Awam.exe 资产，请打开发布页面手动下载。")) { Class = (ClassValue)"update-warn" } : null,
+                    new Text(string.IsNullOrWhiteSpace(release?.Body) ? Loc.T("暂无更新日志。点击“检查更新”查看最新发布说明。") : release!.Body.Trim()) { Class = (ClassValue)"update-notes-text" },
                 ],
             };
-            releaseRow.Attributes["data-release"] = release.Tag;
-            content.Add(releaseRow);
+            notesBox.Attributes["data-notes"] = release?.Body ?? "";
+            content.Add(notesBox);
+
+            content.Add(ToggleRow(
+                "update-auto-toggle",
+                Loc.T("默认自动更新"),
+                Loc.T("启动时自动检查更新，并在后台下载可用更新包到本机更新目录。默认开启。"),
+                store.UpdateAutoUpdate.Value,
+                () => store.ToggleAutoUpdate()));
+            content.Add(ToggleRow(
+                "update-allow-toggle",
+                Loc.T("允许后续更新"),
+                Loc.T("检查更新时同时考虑预发布版本与后续主版本；关闭后只选稳定版本。默认开启。"),
+                store.UpdateAllowPrerelease.Value,
+                () => store.ToggleAllowPrerelease()));
+
+            if (checking || downloading)
+                content.Add(new AwA.Arc.Progress { Indeterminate = checking, Value = progress, Max = 100, Size = AwA.Arc.ControlSize.Small });
+            if (downloading)
+                content.Add(new Text(Loc.F("正在下载更新包 {0:0}%…", progress)) { Class = (ClassValue)"update-progress" });
+            else if (!string.IsNullOrEmpty(downloadPath))
+                content.Add(new Text(Loc.F("已下载：{0}", downloadPath)) { Class = (ClassValue)"update-progress" });
+
+            var actions = new NodeList
+            {
+                Ui.IconTextButton("update-check", UiIcons.Refresh, checking ? Loc.T("检查中…") : Loc.T("检查更新"), _ => store.CheckForUpdates(silent: false), "btn sm", disabled: checking || downloading, iconSize: "12px"),
+            };
+            if (release is not null && !string.IsNullOrEmpty(release.HtmlUrl))
+                actions.Add(Ui.IconTextButton("update-open-release", UiIcons.Github, Loc.T("打开发布页面"), _ => OpenUrl(release.HtmlUrl), "btn sm ghost", iconSize: "12px"));
+            if (release is not null && !string.IsNullOrEmpty(release.AssetUrl))
+            {
+                if (string.IsNullOrEmpty(downloadPath))
+                    actions.Add(Ui.IconTextButton("update-download", UiIcons.Download, downloading ? Loc.T("下载中…") : Loc.T("下载更新"), _ => store.DownloadUpdate(silent: false), "btn sm primary", disabled: downloading || checking, iconSize: "12px"));
+                else
+                    actions.Add(Ui.IconTextButton("update-apply", UiIcons.Play, Loc.T("应用更新并重启"), _ => store.ApplyUpdate(), "btn sm primary", disabled: downloading, iconSize: "12px"));
+            }
+            actions.Add(Ui.Button("update-close-bottom", Loc.T("关闭"), _ => store.CloseUpdateDialog(), "btn sm"));
+            content.Add(new Div
+            {
+                Class = (ClassValue)"update-actions",
+                Children = actions,
+            });
         }
-
-        if (!string.IsNullOrEmpty(error))
-            content.Add(new Text(Loc.F("错误：{0}", error)) { Class = (ClassValue)"update-error" });
-
-        content.Add(new Text(Loc.T("更新日志")) { Class = (ClassValue)"section-label" });
-        var notesBox = new Div
-        {
-            Class = (ClassValue)"update-notes",
-            Children =
-            [
-                new Text(string.IsNullOrWhiteSpace(release?.Body) ? Loc.T("暂无更新日志。点击“检查更新”查看最新发布说明。") : release!.Body.Trim()) { Class = (ClassValue)"update-notes-text" },
-            ],
-        };
-        notesBox.Attributes["data-notes"] = release?.Body ?? "";
-        content.Add(notesBox);
-
-        content.Add(ToggleRow(
-            "update-auto-toggle",
-            Loc.T("默认自动更新"),
-            Loc.T("启动时自动检查更新，并在后台下载可用更新包到本机更新目录。默认开启。"),
-            store.UpdateAutoUpdate.Value,
-            () => store.ToggleAutoUpdate()));
-        content.Add(ToggleRow(
-            "update-allow-toggle",
-            Loc.T("允许后续更新"),
-            Loc.T("检查更新时同时考虑预发布版本与后续主版本；关闭后只选稳定版本。默认开启。"),
-            store.UpdateAllowPrerelease.Value,
-            () => store.ToggleAllowPrerelease()));
-
-        if (downloading)
-            content.Add(new Text(Loc.F("正在下载更新包 {0:0}%…", progress)) { Class = (ClassValue)"update-progress" });
-        else if (!string.IsNullOrEmpty(downloadPath))
-            content.Add(new Text(Loc.F("已下载：{0}", downloadPath)) { Class = (ClassValue)"update-progress" });
-
-        var actions = new NodeList
-        {
-            Ui.IconTextButton("update-check", UiIcons.Refresh, checking ? Loc.T("检查中…") : Loc.T("检查更新"), _ => store.CheckForUpdates(silent: false), "btn sm", disabled: checking || downloading, iconSize: "12px"),
-        };
-        if (release is not null && !string.IsNullOrEmpty(release.HtmlUrl))
-            actions.Add(Ui.IconTextButton("update-open-release", UiIcons.Github, Loc.T("打开发布页面"), _ => OpenUrl(release.HtmlUrl), "btn sm ghost", iconSize: "12px"));
-        if (release is not null && !string.IsNullOrEmpty(release.AssetUrl))
-        {
-            if (string.IsNullOrEmpty(downloadPath))
-                actions.Add(Ui.IconTextButton("update-download", UiIcons.Download, downloading ? Loc.T("下载中…") : Loc.T("下载更新"), _ => store.DownloadUpdate(silent: false), "btn sm primary", disabled: downloading || checking, iconSize: "12px"));
-            else
-                actions.Add(Ui.IconTextButton("update-apply", UiIcons.Play, Loc.T("应用更新并重启"), _ => store.ApplyUpdate(), "btn sm primary", disabled: downloading, iconSize: "12px"));
-        }
-        actions.Add(Ui.Button("update-close-bottom", Loc.T("关闭"), _ => store.CloseUpdateDialog(), "btn sm"));
-        content.Add(new Div
-        {
-            Class = (ClassValue)"update-actions",
-            Children = actions,
-        });
 
         return new Div
         {
@@ -124,7 +137,7 @@ public sealed partial class UpdateDialogView : Component
             [
                 new Div
                 {
-                    Class = (ClassValue)"update-modal",
+                    Class = (ClassValue)ArcDesign.Enter("update-modal"),
                     OnPointerDown = e => e.StopPropagation(),
                     OnClick = e => e.StopPropagation(),
                     Children = content,
@@ -150,12 +163,10 @@ public sealed partial class UpdateDialogView : Component
                         new Text(description) { Class = (ClassValue)"card-sub", Style = "white-space: normal; line-height: 15px;" },
                     ],
                 },
-                new Button
+                new AwA.Arc.Switch
                 {
-                    Id = id,
-                    Class = (ClassValue)(on ? "chip is-active" : "chip"),
-                    OnClick = _ => toggle(),
-                    Children = [new Text(on ? Loc.T("已启用") : Loc.T("已禁用"))],
+                    Id = id, Checked = on, CheckedChanged = _ => toggle(),
+                    Rest = new AttributeDictionary { ["aria-label"] = title },
                 },
             ],
         };

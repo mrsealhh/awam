@@ -4,6 +4,25 @@ public static partial class Localizer
 {
     static partial void AddAppStrings()
     {
+        Add("动画", "Motion", "애니메이션");
+        Add("减少动态效果", "Reduce motion", "동작 줄이기");
+        Add("此操作仅适用于 Windows。", "This action is only available on Windows.", "이 작업은 Windows에서만 사용할 수 있습니다.");
+        Add("只读", "Read only", "읽기 전용");
+        Add("请在发布页查看 macOS 版本。此平台不支持自动安装更新。", "Check the releases page for macOS builds. Automatic installation is unavailable.", "릴리스 페이지에서 macOS 버전을 확인하세요. 자동 설치는 지원되지 않습니다.");
+        Add("正在读取当前会话服务…", "Loading session services…", "세션 서비스 읽는 중…");
+        Add("仅列出当前会话的 launchd 服务。未运行的服务可能会按需启动。", "Only launchd jobs in this session are shown. Inactive jobs may start on demand.", "현재 세션의 launchd 작업만 표시합니다. 비활성 작업은 요청 시 시작될 수 있습니다.");
+        Add("显示用户和本机的 LaunchAgents 与 LaunchDaemons 配置文件。文件存在不代表已启用。", "Lists user and local LaunchAgents and LaunchDaemons. A file does not imply the job is enabled.", "사용자 및 로컬 LaunchAgents와 LaunchDaemons 구성 파일입니다. 파일이 있어도 활성화되지 않을 수 있습니다.");
+        Add("没有找到启动配置", "No launch configurations found", "시작 구성 없음");
+        Add("启动配置 · {0} 项", "Launch configurations · {0} items", "시작 구성 · {0}개");
+        Add("每 3 秒刷新当前账户可见的 TCP 和 UDP 端点。此处无法断开连接。", "Refreshes visible TCP and UDP endpoints every 3 seconds. Connections are read only.", "3초마다 볼 수 있는 TCP 및 UDP 연결을 갱신합니다. 읽기 전용입니다.");
+        Add("仅显示当前账户可见的文件持有者。打开文件不一定会阻止修改。", "Shows file holders visible to this account. An open file may still be editable.", "이 계정에서 볼 수 있는 파일 사용자만 표시합니다. 열린 파일도 편집할 수 있습니다.");
+        Add("输入文件完整路径，例如 /Users/me/report.pdf", "Enter a file path, e.g. /Users/me/report.pdf", "파일 경로 입력 (예: /Users/me/report.pdf)");
+        Add("实时模式采集本机进程和性能。演示模式使用合成数据，切换数据源会重置历史缓冲区。", "Live mode monitors this Mac. Demo mode uses synthetic data. Changing the source resets history.", "실시간 모드는 이 Mac을 모니터링합니다. 데모는 합성 데이터이며 전환 시 기록이 초기화됩니다.");
+        Add("历史记录仅保存在本机，可用 --no-history 关闭。CSV 和诊断报告由你选择保存位置。", "History stays on this Mac. Use --no-history to disable it. Choose where to export CSV and diagnostics.", "기록은 이 Mac에만 저장됩니다. --no-history로 끌 수 있습니다. CSV 및 진단 보고서의 저장 위치를 선택하세요.");
+        Add("当前账户可能无法读取其他用户或系统进程的全部指标。", "Some metrics for system processes and other users may be inaccessible.", "다른 사용자 및 시스템 프로세스의 일부 지표에 접근하지 못할 수 있습니다.");
+        Add("Awam 是本机任务管理器，使用 AwAUI 和 Arc 构建。", "Awam is a local task manager built with AwAUI and Arc.", "Awam은 AwAUI와 Arc로 만든 로컬 작업 관리자입니다.");
+        Add("内存列采用物理内存占用量，无法读取时使用常驻内存。磁盘速率为可见进程的读写合计。", "Memory shows physical footprint, falling back to resident memory. Disk rates sum visible process I/O.", "메모리는 물리 사용량 또는 상주 메모리입니다. 디스크 속도는 보이는 프로세스 입출력의 합계입니다.");
+        Add("演示数据不会操作系统进程。", "Demo data cannot change system processes.", "데모 데이터는 시스템 프로세스를 변경하지 않습니다.");
         // App shell, pages, dialogs, notifications (Chinese source text is the lookup key).
         Add(" (32 位)", " (32-bit)", " (32비트)");
         Add(" · {0} 个进程", " · {0} processes", " · 프로세스 {0}개");

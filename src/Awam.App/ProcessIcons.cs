@@ -168,7 +168,7 @@ public static class ProcessIcons
 
     static void WorkerLoop()
     {
-        try { CoInitializeEx(IntPtr.Zero, CoInitApartmentThreaded); } catch { }
+        if (OperatingSystem.IsWindows()) try { CoInitializeEx(IntPtr.Zero, CoInitApartmentThreaded); } catch { }
         while (true)
         {
             s_signal.Wait();
@@ -205,8 +205,23 @@ public static class ProcessIcons
         }
     }
 
-    static ImageSource? ExtractImage(string path)
+    [DllImport("awam")]
+    static extern unsafe int aw_icon([MarshalAs(UnmanagedType.LPUTF8Str)] string path, byte* bytes, int size);
+
+    static unsafe ImageSource? ExtractImage(string path)
     {
+        if (OperatingSystem.IsMacOS())
+        {
+            var pixels = new byte[IconSize * IconSize * 4];
+            fixed (byte* buffer = pixels) if (aw_icon(path, buffer, IconSize) == 0) return null;
+            for (int i = 0; i < pixels.Length; i += 4)
+            {
+                int alpha = pixels[i + 3];
+                if (alpha is 0 or 255) continue;
+                for (int c = 0; c < 3; c++) pixels[i + c] = (byte)Math.Min(255, pixels[i + c] * 255 / alpha);
+            }
+            return ImageSource.FromBitmap(Bitmap.FromRgbaUnpremultiplied(pixels, new PixelSize(IconSize, IconSize)));
+        }
         try
         {
             IntPtr hIcon = IntPtr.Zero;

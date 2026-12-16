@@ -88,24 +88,26 @@ public sealed partial class ServicesPage : Component
                     Placeholder = Loc.T("搜索服务名或显示名称…"),
                     OnInput = e => _query.Value = e.Value,
                 },
-                new Div
+                new AwA.Arc.SegmentedControl
                 {
-                    Class = (ClassValue)"seg",
-                    Children =
+                    Value = filter.ToString(CultureInfo.InvariantCulture),
+                    ValueChanged = key => _filter.Value = int.Parse(key, CultureInfo.InvariantCulture),
+                    Size = AwA.Arc.ControlSize.Small,
+                    Options =
                     [
-                        FilterButton(0, Loc.T("全部"), filter),
-                        FilterButton(1, Loc.T("运行中"), filter),
-                        FilterButton(2, Loc.T("已停止"), filter),
+                        new AwA.Arc.SegmentedOption("0", Loc.T("全部")),
+                        new AwA.Arc.SegmentedOption("1", Loc.T("运行中")),
+                        new AwA.Arc.SegmentedOption("2", Loc.T("已停止")),
                     ],
                 },
-                Ui.Button("services-refresh", Loc.T("刷新"), _ => Refresh(), "btn sm"),
+                Ui.Button("services-refresh", Loc.T("刷新"), _ => Refresh(), "btn sm", loading: loading),
             ],
         };
 
         Node body;
         if (loading && services.Length == 0)
         {
-            body = Empty(Loc.T("正在读取 Windows 服务…"), Loc.T("通过 Service Control Manager 枚举 Win32 服务、当前状态与启动类型。"));
+            body = Empty(OperatingSystem.IsMacOS() ? Loc.T("正在读取当前会话服务…") : Loc.T("正在读取 Windows 服务…"), OperatingSystem.IsMacOS() ? Loc.T("仅列出当前会话的 launchd 服务。未运行的服务可能会按需启动。") : Loc.T("通过 Service Control Manager 枚举 Win32 服务、当前状态与启动类型。"));
         }
         else if (!string.IsNullOrEmpty(error) && services.Length == 0)
         {
@@ -145,7 +147,7 @@ public sealed partial class ServicesPage : Component
                         new Div
                         {
                             Class = (ClassValue)"col-actions",
-                            Children =
+                            Children = OperatingSystem.IsMacOS() ? [new Text(Loc.T("只读")) { Class = (ClassValue)"card-sub" }] :
                             [
                                 Ui.Button("svc-start-" + svc.Name, Loc.T("启动"), _ => RequestAction(svc, true), "btn sm", disabled: !svc.CanStart),
                                 Ui.Button("svc-stop-" + svc.Name, Loc.T("停止"), _ => RequestAction(svc, false), "btn sm danger", disabled: !svc.CanStop),
@@ -186,20 +188,12 @@ public sealed partial class ServicesPage : Component
                     [
                         toolbar,
                         body,
-                        new Text(Loc.T("启动或停止服务会立即请求服务控制管理器执行，可能需要管理员权限；系统关键服务的操作请谨慎确认。")) { Class = (ClassValue)"history-hint" },
+                        new Text(OperatingSystem.IsMacOS() ? Loc.T("仅列出当前会话的 launchd 服务。未运行的服务可能会按需启动。") : Loc.T("启动或停止服务会立即请求服务控制管理器执行，可能需要管理员权限；系统关键服务的操作请谨慎确认。")) { Class = (ClassValue)"history-hint" },
                     ],
                 },
             ],
         };
     }
-
-    Button FilterButton(int value, string label, int current) => new()
-    {
-        Id = "service-filter-" + value,
-        Class = (ClassValue)(current == value ? "seg-btn is-active" : "seg-btn"),
-        OnClick = _ => _filter.Value = value,
-        Children = [new Text(label)],
-    };
 
     static Div Empty(string title, string text) => new()
     {

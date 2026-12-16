@@ -93,7 +93,7 @@ public sealed partial class ContextMenuOverlay : Component
             items.Add(SectionLabel(Loc.T("优先级")));
             items.Add(Item("ctx-priority", Loc.T("设置优先级"), UiIcons.ChevronRight,
                 () => store.ContextPriorityOpen.Value = !store.ContextPriorityOpen.Peek(),
-                disabled: !anyUnprotected));
+                disabled: !OperatingSystem.IsWindows() || !anyUnprotected));
             if (priorityOpen)
             {
                 items.Add(PriorityItem(store, row, "ctx-priority-high", Loc.T("高"), 0x80));
@@ -147,7 +147,7 @@ public sealed partial class ContextMenuOverlay : Component
                 new Div
                 {
                     Id = "context-menu",
-                    Class = (ClassValue)"ctx-menu",
+                    Class = (ClassValue)ArcDesign.Enter("ctx-menu"),
                     Style = $"left:{x:0.#}px;top:{y:0.#}px;width:{MenuWidth:0.#}px;",
                     OnPointerDown = e => e.StopPropagation(),
                     OnClick = e => e.StopPropagation(),

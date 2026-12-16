@@ -23,6 +23,7 @@ public static class StartupCatalog
 
     public static StartupItem[] Load(out string? error)
     {
+        if (!OperatingSystem.IsWindows()) return MacCatalogs.Startup(out error);
         error = null;
         var items = new List<StartupItem>(32);
         try
@@ -39,6 +40,7 @@ public static class StartupCatalog
         return items.ToArray();
     }
 
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     static void ReadHive(RegistryHive hive, RegistryView view, string scope, List<StartupItem> items)
     {
         using var baseKey = RegistryKey.OpenBaseKey(hive, view);
@@ -60,6 +62,7 @@ public static class StartupCatalog
     /// <summary>Enables/disables a Run entry by writing Explorer's StartupApproved binary state. Null = success.</summary>
     public static string? SetEnabled(StartupItem item, bool enabled)
     {
+        if (!OperatingSystem.IsWindows()) return MacCatalogs.Unsupported;
         try
         {
             using var baseKey = RegistryKey.OpenBaseKey(item.Hive, item.View);
@@ -83,6 +86,7 @@ public static class StartupCatalog
     /// <summary>Deletes a Run entry and its StartupApproved state. Null = success.</summary>
     public static string? Delete(StartupItem item)
     {
+        if (!OperatingSystem.IsWindows()) return MacCatalogs.Unsupported;
         try
         {
             using var baseKey = RegistryKey.OpenBaseKey(item.Hive, item.View);

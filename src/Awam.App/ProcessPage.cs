@@ -221,6 +221,7 @@ public sealed partial class ProcessPage : Component
 
     static Node BuildRow(AwamStore store, ProcessRow row, ProcessSortColumn sortColumn, int selectedPid, long totalMemory, ProcessTableLayout layout, string gridStyle, bool demo)
     {
+        bool macLive = OperatingSystem.IsMacOS() && !store.IsDemo.Peek();
         void AttachPointer(ElementNode node)
         {
             node.OnPointerDown = e =>
@@ -244,10 +245,10 @@ public sealed partial class ProcessPage : Component
             };
             cells[ProcessSortColumn.Pid] = new Div { Class = (AwAUI.UI.ClassValue)"tcell num" };
             cells[ProcessSortColumn.Cpu] = new Div { Class = (AwAUI.UI.ClassValue)"tcell num", Children = [new Text(Formatting.Percent(row.CpuPercent))] };
-            cells[ProcessSortColumn.Memory] = MemoryCell(row, "tcell num mono " + Ui.MemoryHeat(row.MemoryPercent), true);
+            cells[ProcessSortColumn.Memory] = MemoryCell(row, "tcell num mono " + Ui.MemoryHeat(row.MemoryPercent), true, macLive);
             cells[ProcessSortColumn.DiskRead] = new Div { Class = (AwAUI.UI.ClassValue)"tcell num", Children = [new Text(Formatting.Rate(row.DiskRead))] };
             cells[ProcessSortColumn.DiskWrite] = new Div { Class = (AwAUI.UI.ClassValue)"tcell num", Children = [new Text(Formatting.Rate(row.DiskWrite))] };
-            cells[ProcessSortColumn.Gpu] = new Div { Class = (AwAUI.UI.ClassValue)"tcell num", Children = [new Text(Formatting.Percent(row.GpuPercent))] };
+            cells[ProcessSortColumn.Gpu] = new Div { Class = (AwAUI.UI.ClassValue)"tcell num", Children = [new Text(macLive ? "—" : Formatting.Percent(row.GpuPercent))] };
             cells[ProcessSortColumn.Threads] = new Div { Class = (AwAUI.UI.ClassValue)"tcell num" };
             cells[ProcessSortColumn.Priority] = new Div { Class = (AwAUI.UI.ClassValue)"tcell num" };
             rowClass = "trow group";
@@ -316,7 +317,7 @@ public sealed partial class ProcessPage : Component
                 Class = (AwAUI.UI.ClassValue)("tcell num mono " + Ui.Heat(row.CpuPercent, 16.0)),
                 Children = [new Text(Formatting.Percent(row.CpuPercent))],
             };
-            cells[ProcessSortColumn.Memory] = MemoryCell(row, "tcell num mono " + Ui.MemoryHeat(memPercent), false);
+            cells[ProcessSortColumn.Memory] = MemoryCell(row, "tcell num mono " + Ui.MemoryHeat(memPercent), false, macLive);
             cells[ProcessSortColumn.DiskRead] = new Div
             {
                 Class = (AwAUI.UI.ClassValue)("tcell num mono " + Ui.Heat(row.DiskRead / 1048576.0, 8.0)),
@@ -330,10 +331,10 @@ public sealed partial class ProcessPage : Component
             cells[ProcessSortColumn.Gpu] = new Div
             {
                 Class = (AwAUI.UI.ClassValue)("tcell num mono " + Ui.Heat(row.GpuPercent, 12.0)),
-                Children = [new Text(Formatting.Percent(row.GpuPercent))],
+                Children = [new Text(macLive ? "—" : Formatting.Percent(row.GpuPercent))],
             };
             cells[ProcessSortColumn.Threads] = new Div { Class = (AwAUI.UI.ClassValue)"tcell num mono", Children = [new Text(row.Threads.ToString(CultureInfo.InvariantCulture))] };
-            cells[ProcessSortColumn.Priority] = new Div { Class = (AwAUI.UI.ClassValue)"tcell num", Children = [new Text(Formatting.Priority(p.PriorityClass))] };
+            cells[ProcessSortColumn.Priority] = new Div { Class = (AwAUI.UI.ClassValue)"tcell num", Children = [new Text(macLive ? "—" : Formatting.Priority(p.PriorityClass))] };
             rowClass = "trow" + (selected ? " is-selected" : "") + (row.IsApplicationRoot ? " app-parent" : "");
         }
 
@@ -390,9 +391,9 @@ public sealed partial class ProcessPage : Component
         return children;
     }
 
-    static Div MemoryCell(ProcessRow row, string cls, bool aggregateOnly)
+    static Div MemoryCell(ProcessRow row, string cls, bool aggregateOnly, bool macLive)
     {
-        string tip = aggregateOnly
+        string tip = macLive ? Loc.T("内存列采用物理内存占用量，无法读取时使用常驻内存。磁盘速率为可见进程的读写合计。") : aggregateOnly
             ? Loc.F("{0}合计（{1} 个进程）\n专用工作集：{2}（占物理内存 {3:0.0}%）\n提交内存：{4}\n完整工作集（含共享页）：{5}", Loc.T(row.Title), row.Count, Formatting.Bytes(row.MemoryBytes), row.MemoryPercent, Formatting.Bytes(row.CommitBytes), Formatting.Bytes(row.WorkingSetBytes))
             : (row.IsApplicationRoot && row.MemberCount > 1)
                 ? Loc.F("应用合计（{0} 个进程）\n专用工作集：{1}（占物理内存 {2:0.0}%）\n提交内存：{3}\n完整工作集（含共享页）：{4}", row.MemberCount, Formatting.Bytes(row.MemoryBytes), row.MemoryPercent, Formatting.Bytes(row.CommitBytes), Formatting.Bytes(row.WorkingSetBytes))
@@ -510,9 +511,9 @@ public sealed partial class ProcessDetailPanel : Component
                 Children =
                 [
                     new Text(Loc.T("优先级")) { Class = (AwAUI.UI.ClassValue)"card-sub" },
-                    Ui.Button("prio-low", Loc.T("低"), _ => store.ChangePriority(p, 0x40, Loc.T("低")), "btn sm", disabled: isProtected),
-                    Ui.Button("prio-normal", Loc.T("普通"), _ => store.ChangePriority(p, 0x20, Loc.T("普通")), "btn sm", disabled: isProtected),
-                    Ui.Button("prio-high", Loc.T("高"), _ => store.ChangePriority(p, 0x80, Loc.T("高")), "btn sm", disabled: isProtected),
+                    Ui.Button("prio-low", Loc.T("低"), _ => store.ChangePriority(p, 0x40, Loc.T("低")), "btn sm", disabled: !OperatingSystem.IsWindows() || isProtected),
+                    Ui.Button("prio-normal", Loc.T("普通"), _ => store.ChangePriority(p, 0x20, Loc.T("普通")), "btn sm", disabled: !OperatingSystem.IsWindows() || isProtected),
+                    Ui.Button("prio-high", Loc.T("高"), _ => store.ChangePriority(p, 0x80, Loc.T("高")), "btn sm", disabled: !OperatingSystem.IsWindows() || isProtected),
                 ],
             },
             new Div
@@ -582,15 +583,15 @@ public sealed partial class ProcessDetailPanel : Component
 
         sections.Add(Section(Loc.T("资源使用"), [
             Ui.KV("CPU", Formatting.Percent(p.CpuPercent), true),
-            Ui.KV("GPU", Formatting.Percent(p.GpuPercent), true),
+            Ui.KV("GPU", !snap.GpuAvailable ? "—" : Formatting.Percent(p.GpuPercent), true),
             Ui.KV(Loc.T("效率模式（EcoQoS）"), isProtected ? Loc.T("受保护") : ecoError is null ? (ecoEnabled ? Loc.T("已开启") : Loc.T("未开启")) : Loc.T("不可用")),
-            Ui.KV(Loc.T("内存（专用工作集）"), Loc.F("{0} · {1:0.0}%", Formatting.Bytes(p.EffectivePrivateWorkingSetBytes), p.EffectivePrivateWorkingSetBytes * 100.0 / Math.Max(1, snap.MemoryTotalBytes))),
-            Ui.KV(Loc.T("提交内存（Private Commit）"), Formatting.Bytes(p.CommitBytes)),
+            Ui.KV(OperatingSystem.IsMacOS() && !snap.IsDemo ? Loc.T("内存") : Loc.T("内存（专用工作集）"), Loc.F("{0} · {1:0.0}%", Formatting.Bytes(p.EffectivePrivateWorkingSetBytes), p.EffectivePrivateWorkingSetBytes * 100.0 / Math.Max(1, snap.MemoryTotalBytes))),
+            OperatingSystem.IsMacOS() && !snap.IsDemo ? null : Ui.KV(Loc.T("提交内存（Private Commit）"), Formatting.Bytes(p.CommitBytes)),
             Ui.KV(Loc.T("完整工作集（含共享页）"), Formatting.Bytes(p.WorkingSetBytes)),
             Ui.KV(Loc.T("磁盘读取"), Formatting.Rate(p.DiskReadBytesPerSec)),
             Ui.KV(Loc.T("磁盘写入"), Formatting.Rate(p.DiskWriteBytesPerSec)),
             Ui.KV(Loc.T("线程 / 句柄"), $"{p.Threads.ToString(CultureInfo.InvariantCulture)} / {p.Handles.ToString(CultureInfo.InvariantCulture)}"),
-            Ui.KV(Loc.T("基础优先级"), $"{Formatting.Priority(p.PriorityClass)} ({Formatting.PriorityRank(p.PriorityClass) switch { 0 => "Idle", 1 => "Below Normal", 2 => "Normal", 3 => "Above Normal", 4 => "High", _ => "Realtime" }})"),
+            Ui.KV(Loc.T("基础优先级"), OperatingSystem.IsMacOS() && !snap.IsDemo ? "—" : $"{Formatting.Priority(p.PriorityClass)} ({Formatting.PriorityRank(p.PriorityClass) switch { 0 => "Idle", 1 => "Below Normal", 2 => "Normal", 3 => "Above Normal", 4 => "High", _ => "Realtime" }})"),
         ]));
 
         if (hasCluster)
@@ -645,7 +646,7 @@ public sealed partial class HardwarePanel : Component
             [
                 new Text(Loc.T("操作提示")) { Class = (AwAUI.UI.ClassValue)"section-label" },
                 new Text(Loc.T("单击应用或进程行查看详细信息；右键单击行可打开操作菜单（结束、优先级、效率模式、复制、打开文件位置等）。")) { Class = (AwAUI.UI.ClassValue)"tip-line" },
-                new Text(Loc.T("内存列显示专用工作集（可跨进程合计）；悬停单元格或打开详情可对照提交内存与完整工作集。")) { Class = (AwAUI.UI.ClassValue)"tip-line" },
+                new Text(OperatingSystem.IsMacOS() && !snap.IsDemo ? Loc.T("内存列采用物理内存占用量，无法读取时使用常驻内存。磁盘速率为可见进程的读写合计。") : Loc.T("内存列显示专用工作集（可跨进程合计）；悬停单元格或打开详情可对照提交内存与完整工作集。")) { Class = (AwAUI.UI.ClassValue)"tip-line" },
                 new Text(Loc.T("结束进程、结束进程树与调整优先级前都会请求确认。")) { Class = (AwAUI.UI.ClassValue)"tip-line" },
             ],
         });
@@ -653,7 +654,7 @@ public sealed partial class HardwarePanel : Component
         string coreText = hw.PhysicalCores > 0 && hw.PhysicalCores != hw.LogicalCores
             ? Loc.F("{0} 个物理核心 · {1} 个逻辑处理器", hw.PhysicalCores, hw.LogicalCores)
             : Loc.F("{0} 个逻辑处理器", hw.LogicalCores);
-        scroll.Children.Add(Ui.HwRow("cpu", "CPU", Loc.T("处理器"), Loc.T(hw.CpuName), $"{coreText} · {Loc.F("基准 {0:0.00} GHz", hw.CpuBaseMHz / 1000.0)}"));
+        scroll.Children.Add(Ui.HwRow("cpu", "CPU", Loc.T("处理器"), Loc.T(hw.CpuName), hw.CpuBaseMHz <= 0 ? coreText : $"{coreText} · {Loc.F("基准 {0:0.00} GHz", hw.CpuBaseMHz / 1000.0)}"));
 
         double memPercent = snap.MemoryTotalBytes > 0 ? snap.MemoryUsedBytes * 100.0 / snap.MemoryTotalBytes : 0;
         scroll.Children.Add(Ui.HwRow("mem", "RAM", Loc.T("内存"), Formatting.Bytes(hw.MemoryTotalBytes), Loc.F("当前已用 {0:0.0}% · {1}", memPercent, Hw(hw.MemoryType))));

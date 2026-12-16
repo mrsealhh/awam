@@ -18,7 +18,7 @@ public static class DiagnosticsReport
         sb.Append("generated_utc=").AppendLine(DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", inv));
         sb.Append("version=").AppendLine("0.7.0");
         sb.Append("ui_language=").AppendLine(store.Language.ToString());
-        sb.Append("data_source=").AppendLine(store.IsDemo.Peek() ? "demo (synthetic snapshots, never persisted)" : "live (Windows native sampler)");
+        sb.Append("data_source=").AppendLine(store.IsDemo.Peek() ? "demo (synthetic snapshots, never persisted)" : OperatingSystem.IsMacOS() ? "live (macOS Mach / libproc)" : "live (Windows native sampler)");
         sb.Append("theme=").AppendLine(store.IsLight.Peek() ? "light" : "dark");
         sb.Append("sampling_interval_ms=").AppendLine(store.IntervalMs.Peek().ToString(inv));
         sb.Append("paused=").AppendLine(store.Paused.Peek() ? "true" : "false");

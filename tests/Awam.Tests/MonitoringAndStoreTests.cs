@@ -93,9 +93,10 @@ public class MonitoringTests
 public class NativeIntegrationTests
 {
     [Fact]
-    public void WindowsSampler_ProducesCoherentLiveSnapshot()
+    public void PlatformSampler_ProducesCoherentLiveSnapshot()
     {
-        using var sampler = new WindowsSystemSampler();
+        using var sampler = SystemSamplerFactory.Create(false);
+        var hardware = SystemSamplerFactory.GetHardware(false, sampler);
         _ = sampler.Sample(DateTimeOffset.Now);
         Thread.Sleep(350);
         var snap = sampler.Sample(DateTimeOffset.Now);
@@ -114,7 +115,8 @@ public class NativeIntegrationTests
         Assert.NotNull(self);
         Assert.True(self!.Value.CommitBytes > 0);
         Assert.True(self.Value.EffectivePrivateWorkingSetBytes > 0);
-        Assert.True(self.Value.EffectivePrivateWorkingSetBytes <= self.Value.WorkingSetBytes);
+        if (OperatingSystem.IsWindows()) Assert.True(self.Value.EffectivePrivateWorkingSetBytes <= self.Value.WorkingSetBytes);
+        else Assert.True(self.Value.WorkingSetBytes > 0);
         Assert.True(self.Value.CommitBytes >= self.Value.EffectivePrivateWorkingSetBytes);
         Assert.True(snap.TotalThreads > 0);
         Assert.True(snap.TotalHandles > 0);
@@ -125,19 +127,20 @@ public class NativeIntegrationTests
         Assert.True(double.IsFinite(snap.DiskReadBytesPerSec) && snap.DiskReadBytesPerSec >= 0);
         Assert.True(double.IsFinite(snap.NetRecvBytesPerSec) && snap.NetRecvBytesPerSec >= 0);
         Assert.InRange(snap.SampleDurationMs, 0, 10_000);
-        Assert.False(string.IsNullOrWhiteSpace(sampler.Hardware.CpuName));
-        Assert.True(sampler.Hardware.LogicalCores > 0);
+        Assert.False(string.IsNullOrWhiteSpace(hardware.CpuName));
+        Assert.True(hardware.LogicalCores > 0);
         Assert.True(File.Exists(Environment.ProcessPath!));
     }
 
     [Fact]
-    public void Services_Load_ReadsWin32ServicesFromScm()
+    public void Services_Load_ReadsPlatformServices()
     {
         var services = ServiceCatalog.Load(out string? error);
         Assert.Null(error);
         Assert.NotEmpty(services);
         Assert.Contains(services, s => s.Name.Length > 0 && s.DisplayName.Length > 0);
-        Assert.Contains(services, s => s.StartType is >= 0 and <= 4);
+        if (OperatingSystem.IsWindows()) Assert.Contains(services, s => s.StartType is >= 0 and <= 4);
+        else Assert.All(services, s => Assert.False(s.CanStart || s.CanStop));
     }
 
     [Fact]
@@ -206,6 +209,7 @@ public class NativeIntegrationTests
     [Fact]
     public void PdhTelemetry_ReturnsSaneCounters()
     {
+        if (!OperatingSystem.IsWindows()) return;
         using var pdh = new PdhTelemetry();
         Thread.Sleep(300);
         pdh.Sample();

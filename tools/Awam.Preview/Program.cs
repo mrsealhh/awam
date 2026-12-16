@@ -76,6 +76,7 @@ public static class Program
                     else if (d.Severity == DiagnosticSeverity.Warning) warningCount++;
                 };
                 host.UseFluentTheme();
+                ArcDesign.Attach(host.Root, store);
             },
         };
 

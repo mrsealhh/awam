@@ -38,6 +38,7 @@ public static class Program
             .ConfigureHost((host, ctx) =>
             {
                 host.UseFluentTheme();
+                ArcDesign.Attach(host.Root, store);
                 store.AttachPlatform(ctx.Platform);
             });
 
