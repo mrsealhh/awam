@@ -208,6 +208,8 @@ public sealed class AwamStore : IDisposable
     public const string AppVersion = "0.7.0";
     public State<bool> IsMaximized { get; } = new(false);
     public State<bool> IsPinned { get; } = new(false);
+    /// <summary>True while the main window is the active (focused) window.</summary>
+    public State<bool> IsWindowActive { get; } = new(true);
     public State<ProcessTableLayout> TableLayout { get; } = new(ProcessTableLayout.Default);
     public State<UpdateRelease?> AvailableUpdate { get; } = new((UpdateRelease?)null);
     public State<bool> UpdateDialogOpen { get; } = new(false);

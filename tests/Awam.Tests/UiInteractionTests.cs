@@ -143,6 +143,24 @@ public class UiInteractionTests
     }
 
     [Fact]
+    public void WindowFocusState_TogglesInactiveClass_OnRootShell()
+    {
+        using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
+        using var session = HeadlessSession.Start(store, AwamPage.Processes, light: true, frames: 5);
+        string AppClass() => session.Descendants().First(e => (e.GetAttribute("class") ?? "").Split(' ').Contains("app")).GetAttribute("class") ?? "";
+        Assert.DoesNotContain("window-inactive", AppClass());
+
+        store.IsWindowActive.Value = false;
+        session.Settle(3);
+        Assert.Contains("window-inactive", AppClass());
+
+        store.IsWindowActive.Value = true;
+        session.Settle(3);
+        Assert.DoesNotContain("window-inactive", AppClass());
+        Assert.Equal(0, session.ErrorCount);
+    }
+
+    [Fact]
     public void DefaultTheme_IsLight_AndCustomTitleBar_ExposesCaptionButtons()
     {
         using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);

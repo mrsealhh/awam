@@ -81,6 +81,7 @@ public sealed class AwamDesktopApplication : Application
                     StartupLocation = WindowStartupLocation.Manual,
                 });
                 _store.HostWindow = window;
+                window.IsActiveChanged += (w, active) => _store.IsWindowActive.Value = active;
                 _store.IsMaximized.Value = window.WindowState == WindowState.Maximized;
                 window.StateChanged += w => _store.IsMaximized.Value = w.WindowState == WindowState.Maximized;
                 window.Content = new AwamApp(_store, autoStart: _autoStart);

@@ -48,6 +48,7 @@ public sealed partial class AwamApp : Component
     {
         var page = _store.Page.Value;
         bool light = _store.IsLight.Value;
+        bool windowActive = _store.IsWindowActive.Value;
         bool hasModal = _store.Pending.Value is not null;
         bool hasNotice = _store.NoticeText.Value is not null;
         bool hasContextMenu = _store.ContextMenu.Value is not null;
@@ -109,7 +110,7 @@ public sealed partial class AwamApp : Component
                 _store.EndHeaderDrag();
                 _store.EndColumnResize();
             },
-            Class = (AwAUI.UI.ClassValue)(light ? "app theme-light" : "app"),
+            Class = (AwAUI.UI.ClassValue)((light ? "app theme-light" : "app") + (windowActive ? "" : " window-inactive")),
             Children = rootChildren,
         });
     }

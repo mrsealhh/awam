@@ -44,7 +44,7 @@ public static class AppStyles
         }
 
         .app.theme-light, .app-scope.theme-light {
-            --bg: #f3f3f3;
+            --bg: #eef4f9;
             --bg-elev: #f9f9f9;
             --card: #f9f9f9;
             --card-2: #f0f0f0;
@@ -68,6 +68,9 @@ public static class AppStyles
             --group-bg: rgba(0, 0, 0, 0.02);
             --shadow: 0 18px 54px rgba(0, 0, 0, 0.16);
         }
+
+        .app.window-inactive { --bg: #1c1c1c; }
+        .app.theme-light.window-inactive { --bg: #f3f3f3; }
 
         .titlebar {
             height: 52px; flex-shrink: 0; display: flex; align-items: center; gap: 14px;
