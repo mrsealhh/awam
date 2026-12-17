@@ -1,0 +1,15 @@
+Awam desktop pet sprites
+=======================
+
+Source project: https://github.com/1190fasheqi/dafeiyu-pet
+License: MIT (see LICENSE.txt in this directory; Copyright (c) 2026)
+
+Files adapted:
+- sprites/正面_306.png -> front.png (renamed, unmodified)
+- sprites/侧面_306.png -> side_left.png (renamed, unmodified)
+- sprites/背面_306.png -> back.png (renamed, unmodified)
+- 侧面_306.png was horizontally mirrored to generate side_right.png for right-facing movement.
+
+Modifications: renaming, one mirrored derivative, and runtime scaling/placement inside Awam's plugin mode.
+The original character is a community fan creation ("蓝色大肥鱼" / DeepSeek whale-girl style); attribution
+and license are retained as required by the source repository.

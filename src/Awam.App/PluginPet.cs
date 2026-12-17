@@ -63,6 +63,15 @@ public sealed class DesktopPetRoamer
     public double Vy { get; private set; }
     public PluginPetMood Mood { get; private set; } = PluginPetMood.Swim;
     public bool FacingLeft => _facingLeft;
+    public PluginPetViewKind View
+    {
+        get
+        {
+            if (Mood == PluginPetMood.Idle) return PluginPetViewKind.Front;
+            if (Math.Abs(Vx) >= Math.Abs(Vy)) return _facingLeft ? PluginPetViewKind.Left : PluginPetViewKind.Right;
+            return Vy < 0 ? PluginPetViewKind.Back : PluginPetViewKind.Front;
+        }
+    }
     public bool JustEnteredPlayful { get; private set; }
     public double MinX => _minX;
     public double MaxX => _maxX;
@@ -239,25 +248,32 @@ public static class PluginPetStyles
             --pet-pink: #d25f8a;
             --pet-shadow: 0 12px 30px rgba(40, 75, 120, 0.18);
         }
-        .plugin-pet-view { background-color: var(--pet-bg); }
-        .plugin-pet-preview-stage { background-color: #e8eef6; }
-        .plugin-pet-preview-stage.theme-light { background-color: #edf3fa; }
+        .plugin-pet-preview-stage { background-image: linear-gradient(135deg, #0b1220 0%, #16304d 55%, #2b1a3d 100%); }
+        .plugin-pet-preview-stage.theme-light { background-image: linear-gradient(135deg, #dbeafe 0%, #eef2ff 50%, #fce7f3 100%); }
+        .plugin-pet-view { background-color: transparent; }
         .plugin-pet-stage {
-            width: 100%; height: 100%; box-sizing: border-box; padding: 12px 12px 9px 12px;
-            display: flex; flex-direction: column; align-items: center; gap: 7px;
-            border: 1px solid var(--pet-border); border-radius: 20px; background-color: var(--pet-bg);
-            box-shadow: var(--pet-shadow);
+            position: relative;
+            width: 100%; height: 100%; box-sizing: border-box; padding: 8px 10px 6px 10px;
+            display: flex; flex-direction: column; align-items: center; gap: 4px;
+            border: none; background-color: transparent; box-shadow: none;
         }
-        .plugin-pet-view.is-playing .plugin-pet-stage { border-color: var(--pet-accent); background-color: var(--pet-card); }
-        .plugin-pet-view.is-poked .plugin-pet-stage { border-color: var(--pet-gold); background-color: var(--pet-card); }
+        .plugin-pet-bubble-wrap { position: relative; width: 100%; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; }
         .plugin-pet-bubble {
-            width: 100%; height: 82px; flex-shrink: 0; box-sizing: border-box; padding: 8px 11px 7px 11px;
+            width: 100%; height: 80px; flex-shrink: 0; box-sizing: border-box; padding: 8px 12px 7px 12px;
             display: flex; flex-direction: column; justify-content: space-between; gap: 4px;
-            border: 1px solid var(--pet-border); border-radius: 14px; background-color: var(--pet-card);
+            border: 1px solid var(--pet-border); border-radius: 16px; background-color: var(--pet-card);
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.20);
             cursor: pointer; overflow: hidden;
+        }
+        .plugin-pet-bubble-tail {
+            position: absolute; left: 50%; bottom: -6px; width: 12px; height: 12px; margin-left: -6px;
+            transform: rotate(45deg); pointer-events: none;
+            background-color: var(--pet-card); border-right: 1px solid var(--pet-border); border-bottom: 1px solid var(--pet-border);
+            border-radius: 0 0 3px 0;
         }
         .plugin-pet-bubble:hover { border-color: var(--pet-accent); }
         .plugin-pet-bubble.has-unread { border-color: var(--pet-gold); background-color: var(--pet-card-2); }
+        .plugin-pet-bubble-wrap.has-unread .plugin-pet-bubble-tail { border-color: var(--pet-gold); background-color: var(--pet-card-2); }
         .plugin-pet-view.is-poked .plugin-pet-bubble { border-color: var(--pet-gold); }
         .plugin-pet-speech {
             color: var(--pet-text); font-size: 11.5px; line-height: 16px; white-space: normal;
@@ -270,19 +286,14 @@ public static class PluginPetStyles
             position: relative; flex: 1; min-height: 0; width: 100%;
             display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
         }
-        .plugin-pet-ring {
-            position: absolute; width: 164px; height: 164px; border-radius: 999px;
-            border: 1px dashed var(--pet-border); opacity: 0.8;
-        }
-        .plugin-pet-view.is-playing .plugin-pet-ring { border-color: var(--pet-accent); opacity: 1; }
-        .plugin-pet-view.is-poked .plugin-pet-ring { border-color: var(--pet-gold); opacity: 1; }
-        .plugin-pet-avatar { width: 162px; height: 162px; display: flex; align-items: center; justify-content: center; }
-        .plugin-pet-view.is-playing .plugin-pet-avatar { transform: rotate(-5deg) translateY(-4px); }
-        .plugin-pet-view.is-poked .plugin-pet-avatar { transform: translateY(-8px) rotate(5deg); }
+        .plugin-pet-avatar { width: 190px; height: 194px; display: flex; align-items: center; justify-content: center; }
+        .plugin-pet-view.is-playing .plugin-pet-avatar { transform: rotate(-4deg) translateY(-3px); }
+        .plugin-pet-view.is-poked .plugin-pet-avatar { transform: translateY(-8px) rotate(4deg); }
         .plugin-pet-status {
             height: 22px; padding: 0 9px; display: inline-flex; align-items: center; gap: 5px;
             border: 1px solid var(--pet-border); border-radius: 999px; background-color: var(--pet-card);
             color: var(--pet-text-2); font-size: 10px; font-weight: 600; white-space: nowrap;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.14);
         }
         .plugin-pet-status-dot { width: 6px; height: 6px; border-radius: 999px; background-color: var(--pet-green); }
         .plugin-pet-status.busy .plugin-pet-status-dot { background-color: var(--pet-accent); }
@@ -290,7 +301,6 @@ public static class PluginPetStyles
         .plugin-pet-status.unread { color: var(--pet-gold); }
         .plugin-pet-status.playful .plugin-pet-status-dot { background-color: var(--pet-pink); }
         .plugin-pet-status.playful { color: var(--pet-accent); }
-        .plugin-pet-foot-hint { color: var(--pet-muted); font-size: 9.5px; line-height: 13px; white-space: nowrap; }
         .plugin-pet-effect { position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; }
         .plugin-pet-particle {
             position: absolute; border-radius: 999px; border: 1.5px solid var(--pet-accent); background-color: rgba(111, 192, 255, 0.18);
@@ -306,6 +316,20 @@ public static class PluginPetStyles
         .plugin-pet-play-particle.q1 { width: 12px; height: 12px; left: 44px; top: 68px; }
         .plugin-pet-play-particle.q2 { width: 8px; height: 8px; right: 40px; bottom: 70px; border-color: var(--pet-gold); }
         .plugin-pet-play-particle.q3 { width: 6px; height: 6px; right: 56px; top: 34px; border-color: var(--pet-pink); }
+        .plugin-pet-menu {
+            position: absolute; right: 12px; top: 96px; width: 158px; padding: 6px; z-index: 5;
+            display: flex; flex-direction: column; gap: 3px;
+            border: 1px solid var(--pet-border); border-radius: 12px; background-color: var(--pet-card);
+            box-shadow: 0 10px 26px rgba(0, 0, 0, 0.30);
+        }
+        .plugin-pet-menu-item {
+            height: 30px; padding: 0 9px; gap: 8px; display: flex; align-items: center;
+            border: 1px solid transparent; border-radius: 8px; color: var(--pet-text);
+            font-size: 11.5px; cursor: pointer;
+        }
+        .plugin-pet-menu-item:hover { background-color: var(--pet-card-2); border-color: var(--pet-border); }
+        .plugin-pet-menu-item.danger { color: var(--pet-pink); }
+        .plugin-pet-menu-sep { height: 1px; margin: 3px 5px; background-color: var(--pet-border); }
         """;
 }
 
@@ -370,7 +394,7 @@ public sealed class PluginPetHost : IPluginPetHost
             _lastTickMs = Environment.TickCount64;
             _resumeAtMs = _lastTickMs + 350;
             _boundsTicks = 0;
-            _store.SetPluginPetMotion(false, false);
+            _store.SetPluginPetMotion(PluginPetViewKind.Front, false);
         });
     }
 
@@ -419,7 +443,7 @@ public sealed class PluginPetHost : IPluginPetHost
         _userDragging = false;
         if (_window is { IsClosed: false, IsVisible: true } window) window.Hide();
         _shown = false;
-        _store.SetPluginPetMotion(false, false);
+        _store.SetPluginPetMotion(PluginPetViewKind.Front, false);
     }
 
     void CreateWindow()
@@ -432,6 +456,7 @@ public sealed class PluginPetHost : IPluginPetHost
             Decorations = WindowDecorations.None,
             ShowInTaskbar = false,
             ShowActivated = false,
+            TransparentBackground = true,
             Topmost = true,
             Icon = AppIcon.WindowBitmap,
             StartupLocation = WindowStartupLocation.Manual,
@@ -449,7 +474,7 @@ public sealed class PluginPetHost : IPluginPetHost
         _window = null;
         _roamer = null;
         _shown = false;
-        _store.SetPluginPetMotion(false, false);
+        _store.SetPluginPetMotion(PluginPetViewKind.Front, false);
     }
 
     Point ResolvePosition() => PluginPetPlacement.Resolve(
@@ -499,7 +524,7 @@ public sealed class PluginPetHost : IPluginPetHost
         roamer.Step(dt);
         try { window.Position = new Point((float)roamer.X, (float)roamer.Y); } catch { }
         bool playing = roamer.Mood == PluginPetMood.Playful;
-        _store.SetPluginPetMotion(roamer.FacingLeft, playing);
+        _store.SetPluginPetMotion(roamer.View, playing);
         if (playing && !_lastPlaying) _store.OnPluginPetAntic();
         _lastPlaying = playing;
     }
@@ -607,22 +632,27 @@ public sealed partial class PluginPetView : Component
         bool busy = _store.PluginAnalysisBusy.Value;
         bool unread = _store.PluginPetUnread.Value;
         bool playing = _store.PluginPetPlaying.Value;
-        bool facingLeft = _store.PluginPetFacingLeft.Value;
+        var pose = _store.PluginPetPose.Value;
+        bool menuOpen = _store.PluginPetMenuOpen.Value;
         string? reaction = _store.PluginPetReaction.Value;
         bool poked = reaction is not null;
         string speech = _store.PluginPetSpeech.Value ?? Loc.T("主人好～我会在桌面自由游动，点我就能打开主页面，点气泡查看分析报告哦～");
         string status = busy ? Loc.T("后台分析中…") : unread ? Loc.T("有新的分析报告") : playing ? Loc.T("咕噜咕噜～打闹中") : Loc.T("大肥鱼待命中");
         string statusClass = busy ? "busy" : unread ? "unread" : playing ? "playful" : "idle";
         string bubbleHint = busy ? Loc.T("后台静默分析中") : unread ? Loc.T("NEW · 点击查看分析") : Loc.T("点击气泡打开插件页");
-        var art = poked || playing
-            ? (facingLeft ? PluginPetArt.HappyLeft : PluginPetArt.HappyRight)
-            : (facingLeft ? PluginPetArt.MascotLeft : PluginPetArt.MascotRight);
+        var displayedPose = poked ? PluginPetViewKind.Front : pose;
+        var artSource = PluginPetAssets.For(displayedPose);
+        var artSize = PluginPetAssets.DisplaySize(displayedPose);
 
         var bubble = new Div
         {
             Id = "plugin-pet-bubble",
             Class = (ClassValue)("plugin-pet-bubble" + (unread ? " has-unread" : "") + (busy ? " is-busy" : "")),
-            OnPointerDown = e => e.StopPropagation(),
+            OnPointerDown = e =>
+            {
+                e.StopPropagation();
+                if (e.Button == PointerButtons.Right) _store.OpenPluginPetMenu();
+            },
             OnPointerUp = e => e.StopPropagation(),
             OnClick = e =>
             {
@@ -644,14 +674,24 @@ public sealed partial class PluginPetView : Component
             ],
         };
 
+        var bubbleWrap = new Div
+        {
+            Id = "plugin-pet-bubble-wrap",
+            Class = (ClassValue)("plugin-pet-bubble-wrap" + (unread ? " has-unread" : "") + (busy ? " is-busy" : "")),
+            Children =
+            [
+                bubble,
+                new Div { Id = "plugin-pet-bubble-tail", Class = (ClassValue)"plugin-pet-bubble-tail" },
+            ],
+        };
+
         var avatarChildren = new NodeList
         {
-            new Div { Class = (ClassValue)"plugin-pet-ring" },
             new Div
             {
                 Id = "plugin-pet-avatar",
                 Class = (ClassValue)"plugin-pet-avatar",
-                Children = [new Icon(art) { Size = "162px", Label = Loc.T("Awam 大肥鱼看板娘") }],
+                Children = [new Image { Source = artSource, Width = artSize.Width, Height = artSize.Height, Alt = Loc.T("Awam 大肥鱼看板娘") }],
             },
         };
         if (playing && !poked)
@@ -684,16 +724,48 @@ public sealed partial class PluginPetView : Component
                 ],
             });
         }
-        avatarChildren.Add(new Div
+        if (busy || unread || playing)
         {
-            Id = "plugin-pet-status",
-            Class = (ClassValue)("plugin-pet-status " + statusClass),
-            Children =
-            [
-                new Div { Class = (ClassValue)"plugin-pet-status-dot" },
-                new Text(status) { Class = (ClassValue)"plugin-pet-status-text" },
-            ],
-        });
+            avatarChildren.Add(new Div
+            {
+                Id = "plugin-pet-status",
+                Class = (ClassValue)("plugin-pet-status " + statusClass),
+                Children =
+                [
+                    new Div { Class = (ClassValue)"plugin-pet-status-dot" },
+                    new Text(status) { Class = (ClassValue)"plugin-pet-status-text" },
+                ],
+            });
+        }
+
+        var stageChildren = new NodeList
+        {
+            bubbleWrap,
+            new Div
+            {
+                Id = "plugin-pet-avatar-wrap",
+                Class = (ClassValue)"plugin-pet-avatar-wrap",
+                Children = avatarChildren,
+            },
+        };
+        if (menuOpen)
+        {
+            stageChildren.Add(new Div
+            {
+                Id = "plugin-pet-menu",
+                Class = (ClassValue)"plugin-pet-menu",
+                OnPointerDown = e => e.StopPropagation(),
+                OnClick = e => e.StopPropagation(),
+                Children =
+                [
+                    MenuItem("plugin-pet-menu-main", Loc.T("打开主页面"), UiIcons.AppWindow, () => _store.OpenMainFromPetMenu()),
+                    MenuItem("plugin-pet-menu-dismiss", Loc.T("本次退出"), UiIcons.Close, () => _store.DismissPluginPetForSession()),
+                    MenuItem("plugin-pet-menu-close", Loc.T("关闭桌宠"), UiIcons.Power, () => _store.ClosePluginPetFromMenu(), " danger"),
+                    new Div { Class = (ClassValue)"plugin-pet-menu-sep" },
+                    MenuItem("plugin-pet-menu-plugins", Loc.T("插件设置"), UiIcons.Settings, () => _store.OpenPluginSettingsFromPetMenu()),
+                ],
+            });
+        }
 
         return Provide(_store, new Div
         {
@@ -701,7 +773,18 @@ public sealed partial class PluginPetView : Component
             Class = (ClassValue)("plugin-pet-view" + (light ? " theme-light" : "") + (playing ? " is-playing" : "") + (poked ? " is-poked" : "")),
             OnPointerDown = e =>
             {
+                if (e.Button == PointerButtons.Right)
+                {
+                    e.StopPropagation();
+                    _store.OpenPluginPetMenu();
+                    return;
+                }
                 if (e.Button != PointerButtons.Left) return;
+                if (_store.PluginPetMenuOpen.Peek())
+                {
+                    _store.ClosePluginPetMenu();
+                    return;
+                }
                 _pointerDown = true;
                 _dragMoved = false;
                 _dragStartPointer = e.Position;
@@ -758,20 +841,32 @@ public sealed partial class PluginPetView : Component
                 new Div
                 {
                     Class = (ClassValue)"plugin-pet-stage",
-                    Children =
-                    [
-                        bubble,
-                        new Div
-                        {
-                            Id = "plugin-pet-avatar-wrap",
-                            Class = (ClassValue)"plugin-pet-avatar-wrap",
-                            Children = avatarChildren,
-                        },
-                        new Text(Loc.T("拖动我搬家 · 点我打开主页面")) { Class = (ClassValue)"plugin-pet-foot-hint" },
-                    ],
+                    Children = stageChildren,
                 },
             ],
         });
+    }
+
+    static Div MenuItem(string id, string label, AwAUI.Svg.SvgDocument icon, Action action, string extraClass = "")
+    {
+        var item = new Div
+        {
+            Id = id,
+            Class = (ClassValue)("plugin-pet-menu-item" + extraClass),
+            OnPointerDown = e => e.StopPropagation(),
+            OnClick = e =>
+            {
+                e.StopPropagation();
+                action();
+            },
+            Children =
+            [
+                new Icon(icon) { Size = "14px" },
+                new Text(label) { Class = (ClassValue)"plugin-pet-menu-label" },
+            ],
+        };
+        item.Attributes["role"] = "menuitem";
+        return item;
     }
 }
 

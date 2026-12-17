@@ -400,8 +400,8 @@ public class V017PluginTests
         store.Navigate(AwamPage.Performance);
         store.OnPluginPetAntic();
         Assert.True(store.PluginPetSpeech.Peek()!.Length > 0);
-        store.SetPluginPetMotion(facingLeft: true, playing: true);
-        Assert.True(store.PluginPetFacingLeft.Peek());
+        store.SetPluginPetMotion(PluginPetViewKind.Left, playing: true);
+        Assert.Equal(PluginPetViewKind.Left, store.PluginPetPose.Peek());
         Assert.True(store.PluginPetPlaying.Peek());
     }
 
@@ -568,6 +568,143 @@ public class V017PluginTests
     }
 
     [Fact]
+    public void PetContextMenu_RightClickDoesNotPoke_AndOutsideLeftClickClosesMenu()
+    {
+        using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
+        store.PluginModeEnabled.Value = true;
+        store.PluginPetEnabled.Value = true;
+        using var session = HeadlessSession.Start(store, AwamPage.Settings, light: true, frames: 4, pluginPet: true);
+        Assert.Equal(0, session.ErrorCount);
+        Assert.Null(session.FindById("plugin-pet-menu"));
+
+        session.RightClick(session.FindById("plugin-pet-avatar")!);
+        Assert.True(store.PluginPetMenuOpen.Peek());
+        Assert.NotNull(session.FindById("plugin-pet-menu"));
+        Assert.NotNull(session.FindById("plugin-pet-menu-main"));
+        Assert.NotNull(session.FindById("plugin-pet-menu-dismiss"));
+        Assert.NotNull(session.FindById("plugin-pet-menu-close"));
+        Assert.NotNull(session.FindById("plugin-pet-menu-plugins"));
+        Assert.Equal(AwamPage.Settings, store.Page.Peek());
+        Assert.Null(store.PluginPetReaction.Peek());
+        Assert.Contains("本次退出", session.FindById("plugin-pet-menu-dismiss")!.TextContent ?? "");
+        Assert.Contains("关闭桌宠", session.FindById("plugin-pet-menu-close")!.TextContent ?? "");
+
+        // Clicking outside the menu closes it and must not count as a left-click poke.
+        session.ClickAt(4, 4);
+        Assert.False(store.PluginPetMenuOpen.Peek());
+        Assert.Null(session.FindById("plugin-pet-menu"));
+        Assert.Null(store.PluginPetReaction.Peek());
+
+        // Right-clicking the speech bubble opens the same menu instead of opening the report.
+        session.RightClick(session.FindById("plugin-pet-bubble")!);
+        Assert.True(store.PluginPetMenuOpen.Peek());
+        Assert.NotNull(session.FindById("plugin-pet-menu-main"));
+        Assert.Equal(AwamPage.Settings, store.Page.Peek());
+        Assert.Null(store.PluginPetReaction.Peek());
+        Assert.Equal(0, session.ErrorCount);
+    }
+
+    [Fact]
+    public void PetContextMenu_ActionsClosePetOrDismissForSession_AndPluginsPageReopens()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "awam-pet-menu-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        string path = Path.Combine(dir, "preferences.txt");
+        try
+        {
+            var prefs = UserPreferences.Load(path);
+            using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
+            store.AttachPreferences(prefs);
+            store.SetPluginModeEnabled(true);
+            store.SetPluginPetEnabled(true);
+            store.OpenPluginPetMenu();
+            store.DismissPluginPetForSession();
+            Assert.True(store.PluginPetSessionDismissed.Peek());
+            Assert.True(store.PluginPetEnabled.Peek());
+            Assert.False(store.IsPluginPetActive);
+            Assert.False(store.PluginPetMenuOpen.Peek());
+            Assert.Contains("本次", store.NoticeText.Peek()!);
+            Assert.True(UserPreferences.Load(path).PluginPetEnabled);
+
+            using var session = HeadlessSession.Start(store, AwamPage.Plugins, light: true, frames: 5);
+            Assert.Equal(0, session.ErrorCount);
+            var reopen = session.FindById("plugin-pet-reopen");
+            Assert.NotNull(reopen);
+            Assert.Contains(session.Descendants(), e => e.TextContent?.Contains("本次已退出") == true);
+            session.Click(reopen!);
+            session.Settle(3);
+            Assert.True(store.IsPluginPetActive);
+            Assert.False(store.PluginPetSessionDismissed.Peek());
+            Assert.Null(session.FindById("plugin-pet-reopen"));
+            Assert.Contains(session.Descendants(), e => e.TextContent?.Contains("桌宠运行中") == true);
+            Assert.True(UserPreferences.Load(path).PluginPetEnabled);
+
+            // "关闭桌宠" turns the persisted pet switch off; the Plugins page can turn it back on.
+            store.OpenPluginPetMenu();
+            store.ClosePluginPetFromMenu();
+            session.Settle(3);
+            Assert.False(store.PluginPetEnabled.Peek());
+            Assert.False(store.IsPluginPetActive);
+            Assert.False(store.PluginPetMenuOpen.Peek());
+            Assert.False(UserPreferences.Load(path).PluginPetEnabled);
+            var reopenAfterClose = session.FindById("plugin-pet-reopen");
+            Assert.NotNull(reopenAfterClose);
+            Assert.Contains(session.Descendants(), e => e.TextContent?.Contains("桌宠已关闭") == true);
+            session.Click(reopenAfterClose!);
+            session.Settle(3);
+            Assert.True(store.PluginPetEnabled.Peek());
+            Assert.True(store.IsPluginPetActive);
+            Assert.Null(session.FindById("plugin-pet-reopen"));
+            Assert.True(UserPreferences.Load(path).PluginPetEnabled);
+
+            // Without plugin mode the reopen action is refused without changing persisted state.
+            store.SetPluginModeEnabled(false);
+            session.Settle(2);
+            store.ReopenPluginPet();
+            Assert.False(store.IsPluginPetActive);
+            Assert.Contains("插件模式", store.NoticeText.Peek()!);
+            Assert.Equal(0, session.ErrorCount);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void PetContextMenu_ClickingDismissAndCloseItems_UpdatesPetWindow()
+    {
+        using (var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true))
+        {
+            store.PluginModeEnabled.Value = true;
+            store.PluginPetEnabled.Value = true;
+            using var session = HeadlessSession.Start(store, AwamPage.Settings, light: true, frames: 4, pluginPet: true);
+            session.RightClick(session.FindById("plugin-pet-avatar")!);
+            Assert.NotNull(session.FindById("plugin-pet-menu-dismiss"));
+            session.Click(session.FindById("plugin-pet-menu-dismiss")!);
+            session.Settle(2);
+            Assert.True(store.PluginPetSessionDismissed.Peek());
+            Assert.True(store.PluginPetEnabled.Peek());
+            Assert.False(store.PluginPetMenuOpen.Peek());
+            Assert.Equal(0, session.ErrorCount);
+        }
+        using (var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true))
+        {
+            store.PluginModeEnabled.Value = true;
+            store.PluginPetEnabled.Value = true;
+            using var session = HeadlessSession.Start(store, AwamPage.Settings, light: true, frames: 4, pluginPet: true);
+            session.RightClick(session.FindById("plugin-pet-view")!);
+            Assert.NotNull(session.FindById("plugin-pet-menu-close"));
+            session.Click(session.FindById("plugin-pet-menu-close")!);
+            session.Settle(2);
+            Assert.False(store.PluginPetEnabled.Peek());
+            Assert.False(store.IsPluginPetActive);
+            Assert.False(store.PluginPetMenuOpen.Peek());
+            Assert.Equal(0, session.ErrorCount);
+        }
+    }
+
+    [Fact]
     public void PluginLocalization_ActivePagePetAndReport_HaveNoMissingKeys()
     {
         try
@@ -601,12 +738,29 @@ public class V017PluginTests
                 petStore.PluginModeEnabled.Value = true;
                 petStore.PluginPetEnabled.Value = true;
                 petStore.PluginPetSpeech.Value = Loc.T("看板娘正在分析中，请稍候。");
-                using var petSession = HeadlessSession.Start(petStore, AwamPage.Processes, light: true, frames: 4, pluginPet: true);
-                Assert.Equal(0, petSession.ErrorCount);
-                petStore.OnPluginPetAntic();
-                petStore.SetPluginPetMotion(facingLeft: true, playing: true);
-                petStore.PokePluginPet();
-                petStore.ClearPluginPetReaction();
+                petStore.OpenPluginPetMenu();
+                using (var petSession = HeadlessSession.Start(petStore, AwamPage.Processes, light: true, frames: 4, pluginPet: true))
+                {
+                    Assert.Equal(0, petSession.ErrorCount);
+                    Assert.NotNull(petSession.FindById("plugin-pet-menu"));
+                    petStore.OnPluginPetAntic();
+                    petStore.SetPluginPetMotion(PluginPetViewKind.Right, playing: true);
+                    petStore.PokePluginPet();
+                    petStore.ClearPluginPetReaction();
+                }
+                petStore.DismissPluginPetForSession();
+                using (var dismissedSession = HeadlessSession.Start(petStore, AwamPage.Plugins, light: true, frames: 4))
+                {
+                    Assert.Equal(0, dismissedSession.ErrorCount);
+                    Assert.NotNull(dismissedSession.FindById("plugin-pet-reopen"));
+                }
+                petStore.ReopenPluginPet();
+                petStore.ClosePluginPetFromMenu();
+                using (var closedSession = HeadlessSession.Start(petStore, AwamPage.Plugins, light: true, frames: 4))
+                {
+                    Assert.Equal(0, closedSession.ErrorCount);
+                    Assert.NotNull(closedSession.FindById("plugin-pet-reopen"));
+                }
                 Assert.Empty(Localizer.MissingKeys);
             }
         }

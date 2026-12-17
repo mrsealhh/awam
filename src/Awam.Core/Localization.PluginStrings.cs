@@ -146,5 +146,17 @@ public static partial class Localizer
         Add("背景层不透明度 {0}% · 越低越透出主题底色", "Background layer opacity {0}% · lower shows more theme base color", "배경 레이어 불투명도 {0}% · 낮을수록 테마 기본색이 더 보임");
         Add("点击气泡打开插件页", "Click the bubble to open the Plugins page", "말풍선을 클릭해 플러그인 페이지 열기");
         Add("在桌面上放置一位像大肥鱼一样的二次元看板娘桌宠：会在桌面自由游动、偶尔打闹，可拖动位置并配置 AI 接口。点击大肥鱼会触发互动并打开主页面；当 CPU 或内存指标超过设定阈值时，自动在后台静默调用 AI 分析当前性能快照，完成后通过桌宠气泡、应用提示和可交互分析报告主动通知主人。", "Places a cute chubby-fish mascot on your desktop: it swims freely, plays around, can be dragged, and has configurable AI settings. Clicking the fish reacts and opens the main page; when CPU or memory crosses its threshold, Awam silently analyzes the current snapshot in the background and notifies you via the pet bubble, toast and interactive report.", "바탕 화면에 뚱뚱한 물고기 마스코트를 표시합니다. 자유롭게 헤엄치고 장난치며 드래그와 AI 설정을 지원합니다. 물고기를 클릭하면 반응하며 메인 페이지가 열리고, CPU 또는 메모리가 임계값을 넘으면 백그라운드에서 조용히 분석해 말풍선, 알림 및 대화형 보고서로 알려 드립니다.");
+        Add("桌宠形象素材来自开源项目 1190fasheqi/dafeiyu-pet（MIT License）；Awam 仅适配为嵌入资源并按三方向切换，未重新绘制形象。", "Desktop pet artwork comes from the open-source project 1190fasheqi/dafeiyu-pet (MIT License); Awam only packages it as embedded resources and switches the three view sprites.", "데스크톱 펫 이미지는 오픈소스 프로젝트 1190fasheqi/dafeiyu-pet(MIT License)에서 가져왔으며 Awam은 이를 내장 리소스로 패키징하고 세 방향 스프라이트를 전환할 뿐 새로 그리지 않았습니다.");
+        Add("本次退出", "Exit for this session", "이번 실행에서 종료");
+        Add("关闭桌宠", "Close pet", "펫 닫기");
+        Add("桌宠已在本次运行中退出；可在「插件与扩展」中重新打开。", "Pet exited for this session; reopen it from Plugins & extensions.", "펫이 이번 실행에서 종료되었습니다. 플러그인 및 확장에서 다시 열 수 있습니다.");
+        Add("本次已退出", "Exited this session", "이번 실행 종료됨");
+        Add("桌宠已关闭", "Pet closed", "펫 닫힘");
+        Add("重新打开桌宠", "Reopen pet", "펫 다시 열기");
+        Add("桌宠已重新打开。", "Pet reopened.", "펫을 다시 열었습니다.");
+        Add("主人好～我又回来啦！", "Hello, master~ I'm back!", "주인님 안녕하세요~ 다시 돌아왔어요!");
+        Add("请先启用插件模式，再重新打开桌宠。", "Enable plugin mode before reopening the pet.", "펫을 다시 열기 전에 플러그인 모드를 먼저 켜세요.");
+        Add("打开主页面", "Open main page", "메인 페이지 열기");
+        Add("插件设置", "Plugin settings", "플러그인 설정");
     }
 }

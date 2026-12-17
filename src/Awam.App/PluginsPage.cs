@@ -31,6 +31,8 @@ public sealed partial class PluginsPage : Component
 
         bool mode = store.PluginModeEnabled.Value;
         bool pet = store.PluginPetEnabled.Value;
+        bool petDismissed = store.PluginPetSessionDismissed.Value;
+        bool petActive = mode && pet && !petDismissed;
         bool busy = store.PluginAnalysisBusy.Value;
         bool auto = store.PluginAiAutoAnalyze.Value;
         var latest = store.PluginLatestAnalysis.Value;
@@ -92,7 +94,8 @@ public sealed partial class PluginsPage : Component
         }
         else
         {
-            petChildren.Add(Row(Loc.T("看板娘桌宠"), [
+            var petRow = new NodeList
+            {
                 new AwA.Arc.Switch
                 {
                     Id = "plugin-pet-toggle",
@@ -102,11 +105,15 @@ public sealed partial class PluginsPage : Component
                 },
                 new Div
                 {
-                    Class = (ClassValue)(store.IsPluginPetActive ? "plugin-state-pill on" : "plugin-state-pill"),
-                    Children = [new Text(store.IsPluginPetActive ? Loc.T("桌宠运行中") : Loc.T("桌宠已关闭"))],
+                    Class = (ClassValue)(petActive ? "plugin-state-pill on" : "plugin-state-pill"),
+                    Children = [new Text(petActive ? Loc.T("桌宠运行中") : petDismissed ? Loc.T("本次已退出") : Loc.T("桌宠已关闭"))],
                 },
-                Ui.IconTextButton("plugin-pet-reset", UiIcons.Refresh, Loc.T("桌宠回到右下角"), _ => store.ResetPluginPetPosition(), "btn sm", iconSize: "12px"),
-            ]));
+            };
+            if (!petActive)
+                petRow.Add(Ui.Button("plugin-pet-reopen", Loc.T("重新打开桌宠"), _ => store.ReopenPluginPet(), "btn primary sm"));
+            petRow.Add(Ui.IconTextButton("plugin-pet-reset", UiIcons.Refresh, Loc.T("桌宠回到右下角"), _ => store.ResetPluginPetPosition(), "btn sm", iconSize: "12px"));
+            petChildren.Add(Row(Loc.T("看板娘桌宠"), petRow));
+            petChildren.Add(new Text(Loc.T("桌宠形象素材来自开源项目 1190fasheqi/dafeiyu-pet（MIT License）；Awam 仅适配为嵌入资源并按三方向切换，未重新绘制形象。")) { Class = (ClassValue)"settings-note" });
 
             petChildren.Add(Row(Loc.T("AI 接口地址"), [
                 new Input

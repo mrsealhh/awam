@@ -103,6 +103,8 @@ public static class Program
                 Loc.T("CPU 91.2%（阈值 85%）"), "gpt-4o-mini", DateTimeOffset.Now, true);
             store.PluginPetSpeech.Value = Loc.T("主人，CPU 91% 已超过阈值，我已在后台悄悄分析完成～");
             store.PluginPetUnread.Value = true;
+            if (Has("--plugin-pet-dismissed")) store.PluginPetSessionDismissed.Value = true;
+            if (Has("--plugin-pet-closed")) store.PluginPetEnabled.Value = false;
         }
         if (pluginPet && !pluginDemo)
         {
@@ -114,6 +116,7 @@ public static class Program
                 store.PluginPetReaction.Value = "poke";
                 store.PluginPetSpeech.Value = Loc.T("咕噜咕噜～主人点到我啦！");
             }
+            if (Has("--plugin-pet-menu")) store.PluginPetMenuOpen.Value = true;
         }
 
         Application application = pluginPet
