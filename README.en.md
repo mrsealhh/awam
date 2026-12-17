@@ -150,7 +150,7 @@ dotnet run --project tools\Awam.PerfProbe -c Release -- ab --base artifacts\base
 dotnet run --project tools\Awam.PerfProbe -c Release -- --help
 ```
 
-Keep OS, DPI, sampling interval, data source, renderer, and feature flags identical within an A/B set. Reports record system load, process count, executable SHA-256, raw runs, median/P95/range and paired deltas for A/B; single-machine noise bars are not statistical-significance claims. Missing in v1: WGC/FPS/frame P95/GPU frame cost, per-process GPU engine counters, visible-window interaction/render latency; app snapshot `gpuPercent` is AWAM's sampler value, not frame rate. Argus must be collected under matching scenarios/data sources; comparing AWAM process sampling with Argus UI scenarios is not a valid ranking. See [docs/PERF_PROBE_STRESS_REVIEW.md](docs/PERF_PROBE_STRESS_REVIEW.md).
+Keep OS, DPI, sampling interval, data source, renderer, and feature flags identical within an A/B set. Reports record system load, process count, executable SHA-256, raw runs, median/P95/peak/last and paired deltas for A/B; single-machine noise bars are not statistical-significance claims. Missing in v1: WGC/FPS/frame P95/GPU frame cost, per-process GPU engine counters, visible-window interaction/render latency; app snapshot `gpuPercent` is AWAM's sampler value, not frame rate. Argus must be collected under matching scenarios/data sources; comparing AWAM process sampling with Argus UI scenarios is not a valid ranking. See [docs/PERF_PROBE_STRESS_REVIEW.md](docs/PERF_PROBE_STRESS_REVIEW.md).
 
 ## Architecture and data flow
 

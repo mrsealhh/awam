@@ -659,7 +659,7 @@ dotnet run --project tools\Awam.PerfProbe -c Release -- ab --base artifacts\base
 dotnet run --project tools\Awam.PerfProbe -c Release -- --help
 ```
 
-同一 A/B 组应保持 OS/DPI、采样间隔、数据源、渲染后端和功能开关相同。报告记录机器负载、进程数、可执行文件 SHA-256、每轮原始数据与 median/P95/range；A/B 给出逐对差值与中位差值，但单机噪声范围内不作统计显著性结论。v1 明确缺测：WGC/FPS/Frame P95/GPU 帧成本、逐进程 GPU 引擎计数器、可见窗口交互/渲染耗时；应用快照中的 `gpuPercent` 是 AWAM 自身采样值，不等于帧率。Argus 需在相同场景/数据源下另行采集，不能用 AWAM 进程采样与 Argus UI 场景直接排名。详见 [docs/PERF_PROBE_STRESS_REVIEW.md](docs/PERF_PROBE_STRESS_REVIEW.md)。
+同一 A/B 组应保持 OS/DPI、采样间隔、数据源、渲染后端和功能开关相同。报告记录机器负载、进程数、可执行文件 SHA-256、每轮原始数据与 median/P95/峰值/末次值；A/B 给出逐对差值与中位差值，但单机噪声范围内不作统计显著性结论。v1 明确缺测：WGC/FPS/Frame P95/GPU 帧成本、逐进程 GPU 引擎计数器、可见窗口交互/渲染耗时；应用快照中的 `gpuPercent` 是 AWAM 自身采样值，不等于帧率。Argus 需在相同场景/数据源下另行采集，不能用 AWAM 进程采样与 Argus UI 场景直接排名。详见 [docs/PERF_PROBE_STRESS_REVIEW.md](docs/PERF_PROBE_STRESS_REVIEW.md)。
 
 > 若在自动化脚本里通过 `dotnet run` 管道读取 stderr，本机 .NET 主机偶尔会输出与业务无关的噪声；直接运行构建产物 exe 可得到干净的退出码 0。GitHub Actions（`.github/workflows/ci.yml`）在 `windows-latest` 上执行同样的构建/测试/门禁/截图，并独立发布 NativeAOT `Awam.exe` artifact；多平台工作流 `.github/workflows/platforms.yml` 在 Windows / Ubuntu / macOS runner 上构建 `Awam.exe`、`Awam-linux-x64.tar.gz` 与 macOS `.app` 压缩包。
 

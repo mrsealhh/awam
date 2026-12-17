@@ -80,7 +80,7 @@ internal static class HtmlReport
             <header><h1>Awam.PerfProbe</h1><div class="muted">模式：{{esc(report.Mode)}} · 探针 v{{esc(report.ProbeVersion)}} · UTC：{{esc(report.GeneratedAtUtc.ToString("O", CultureInfo.InvariantCulture))}} · 机器：{{esc(report.Machine)}} · OS：{{esc(report.OperatingSystem)}} · 逻辑处理器：{{report.ProcessorCount}}</div></header>
             {{cards}}
             <section class="card"><h2>柱状图 / Charts</h2>{{charts}}</section>
-            <section class="card"><h2>运行汇总 / Runs（median / P95 / range）</h2>{{rows}}</section>
+            <section class="card"><h2>运行汇总 / Runs（median / P95 / peak / last）</h2>{{rows}}</section>
             {{ab}}
             {{missing}}
             <details class="card"><summary>内嵌原始 JSON（含逐样本数据）</summary><pre id="raw"></pre></details>
