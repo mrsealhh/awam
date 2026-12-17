@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -124,6 +125,42 @@ public static class ProcessIcons
             };
         }
         var (icon, colorClass) = Fallback(process.Meta.ExeName);
+        return new Div
+        {
+            Class = (ClassValue)("app-icon glyph " + colorClass),
+            Style = $"width:{box}px;height:{box}px;",
+            Children = [new Icon(icon) { Size = glyph + "px" }],
+        };
+    }
+
+    /// <summary>Loads/caches an arbitrary executable or shortcut icon. Safe to call from a background task.</summary>
+    public static void PreloadImage(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return;
+        if (s_images.ContainsKey(path)) return;
+        ImageSource? image = ExtractImage(path);
+        s_images[path] = image;
+        s_imageOrder.Enqueue(path);
+        while (s_images.Count > MaxImageEntries && s_imageOrder.TryDequeue(out string? oldPath))
+        {
+            if (!string.Equals(oldPath, path, StringComparison.OrdinalIgnoreCase))
+                s_images.TryRemove(oldPath, out _);
+        }
+    }
+
+    /// <summary>Renders a cached path icon if available, otherwise a semantic fallback glyph.</summary>
+    public static Node IconForPath(string? path, string fallbackName, int box = 22, int glyph = 12)
+    {
+        if (!string.IsNullOrWhiteSpace(path) && s_images.TryGetValue(path, out var image) && image is not null)
+        {
+            return new Div
+            {
+                Class = (ClassValue)"app-icon image",
+                Style = $"width:{box}px;height:{box}px;",
+                Children = [new Image { Source = image, Width = box, Height = box, Alt = fallbackName }],
+            };
+        }
+        var (icon, colorClass) = Fallback(string.IsNullOrWhiteSpace(fallbackName) ? "unknown" : fallbackName);
         return new Div
         {
             Class = (ClassValue)("app-icon glyph " + colorClass),

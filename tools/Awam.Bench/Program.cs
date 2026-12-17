@@ -17,6 +17,7 @@ public static class Program
         try { Console.OutputEncoding = Encoding.UTF8; } catch { }
         string mode = args.Length > 0 ? args[0].ToLowerInvariant() : "all";
         if (mode is "live" or "all") LiveProbe();
+        if (mode == "startup") StartupProbe();
         if (mode is "bench" or "all") RunBenchmarks();
         if (mode is "profile" or "all") RunProfile();
         if (mode is "inspector" or "all") RunInspectorProfile();
@@ -167,6 +168,17 @@ public static class Program
         }
     }
 
+    static void StartupProbe()
+    {
+        Console.WriteLine("=== Startup catalog probe ===");
+        var sw = Stopwatch.StartNew();
+        var items = StartupCatalog.Load(out string? error);
+        sw.Stop();
+        Console.WriteLine($"Startup: {items.Length} entries in {sw.Elapsed.TotalMilliseconds:0.0} ms, error={error ?? "none"}");
+        foreach (var item in items)
+            Console.WriteLine($"  [{item.Kind}] name={item.Name} | entry={item.EntryName} | publisher={item.Publisher} | location={item.Location} | scope={item.Scope} | enabled={item.Enabled} | missing={item.HasMissingTarget} | target={item.TargetPath} | command={item.Command}");
+    }
+
     static int SafeHandleCount(Process process)
     {
         try { return process.HandleCount; } catch { return -1; }
@@ -185,6 +197,16 @@ public static class Program
             var s = sampler.Sample(DateTimeOffset.Now);
             last = s;
             Console.WriteLine($"[{i}] procs={s.TotalProcesses} rows={s.Processes.Length} threads={s.TotalThreads} handles={s.TotalHandles} cpu={s.CpuPercent:0.0}% cores={s.CpuPerCore.Length} mem={s.MemoryUsedBytes / 1073741824.0:0.0}/{s.MemoryTotalBytes / 1073741824.0:0.0}GiB ({s.MemoryPercent:0.0}%) diskR={s.DiskReadBytesPerSec / 1048576.0:0.0}MiB/s diskW={s.DiskWriteBytesPerSec / 1048576.0:0.0}MiB/s active={s.DiskActivePercent:0.0}% netR={s.NetRecvBytesPerSec / 1048576.0:0.00}MiB/s netS={s.NetSendBytesPerSec / 1048576.0:0.00}MiB/s gpu={s.GpuPercent:0.0}% ({s.GpuAvailable}) vram={s.GpuDedicatedBytes / 1048576.0:0}MiB parseTime={s.SampleDurationMs:0.0}ms");
+            int netPids = 0;
+            double procNetR = 0, procNetS = 0;
+            foreach (var p in s.Processes)
+            {
+                if (p.NetBytesPerSec > 0) netPids++;
+                procNetR += p.NetRecvBytesPerSec;
+                procNetS += p.NetSendBytesPerSec;
+            }
+            var topNet = s.Processes.OrderByDescending(p => p.NetBytesPerSec).FirstOrDefault();
+            Console.WriteLine($"   devices: disks={s.DiskDevices.Length} adapters={s.NetworkDevices.Length} | per-process net: pids={netPids} recv={procNetR / 1048576.0:0.00}MiB/s send={procNetS / 1048576.0:0.00}MiB/s top={topNet.FriendlyName}[{topNet.Pid}] {topNet.NetBytesPerSec / 1024.0:0.0}KiB/s");
             if (sampler is WindowsSystemSampler { LastProfile: var pr })
                 Console.WriteLine($"   profile: total={pr.TotalMs:0.00}ms mem={pr.MemoryMs:0.00} cpu={pr.CpuMs:0.00} pdh={pr.PdhMs:0.00} procs={pr.ProcessesMs:0.00} (ntquery={pr.NtQueryMs:0.00} windows={pr.WindowEnumMs:0.00} parseLoop={pr.ParseLoopMs:0.00})");
             var top = s.Processes.OrderByDescending(p => p.CpuPercent).Take(3).Select(p => $"{p.FriendlyName}[{p.Pid}] {p.CpuPercent:0.00}% {p.WorkingSetBytes / 1048576.0:0}MiB");

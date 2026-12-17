@@ -411,8 +411,11 @@ public sealed partial class HeaderMenuOverlay : Component
         (ProcessSortColumn.Commit, "commit", "提交内存"),
         (ProcessSortColumn.DiskRead, "read", "磁盘读取"),
         (ProcessSortColumn.DiskWrite, "write", "磁盘写入"),
+        (ProcessSortColumn.Io, "io", "I/O"),
+        (ProcessSortColumn.Net, "net", "网络"),
         (ProcessSortColumn.Gpu, "gpu", "GPU"),
         (ProcessSortColumn.Threads, "threads", "线程"),
+        (ProcessSortColumn.Handles, "handles", "句柄"),
         (ProcessSortColumn.Priority, "priority", "优先级"),
     ];
 

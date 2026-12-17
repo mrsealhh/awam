@@ -19,8 +19,11 @@ public sealed record ProcessTableLayout
         ProcessSortColumn.Commit,
         ProcessSortColumn.DiskRead,
         ProcessSortColumn.DiskWrite,
+        ProcessSortColumn.Io,
+        ProcessSortColumn.Net,
         ProcessSortColumn.Gpu,
         ProcessSortColumn.Threads,
+        ProcessSortColumn.Handles,
         ProcessSortColumn.Priority,
     ];
 
@@ -33,6 +36,8 @@ public sealed record ProcessTableLayout
         ProcessSortColumn.Memory,
         ProcessSortColumn.DiskRead,
         ProcessSortColumn.DiskWrite,
+        ProcessSortColumn.Io,
+        ProcessSortColumn.Net,
     ];
 
     static readonly Dictionary<ProcessSortColumn, double> s_defaultWidths = new()
@@ -44,8 +49,11 @@ public sealed record ProcessTableLayout
         [ProcessSortColumn.Commit] = 92,
         [ProcessSortColumn.DiskRead] = 96,
         [ProcessSortColumn.DiskWrite] = 96,
+        [ProcessSortColumn.Io] = 92,
+        [ProcessSortColumn.Net] = 92,
         [ProcessSortColumn.Gpu] = 52,
         [ProcessSortColumn.Threads] = 58,
+        [ProcessSortColumn.Handles] = 60,
         [ProcessSortColumn.Priority] = 68,
     };
 

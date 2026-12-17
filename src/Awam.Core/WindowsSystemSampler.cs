@@ -13,7 +13,7 @@ namespace Awam.Core;
 /// </summary>
 public sealed unsafe class WindowsSystemSampler : IMonitorSampler
 {
-    readonly record struct PrevProcess(long CpuTime, long CreateTime, long ReadTransfer, long WriteTransfer, string Name, ProcessMetadata Meta);
+    readonly record struct PrevProcess(long CpuTime, long CreateTime, long ReadTransfer, long WriteTransfer, long OtherTransfer, string Name, ProcessMetadata Meta);
 
     const int MaxCores = 256;
     const int CoreInfoSize = 48;
@@ -34,6 +34,11 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
     readonly WindowEnumerator _windows = new();
     HashSet<int> _visibleWindowPids = new(128);
     readonly PdhTelemetry _pdh = new();
+    readonly KernelNetworkSampler _network = new();
+    readonly Dictionary<int, (long Sent, long Recv)> _netDelta = new(128);
+    readonly Dictionary<int, (long Sent, long Recv)> _netPending = new(128);
+    readonly Dictionary<int, (double Recv, double Send)> _netRates = new(128);
+    double _netWindowStartSeconds;
     readonly HardwareInfo _hardware;
     long _lastTimestamp;
     long _sequence;
@@ -42,6 +47,7 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
     public WindowsSystemSampler()
     {
         _hardware = HardwareInfoCollector.Collect();
+        _netWindowStartSeconds = Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
         _processBuffer = (byte*)NativeMemory.Alloc((nuint)_processBufferSize);
         _maxCoreCount = Math.Clamp(Environment.ProcessorCount, 1, MaxCores);
         _coreBuffer = (byte*)NativeMemory.Alloc((nuint)(MaxCores * CoreInfoSize));
@@ -82,6 +88,7 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
         // PDH: disk/network/cache every tick; GPU wildcard query runs every 4th tick (4s at defaults) to keep
         // the critical sampling path lean, while retaining the previous GPU values in between.
         _pdh.Sample((_sequence & 3) == 0);
+        UpdatePerProcessNetworkRates();
         long afterPdh = Stopwatch.GetTimestamp();
         double diskRead = _pdh.DiskReadBytesPerSec;
         double diskWrite = _pdh.DiskWriteBytesPerSec;
@@ -121,6 +128,8 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
             GpuDedicatedBytes = _pdh.GpuDedicatedBytes,
             GpuSharedBytes = 0,
             GpuAvailable = _pdh.HasGpu,
+            DiskDevices = BuildDiskDevices(),
+            NetworkDevices = BuildNetworkDevices(),
             Processes = _lastProcesses!,
             TotalProcesses = count,
             TotalThreads = totalThreads,
@@ -239,6 +248,7 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
                 privateWorkingSet = Math.Min(workingSet, commitBytes);
             long readTransfer = *(long*)(p + 232);
             long writeTransfer = *(long*)(p + 240);
+            long otherTransfer = *(long*)(p + 248);
 
             // Reuse the previous sample's name string and metadata object for an unchanged PID + creation time.
             // Every process in steady state therefore performs zero string/metadata allocations here.
@@ -261,7 +271,7 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
 
             long cpuTime = kernelTime + userTime;
             double cpuPercent = 0;
-            double readRate = 0, writeRate = 0;
+            double readRate = 0, writeRate = 0, otherRate = 0;
             if (hasOld)
             {
                 long dCpu = cpuTime - old.CpuTime;
@@ -269,17 +279,20 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
                 if (totalCapacityDelta > 0) cpuPercent = dCpu * 100.0 / totalCapacityDelta;
                 long dRead = readTransfer - old.ReadTransfer;
                 long dWrite = writeTransfer - old.WriteTransfer;
+                long dOther = otherTransfer - old.OtherTransfer;
                 if (dRead < 0) dRead = 0;
                 if (dWrite < 0) dWrite = 0;
+                if (dOther < 0) dOther = 0;
                 if (elapsedSeconds > 0)
                 {
                     readRate = dRead / elapsedSeconds;
                     writeRate = dWrite / elapsedSeconds;
+                    otherRate = dOther / elapsedSeconds;
                 }
                 sumRead += dRead;
                 sumWrite += dWrite;
             }
-            _next[pid] = new PrevProcess(cpuTime, createTime, readTransfer, writeTransfer, name, meta);
+            _next[pid] = new PrevProcess(cpuTime, createTime, readTransfer, writeTransfer, otherTransfer, name, meta);
 
             var category = pid <= 4 || sessionId == 0
                 ? ProcessCategory.System
@@ -288,11 +301,13 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
             {
                 if (processCount == _processScratch.Length)
                     Array.Resize(ref _processScratch, _processScratch.Length * 2);
+                _netRates.TryGetValue(pid, out var netRate);
                 _processScratch[processCount++] = new ProcessInfo(
                     pid, ppid, sessionId, name, meta, category,
                     cpuPercent, workingSet, commitBytes, readRate, writeRate,
                     threadCount, handleCount, PriorityClassFromBase(basePriority), createTime,
-                    _pdh.GetGpuPercentForProcess(pid), privateWorkingSet);
+                    _pdh.GetGpuPercentForProcess(pid), privateWorkingSet,
+                    otherRate, netRate.Recv, netRate.Send);
                 totalThreads += Math.Max(0, threadCount);
                 totalHandles += Math.Max(0, handleCount);
             }
@@ -311,6 +326,84 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
         Array.Copy(_processScratch, processes, processCount);
         _lastProcesses = processes;
         return processCount;
+    }
+
+    void UpdatePerProcessNetworkRates()
+    {
+        _network.Drain(_netDelta);
+        foreach (var pair in _netDelta)
+        {
+            _netPending.TryGetValue(pair.Key, out var pending);
+            pending.Sent += pair.Value.Sent;
+            pending.Recv += pair.Value.Recv;
+            _netPending[pair.Key] = pending;
+        }
+        double nowSeconds = Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
+        double elapsed = nowSeconds - _netWindowStartSeconds;
+        if (elapsed < 0.45) return;
+        if (elapsed > 35)
+        {
+            _netPending.Clear();
+            _netRates.Clear();
+            _netWindowStartSeconds = nowSeconds;
+            return;
+        }
+        _netRates.Clear();
+        foreach (var pair in _netPending)
+            _netRates[pair.Key] = (pair.Value.Recv / elapsed, pair.Value.Sent / elapsed);
+        _netPending.Clear();
+        _netWindowStartSeconds = nowSeconds;
+    }
+
+    DiskDeviceSample[] BuildDiskDevices()
+    {
+        int count = _pdh.DiskDeviceCount;
+        if (count <= 0) return [];
+        var result = new DiskDeviceSample[count];
+        int n = 0;
+        for (int i = 0; i < count && n < result.Length; i++)
+        {
+            if (!_pdh.TryGetDiskDevice(i, out string raw, out double read, out double write, out double active)) continue;
+            int space = raw.IndexOf(' ');
+            string name = raw;
+            string detail = "";
+            if (space > 0)
+            {
+                name = Localizer.T("磁盘") + " " + raw[..space];
+                detail = raw[(space + 1)..].Trim();
+            }
+            result[n++] = new DiskDeviceSample(raw, name, detail, read, write, active);
+        }
+        if (n == result.Length) return result;
+        Array.Resize(ref result, n);
+        return result;
+    }
+
+    NetworkDeviceSample[] BuildNetworkDevices()
+    {
+        int count = _pdh.NetworkDeviceCount;
+        if (count <= 0) return [];
+        var result = new NetworkDeviceSample[count];
+        int n = 0;
+        for (int i = 0; i < count && n < result.Length; i++)
+        {
+            if (!_pdh.TryGetNetworkDevice(i, out string raw, out double recv, out double send)) continue;
+            string name = raw;
+            string detail = "";
+            for (int a = 0; a < _hardware.Adapters.Length; a++)
+            {
+                var adapter = _hardware.Adapters[a];
+                if (!string.Equals(adapter.Description, raw, StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(adapter.Name, raw, StringComparison.OrdinalIgnoreCase)) continue;
+                name = string.IsNullOrWhiteSpace(adapter.Name) ? adapter.Description : adapter.Name;
+                detail = adapter.Description;
+                break;
+            }
+            result[n++] = new NetworkDeviceSample(raw, name, detail, recv, send);
+        }
+        if (n == result.Length) return result;
+        Array.Resize(ref result, n);
+        return result;
     }
 
     static int PriorityClassFromBase(int basePriority) => basePriority switch
@@ -347,6 +440,7 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
     public void Dispose()
     {
         _pdh.Dispose();
+        _network.Dispose();
         if (_processBuffer != null)
         {
             NativeMemory.Free(_processBuffer);

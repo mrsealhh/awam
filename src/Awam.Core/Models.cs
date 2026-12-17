@@ -42,6 +42,9 @@ public enum ProcessSortColumn
     Threads,
     Gpu,
     Priority,
+    Handles,
+    Io,
+    Net,
 }
 
 /// <summary>Cached presentation metadata for an executable name. Built once per distinct image name.</summary>
@@ -93,10 +96,19 @@ public readonly record struct ProcessInfo(
     int PriorityClass,
     long CreateTime100ns,
     double GpuPercent = 0,
-    long PrivateWorkingSetBytes = -1)
+    long PrivateWorkingSetBytes = -1,
+    double DiskOtherBytesPerSec = 0,
+    double NetRecvBytesPerSec = 0,
+    double NetSendBytesPerSec = 0)
 {
     public string FriendlyName => Meta.FriendlyName;
     public bool IsProtected => Pid <= 4;
+
+    /// <summary>Combined process I/O rate (read + write + other), matching Task Manager/Argus I/O semantics.</summary>
+    public double IoBytesPerSec => DiskReadBytesPerSec + DiskWriteBytesPerSec + DiskOtherBytesPerSec;
+
+    /// <summary>Combined process network rate (receive + send).</summary>
+    public double NetBytesPerSec => NetRecvBytesPerSec + NetSendBytesPerSec;
 
     /// <summary>Private working set used for the process/app memory column, with a safe fallback for older test fixtures.</summary>
     public long EffectivePrivateWorkingSetBytes =>
@@ -139,6 +151,11 @@ public sealed record MonitorSnapshot
     public long GpuSharedBytes { get; init; }
     public bool GpuAvailable { get; init; }
 
+    /// <summary>Per-physical-disk telemetry when PDH exposes individual disk instances.</summary>
+    public DiskDeviceSample[] DiskDevices { get; init; } = [];
+    /// <summary>Per-adapter telemetry from PDH network interface instances.</summary>
+    public NetworkDeviceSample[] NetworkDevices { get; init; } = [];
+
     public ProcessInfo[] Processes { get; init; } = [];
     public int TotalProcesses { get; init; }
     public int TotalThreads { get; init; }
@@ -160,6 +177,16 @@ public sealed record MonitorSnapshot
 public sealed record DiskHardwareInfo(string Name, string Label, string FileSystem, long TotalBytes, string DriveLetter);
 
 public sealed record NetworkAdapterInfo(string Name, string Description, long LinkSpeedBps, string Addresses);
+
+/// <summary>One physical disk sample. Id is stable for a running session; Name/Detail are display-ready.</summary>
+public sealed record DiskDeviceSample(
+    string Id, string Name, string Detail,
+    double ReadBytesPerSec, double WriteBytesPerSec, double ActivePercent);
+
+/// <summary>One network adapter sample. Id is stable for a running session; Name/Detail are display-ready.</summary>
+public sealed record NetworkDeviceSample(
+    string Id, string Name, string Detail,
+    double RecvBytesPerSec, double SendBytesPerSec);
 
 public sealed record HardwareInfo
 {

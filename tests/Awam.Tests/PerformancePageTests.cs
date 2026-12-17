@@ -29,7 +29,17 @@ public class PerformancePageTests
             session.Click(button!);
             Assert.Equal(device, store.PerformanceDevice.Peek());
         }
-        Assert.NotNull(session.FindById("perf-disk-read"));
+        Assert.NotNull(session.FindById("perf-disk-0"));
+        Assert.NotNull(session.FindById("perf-disk-1"));
+        Assert.NotNull(session.FindById("perf-net-0"));
+        Assert.NotNull(session.FindById("perf-net-1"));
+        Assert.NotEmpty(store.DeviceHistory.GetSeries("disk:demo-disk-0", 2));
+        session.Click(session.FindById("perf-disk-1")!);
+        Assert.Equal(3, store.PerformanceDevice.Peek());
+        Assert.Equal("demo-disk-1", store.PerformanceSubDevice.Peek());
+        session.Click(session.FindById("perf-net-0")!);
+        Assert.Equal(4, store.PerformanceDevice.Peek());
+        Assert.Equal("demo-net-0", store.PerformanceSubDevice.Peek());
         Assert.Equal(0, session.ErrorCount);
     }
 }

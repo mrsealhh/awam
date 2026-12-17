@@ -38,6 +38,23 @@ internal sealed unsafe class PdhTelemetry : IDisposable
     readonly Dictionary<ulong, double> _pidEngineSums = new(512);
     readonly Dictionary<int, double> _gpuByProcess = new(128);
 
+    // Reusable per-device buffers populated from the same wildcard PDH arrays used for the aggregate totals.
+    // Instance names are cached; steady-state samples allocate nothing here.
+    const int MaxDevices = 32;
+    readonly string?[] _diskNames = new string?[MaxDevices];
+    readonly double[] _diskReads = new double[MaxDevices];
+    readonly double[] _diskWrites = new double[MaxDevices];
+    readonly double[] _diskActives = new double[MaxDevices];
+    readonly bool[] _diskSeen = new bool[MaxDevices];
+    readonly int[] _diskOrder = new int[MaxDevices];
+    int _diskKnown, _diskDeviceCount;
+    readonly string?[] _netNames = new string?[MaxDevices];
+    readonly double[] _netReceives = new double[MaxDevices];
+    readonly double[] _netSends = new double[MaxDevices];
+    readonly bool[] _netSeen = new bool[MaxDevices];
+    readonly int[] _netOrder = new int[MaxDevices];
+    int _netKnown, _netDeviceCount;
+
     public bool IsAvailable => _coreQuery != 0 || _gpuQuery != 0;
     public bool HasGpu => _gpuQuery != 0 && _hasGpuEngine;
     public bool HasDisk => _hasDiskRead || _hasDiskWrite;
@@ -52,6 +69,31 @@ internal sealed unsafe class PdhTelemetry : IDisposable
     public double NetSendBytesPerSec { get; private set; }
     public long SystemCacheBytes { get; private set; }
     public int GpuProcessCount => _gpuByProcess.Count;
+    public int DiskDeviceCount => _diskDeviceCount;
+    public int NetworkDeviceCount => _netDeviceCount;
+
+    public bool TryGetDiskDevice(int index, out string name, out double read, out double write, out double active)
+    {
+        name = ""; read = write = active = 0;
+        if ((uint)index >= (uint)_diskDeviceCount) return false;
+        int slot = _diskOrder[index];
+        name = _diskNames[slot] ?? "";
+        read = _diskReads[slot];
+        write = _diskWrites[slot];
+        active = _diskActives[slot];
+        return true;
+    }
+
+    public bool TryGetNetworkDevice(int index, out string name, out double recv, out double send)
+    {
+        name = ""; recv = send = 0;
+        if ((uint)index >= (uint)_netDeviceCount) return false;
+        int slot = _netOrder[index];
+        name = _netNames[slot] ?? "";
+        recv = _netReceives[slot];
+        send = _netSends[slot];
+        return true;
+    }
 
     // Last-call timing breakdown for benchmarks and diagnostics (not used by the UI hot path).
     public double LastCoreCollectMs { get; private set; }
@@ -68,9 +110,9 @@ internal sealed unsafe class PdhTelemetry : IDisposable
             _coreQuery = 0;
             return;
         }
-        _hasDiskRead = Add(_coreQuery, @"\PhysicalDisk(_Total)\Disk Read Bytes/sec", out _diskRead);
-        _hasDiskWrite = Add(_coreQuery, @"\PhysicalDisk(_Total)\Disk Write Bytes/sec", out _diskWrite);
-        _hasDiskIdle = Add(_coreQuery, @"\PhysicalDisk(_Total)\% Idle Time", out _diskIdle);
+        _hasDiskRead = Add(_coreQuery, @"\PhysicalDisk(*)\Disk Read Bytes/sec", out _diskRead);
+        _hasDiskWrite = Add(_coreQuery, @"\PhysicalDisk(*)\Disk Write Bytes/sec", out _diskWrite);
+        _hasDiskIdle = Add(_coreQuery, @"\PhysicalDisk(*)\% Idle Time", out _diskIdle);
         _hasNetRecv = Add(_coreQuery, @"\Network Interface(*)\Bytes Received/sec", out _netRecv);
         _hasNetSend = Add(_coreQuery, @"\Network Interface(*)\Bytes Sent/sec", out _netSend);
         _hasCache = Add(_coreQuery, @"\Memory\Cache Bytes", out _cacheBytes);
@@ -111,11 +153,13 @@ internal sealed unsafe class PdhTelemetry : IDisposable
         LastCoreCollectMs = ElapsedMs(coreStart, afterCoreCollect);
         if (coreCollected)
         {
-            DiskReadBytesPerSec = _hasDiskRead ? Math.Max(0, SumArray(_diskRead, ref _diskReadBuffer, ref _diskReadBufferSize, excludeVirtual: false)) : 0;
-            DiskWriteBytesPerSec = _hasDiskWrite ? Math.Max(0, SumArray(_diskWrite, ref _diskWriteBuffer, ref _diskWriteBufferSize, excludeVirtual: false)) : 0;
-            DiskActivePercent = _hasDiskIdle ? Math.Clamp(100.0 - SumArray(_diskIdle, ref _diskIdleBuffer, ref _diskIdleBufferSize, excludeVirtual: false, maxPerInstance: 100), 0, 100) : 0;
-            NetRecvBytesPerSec = _hasNetRecv ? Math.Max(0, SumArray(_netRecv, ref _netRecvBuffer, ref _netRecvBufferSize, excludeVirtual: true)) : 0;
-            NetSendBytesPerSec = _hasNetSend ? Math.Max(0, SumArray(_netSend, ref _netSendBuffer, ref _netSendBufferSize, excludeVirtual: true)) : 0;
+            SampleDiskDevices();
+            SampleNetworkDevices();
+            DiskReadBytesPerSec = Math.Max(0, _diskTotalRead);
+            DiskWriteBytesPerSec = Math.Max(0, _diskTotalWrite);
+            DiskActivePercent = Math.Clamp(_diskActiveValue, 0, 100);
+            NetRecvBytesPerSec = Math.Max(0, _netTotalRecv);
+            NetSendBytesPerSec = Math.Max(0, _netTotalSend);
             SystemCacheBytes = _hasCache ? (long)Math.Max(0, SumArray(_cacheBytes, ref _cacheBuffer, ref _cacheBufferSize, excludeVirtual: false)) : 0;
             LastCoreReadMs = ElapsedMs(afterCoreCollect, System.Diagnostics.Stopwatch.GetTimestamp());
         }
@@ -133,6 +177,161 @@ internal sealed unsafe class PdhTelemetry : IDisposable
 
     public double GetGpuPercentForProcess(int pid) =>
         _gpuByProcess.TryGetValue(pid, out double value) && double.IsFinite(value) ? Math.Clamp(value, 0, 100) : 0;
+
+    double _diskTotalRead, _diskTotalWrite, _diskActiveValue;
+    double _netTotalRecv, _netTotalSend;
+
+    static bool IsTotalInstance(ReadOnlySpan<char> name) =>
+        name.Length == 6 && name.Equals("_Total", StringComparison.OrdinalIgnoreCase);
+
+    int FindOrAddDiskSlot(ReadOnlySpan<char> name)
+    {
+        for (int i = 0; i < _diskKnown; i++)
+            if (_diskNames[i].AsSpan().SequenceEqual(name)) return i;
+        if (_diskKnown >= MaxDevices) return -1;
+        _diskNames[_diskKnown] = new string(name);
+        return _diskKnown++;
+    }
+
+    int FindOrAddNetworkSlot(ReadOnlySpan<char> name)
+    {
+        for (int i = 0; i < _netKnown; i++)
+            if (_netNames[i].AsSpan().SequenceEqual(name)) return i;
+        if (_netKnown >= MaxDevices) return -1;
+        _netNames[_netKnown] = new string(name);
+        return _netKnown++;
+    }
+
+    void SampleDiskDevices()
+    {
+        double totalRead = 0, totalWrite = 0, totalActive = 0;
+        bool totalReadSeen = false, totalWriteSeen = false, totalIdleSeen = false;
+        double sumRead = 0, sumWrite = 0, sumActive = 0;
+        int seenCount = 0;
+        Array.Clear(_diskSeen);
+        Array.Clear(_diskReads);
+        Array.Clear(_diskWrites);
+        Array.Clear(_diskActives);
+
+        if (_hasDiskRead && ReadArray(_diskRead, ref _diskReadBuffer, ref _diskReadBufferSize, out uint readCount, out nint readBuf))
+        {
+            const int stride = InstanceStride64, valueOffset = ValueOffset64;
+            for (int i = 0; i < readCount; i++)
+            {
+                nint item = readBuf + i * stride;
+                nint namePtr = *(nint*)item;
+                if (namePtr == 0) continue;
+                var name = new ReadOnlySpan<char>((char*)namePtr, PtrLength((char*)namePtr));
+                double value = *(double*)(item + valueOffset);
+                if (!double.IsFinite(value) || value < 0) value = 0;
+                if (IsTotalInstance(name)) { totalRead = value; totalReadSeen = true; continue; }
+                int slot = FindOrAddDiskSlot(name);
+                if (slot < 0) continue;
+                _diskReads[slot] = value;
+                sumRead += value;
+                if (!_diskSeen[slot]) { _diskSeen[slot] = true; seenCount++; }
+            }
+        }
+        if (_hasDiskWrite && ReadArray(_diskWrite, ref _diskWriteBuffer, ref _diskWriteBufferSize, out uint writeCount, out nint writeBuf))
+        {
+            const int stride = InstanceStride64, valueOffset = ValueOffset64;
+            for (int i = 0; i < writeCount; i++)
+            {
+                nint item = writeBuf + i * stride;
+                nint namePtr = *(nint*)item;
+                if (namePtr == 0) continue;
+                var name = new ReadOnlySpan<char>((char*)namePtr, PtrLength((char*)namePtr));
+                double value = *(double*)(item + valueOffset);
+                if (!double.IsFinite(value) || value < 0) value = 0;
+                if (IsTotalInstance(name)) { totalWrite = value; totalWriteSeen = true; continue; }
+                int slot = FindOrAddDiskSlot(name);
+                if (slot < 0) continue;
+                _diskWrites[slot] = value;
+                sumWrite += value;
+                if (!_diskSeen[slot]) { _diskSeen[slot] = true; seenCount++; }
+            }
+        }
+        if (_hasDiskIdle && ReadArray(_diskIdle, ref _diskIdleBuffer, ref _diskIdleBufferSize, out uint idleCount, out nint idleBuf))
+        {
+            const int stride = InstanceStride64, valueOffset = ValueOffset64;
+            for (int i = 0; i < idleCount; i++)
+            {
+                nint item = idleBuf + i * stride;
+                nint namePtr = *(nint*)item;
+                if (namePtr == 0) continue;
+                var name = new ReadOnlySpan<char>((char*)namePtr, PtrLength((char*)namePtr));
+                double idle = *(double*)(item + valueOffset);
+                double active = double.IsFinite(idle) ? Math.Clamp(100.0 - idle, 0, 100) : 0;
+                if (IsTotalInstance(name)) { totalActive = active; totalIdleSeen = true; continue; }
+                int slot = FindOrAddDiskSlot(name);
+                if (slot < 0) continue;
+                _diskActives[slot] = active;
+                sumActive += active;
+                if (!_diskSeen[slot]) { _diskSeen[slot] = true; seenCount++; }
+            }
+        }
+
+        _diskDeviceCount = 0;
+        for (int i = 0; i < _diskKnown && _diskDeviceCount < MaxDevices; i++)
+            if (_diskSeen[i]) _diskOrder[_diskDeviceCount++] = i;
+
+        _diskTotalRead = totalReadSeen ? totalRead : sumRead;
+        _diskTotalWrite = totalWriteSeen ? totalWrite : sumWrite;
+        _diskActiveValue = totalIdleSeen ? totalActive : (seenCount > 0 ? sumActive / seenCount : 0);
+    }
+
+    void SampleNetworkDevices()
+    {
+        double sumRecv = 0, sumSend = 0;
+        Array.Clear(_netSeen);
+        Array.Clear(_netReceives);
+        Array.Clear(_netSends);
+
+        if (_hasNetRecv && ReadArray(_netRecv, ref _netRecvBuffer, ref _netRecvBufferSize, out uint recvCount, out nint recvBuf))
+        {
+            const int stride = InstanceStride64, valueOffset = ValueOffset64;
+            for (int i = 0; i < recvCount; i++)
+            {
+                nint item = recvBuf + i * stride;
+                nint namePtr = *(nint*)item;
+                if (namePtr == 0) continue;
+                var name = new ReadOnlySpan<char>((char*)namePtr, PtrLength((char*)namePtr));
+                if (IsVirtualNetworkInstance(name)) continue;
+                double value = *(double*)(item + valueOffset);
+                if (!double.IsFinite(value) || value < 0) value = 0;
+                int slot = FindOrAddNetworkSlot(name);
+                if (slot < 0) continue;
+                _netReceives[slot] = value;
+                sumRecv += value;
+                if (!_netSeen[slot]) _netSeen[slot] = true;
+            }
+        }
+        if (_hasNetSend && ReadArray(_netSend, ref _netSendBuffer, ref _netSendBufferSize, out uint sendCount, out nint sendBuf))
+        {
+            const int stride = InstanceStride64, valueOffset = ValueOffset64;
+            for (int i = 0; i < sendCount; i++)
+            {
+                nint item = sendBuf + i * stride;
+                nint namePtr = *(nint*)item;
+                if (namePtr == 0) continue;
+                var name = new ReadOnlySpan<char>((char*)namePtr, PtrLength((char*)namePtr));
+                if (IsVirtualNetworkInstance(name)) continue;
+                double value = *(double*)(item + valueOffset);
+                if (!double.IsFinite(value) || value < 0) value = 0;
+                int slot = FindOrAddNetworkSlot(name);
+                if (slot < 0) continue;
+                _netSends[slot] = value;
+                sumSend += value;
+                if (!_netSeen[slot]) _netSeen[slot] = true;
+            }
+        }
+
+        _netDeviceCount = 0;
+        for (int i = 0; i < _netKnown && _netDeviceCount < MaxDevices; i++)
+            if (_netSeen[i]) _netOrder[_netDeviceCount++] = i;
+        _netTotalRecv = sumRecv;
+        _netTotalSend = sumSend;
+    }
 
     double SumArray(nint counter, ref nint buffer, ref uint bufferSize, bool excludeVirtual, double maxPerInstance = 0)
     {

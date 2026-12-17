@@ -85,6 +85,8 @@ public sealed class AwamStore : IDisposable
         MonitorSnapshot initial = MonitorSnapshot.Empty;
         if (primeSnapshot) initial = engine.SampleOnce();
         if (initial.IsDemo) _demoLeak = BuildDemoLeak(initial);
+        if (initial.IsDemo && engine.History.Count > 0)
+            DeviceHistory.SeedDemo(engine.History.Query(TimeSpan.FromSeconds(60), 60));
         Snapshot = new State<MonitorSnapshot>(initial);
         engine.SnapshotProduced += OnEngineSnapshot;
         ProcessIcons.OnResolved = ScheduleIconRefresh;
@@ -352,6 +354,14 @@ public sealed class AwamStore : IDisposable
     public bool IsProcessSelected(int pid) => _selectedPids.Contains(pid);
     public State<int> LayoutVersion { get; } = new(0);
     public State<int> PerformanceDevice { get; } = new(1);
+    public State<string?> PerformanceSubDevice { get; } = new((string?)null);
+    public DeviceHistoryStore DeviceHistory { get; } = new();
+
+    public void SelectPerformanceDevice(int device, string? subKey = null) => Reactive.Batch(() =>
+    {
+        PerformanceDevice.Value = Math.Clamp(device, 1, 5);
+        PerformanceSubDevice.Value = subKey;
+    });
     /// <summary>CPU device page: per-core small multiples (true) or the single total-utilisation chart (false).</summary>
     public State<bool> PerformanceShowCores { get; } = new(true);
     public State<bool> ReduceMotion { get; } = new(false);
@@ -365,7 +375,7 @@ public sealed class AwamStore : IDisposable
     public State<ContextMenuRequest?> ContextMenu { get; } = new((ContextMenuRequest?)null);
     public State<bool> ContextPriorityOpen { get; } = new(false);
     public State<bool> ContextRulePriorityOpen { get; } = new(false);
-    public const string AppVersion = "0.12.1";
+    public const string AppVersion = "0.13.0";
     public State<bool> IsMaximized { get; } = new(false);
     public State<bool> IsTopmost { get; } = new(false);
 
@@ -724,6 +734,7 @@ public sealed class AwamStore : IDisposable
             _demoLeak = null;
             _leakTracker.Observe(snapshot);
         }
+        DeviceHistory.Append(snapshot);
         // One reactive transaction per sample: the snapshot and any pruned selection notify subscribers once.
         _publishing = snapshot;
         Reactive.Batch(_publishSnapshot ??= PublishSnapshot);
@@ -864,6 +875,10 @@ public sealed class AwamStore : IDisposable
             Engine.IsPaused = Paused.Peek();
             Engine.SnapshotProduced += OnEngineSnapshot;
             IsDemo.Value = demo;
+            DeviceHistory.Clear();
+            if (demo && Engine.History.Count > 0)
+                DeviceHistory.SeedDemo(Engine.History.Query(TimeSpan.FromSeconds(60), 60));
+            PerformanceSubDevice.Value = null;
 
             if (demo)
             {
@@ -1379,6 +1394,7 @@ public sealed class AwamStore : IDisposable
         ResetDetailInspection();
         SelectionVersion.Value = SelectionVersion.Peek() + 1;
         ContextMenu.Value = null;
+        PerformanceSubDevice.Value = null;
         TableLayout.Value = ProcessTableLayout.Default;
         foreach (var table in _dataTables.Values) table.Reset();
         LayoutVersion.Value = LayoutVersion.Peek() + 1;

@@ -38,6 +38,8 @@ public static class AppStyles
             --row-selected: rgba(87, 173, 255, 0.14);
             --group-bg: rgba(255, 255, 255, 0.022);
             --shadow: 0 18px 54px rgba(0, 0, 0, 0.45);
+            --scrollbar-thumb: rgba(255, 255, 255, 0.16);
+            --scrollbar-track: rgba(255, 255, 255, 0.025);
         }
 
         .app {
@@ -77,6 +79,14 @@ public static class AppStyles
             --row-selected: rgba(22, 119, 210, 0.11);
             --group-bg: rgba(15, 43, 72, 0.032);
             --shadow: 0 18px 54px rgba(24, 44, 72, 0.20);
+            --scrollbar-thumb: rgba(18, 32, 52, 0.20);
+            --scrollbar-track: rgba(18, 32, 52, 0.035);
+        }
+
+        /* Thin, theme-aware scrollbars (AwAUI reads scrollbar-width/scrollbar-color from each scroller). */
+        .app, .app-scope, .app *, .app-scope * {
+            scrollbar-width: thin;
+            scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
         }
 
         .titlebar {
@@ -500,6 +510,8 @@ public static class AppStyles
         }
         .rail-item:hover { background-color: var(--card-2); color: var(--text); }
         .rail-item.is-active { background-color: var(--accent-soft); border-color: var(--accent-border); color: var(--text); }
+        .rail-item.sub { padding-left: 22px; }
+        .rail-section { flex-shrink: 0; padding: 7px 10px 2px 12px; color: var(--muted); font-size: 10.5px; font-weight: 600; letter-spacing: .4px; }
         .rail-icon {
             width: 27px; height: 27px; border-radius: 7px; flex-shrink: 0;
             display: flex; align-items: center; justify-content: center; color: #ffffff; font-size: 10px; font-weight: 700;
@@ -646,6 +658,13 @@ public static class AppStyles
         .tcell.actions { display: flex; align-items: center; justify-content: flex-end; gap: 5px; overflow: visible; padding: 0 5px; }
         .tcell.strong { color: var(--text); font-weight: 600; }
         .tcell.sub { color: var(--muted); font-size: 10.5px; }
+        .startup-name { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+        .startup-name-text { display: flex; flex-direction: column; min-width: 0; flex: 1; gap: 1px; }
+        .startup-name-main { color: var(--text); font-size: 11.5px; font-weight: 600; line-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .startup-name-sub { display: flex; align-items: center; color: var(--muted); font-size: 10px; line-height: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .startup-missing { color: var(--warn); }
+        .startup-state { gap: 6px; }
+        .startup-state-note { color: var(--muted); font-size: 10px; white-space: nowrap; }
         .conn-process { min-width: 0; display: flex; align-items: baseline; gap: 6px; overflow: hidden; }
         .conn-process .pfriendly { color: var(--text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .conn-process .pexename { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

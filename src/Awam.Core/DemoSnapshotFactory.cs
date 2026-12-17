@@ -162,6 +162,16 @@ public static class DemoSnapshotFactory
             gpuWeightSum += w;
         }
 
+        Span<double> netWeights = stackalloc double[s_specs.Length];
+        double netWeightSum = 0;
+        for (int i = 0; i < s_specs.Length; i++)
+        {
+            var s = s_specs[i];
+            double w = DiskWeight(s) * 0.85 + (s.Pid == 11020 ? 1.4 : s.Pid == 9020 ? 0.5 : 0.03);
+            netWeights[i] = w;
+            netWeightSum += w;
+        }
+
         for (int i = 0; i < s_specs.Length; i++)
         {
             var s = s_specs[i];
@@ -181,12 +191,17 @@ public static class DemoSnapshotFactory
             double diskWriteShare = diskWeightSum > 0 ? diskWrite * diskWeights[i] / diskWeightSum : 0;
             long createTime = timestamp.AddHours(-s.StartHoursAgo).ToFileTime();
             double processGpu = gpuWeightSum > 0 ? gpu * gpuWeights[i] / gpuWeightSum * (1.0 + 0.22 * Hash(i, 15, seed)) : 0;
+            double netRecvShare = netWeightSum > 0 ? netRecv * netWeights[i] / netWeightSum : 0;
+            double netSendShare = netWeightSum > 0 ? netSend * netWeights[i] / netWeightSum : 0;
             processes[i] = new ProcessInfo(
                 s.Pid, s.ParentPid, 1, s.Name, meta, s.Category,
                 Math.Round(cpu, 3), workingSet, commit,
                 diskReadShare, diskWriteShare,
                 s.Threads, Math.Max(0, (int)(s.Handles * (0.97 + 0.06 * Hash(i, 11, seed)))), s.Priority, createTime,
-                Math.Round(Math.Clamp(processGpu, 0, 100), 3), privateWorkingSet);
+                Math.Round(Math.Clamp(processGpu, 0, 100), 3), privateWorkingSet,
+                DiskOtherBytesPerSec: 0,
+                NetRecvBytesPerSec: netRecvShare,
+                NetSendBytesPerSec: netSendShare);
             totalThreads += s.Threads;
             totalHandles += processes[i].Handles;
         }
@@ -219,6 +234,16 @@ public static class DemoSnapshotFactory
             GpuDedicatedBytes = gpuDedicated,
             GpuSharedBytes = gpuShared,
             GpuAvailable = true,
+            DiskDevices =
+            [
+                new("demo-disk-0", DemoHardware.Disks[0].Name, "系统盘 · C:", diskRead * 0.66, diskWrite * 0.72, Math.Clamp(diskActive * 1.15, 0, 100)),
+                new("demo-disk-1", DemoHardware.Disks[1].Name, "数据盘 · D:", diskRead * 0.34, diskWrite * 0.28, Math.Clamp(diskActive * 0.72, 0, 100)),
+            ],
+            NetworkDevices =
+            [
+                new("demo-net-0", DemoHardware.Adapters[0].Name, DemoHardware.Adapters[0].Description, netRecv * 0.86, netSend * 0.74),
+                new("demo-net-1", DemoHardware.Adapters[1].Name, DemoHardware.Adapters[1].Description, netRecv * 0.14, netSend * 0.26),
+            ],
             Processes = processes,
             TotalProcesses = totalProcesses,
             TotalThreads = (int)totalThreads,

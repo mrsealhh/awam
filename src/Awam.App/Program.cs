@@ -1,5 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.IO.Pipes;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
 using Awam.Core;
 using AwAUI;
 using AwAUI.Desktop;
@@ -16,11 +23,16 @@ public static class Program
         // Software rendering is the default: it enables Windows ClearType LCD glyphs on the main window and uses
         // substantially less resident memory than the D3D11 path for this mostly-text UI. --gpu opts into D3D11.
         bool preferGpu = Array.IndexOf(args, "--gpu") >= 0 && Array.IndexOf(args, "--software") < 0;
-        bool demo = Array.IndexOf(args, "--demo") >= 0;
-        bool noHistory = Array.IndexOf(args, "--no-history") >= 0;
-        using var singleInstance = new SingleInstanceGuard("Awam.SingleInstance.v1");
+        string? perfProbePipe = OptionValue(args, "--perf-probe-pipe");
+        string? perfProbeId = OptionValue(args, "--perf-probe-id");
+        bool perfProbeDemo = Array.IndexOf(args, "--perf-probe-demo") >= 0;
+        bool demo = perfProbePipe is null ? Array.IndexOf(args, "--demo") >= 0 : perfProbeDemo;
+        bool noHistory = Array.IndexOf(args, "--no-history") >= 0 || perfProbePipe is not null;
+        using var singleInstance = new SingleInstanceGuard(perfProbeId is null ? "Awam.SingleInstance.v1" : "Awam.SingleInstance.PerfProbe." + perfProbeId);
         if (!singleInstance.IsOwner) return 0;
-        var preferences = UserPreferences.Load();
+        string? profilePath = perfProbePipe is null ? null : OptionValue(args, "--perf-probe-profile");
+        var preferences = UserPreferences.Load(profilePath is null ? null : Path.Combine(profilePath, "preferences.txt"));
+        if (perfProbePipe is not null) preferences.StartHidden = true;
         if (OptionValue(args, "--lang") is { } langText && Localizer.TryParseLanguage(langText, out var language))
         {
             preferences.Language = language;
@@ -32,6 +44,9 @@ public static class Program
         }
         var store = AwamStore.CreateDefault(demo, primeDemoSnapshot: demo, enablePersistence: !noHistory);
         store.AttachPreferences(preferences);
+        using var perfProbe = perfProbePipe is null ? null : AwamPerfProbeBridge.Start(perfProbePipe, perfProbeId ?? "awam");
+        perfProbe?.Attach(store);
+        if (perfProbe is not null) store.Start();
         singleInstance.StartListening(() => store.ShowMainWindow());
 
         var builder = AwAppBuilder.Create().UsePlatformDetect();
@@ -51,7 +66,12 @@ public static class Program
                 host.UseFluentTheme();
                 ArcDesign.Attach(host.Root, store);
                 store.AttachPlatform(ctx.Platform);
-                if (store.StartHidden.Peek()) ctx.Platform.Dispatcher.Post(store.ApplyStartupVisibility);
+                if (store.StartHidden.Peek())
+                    ctx.Platform.Dispatcher.Post(() =>
+                    {
+                        if (perfProbe is null) store.ApplyStartupVisibility();
+                        else store.HostWindow?.Hide();
+                    });
                 hosts.Add(host);
             });
         store.TrimRenderMemory = aggressive =>
@@ -69,6 +89,209 @@ public static class Program
     {
         int index = Array.IndexOf(args, flag);
         return index >= 0 && index + 1 < args.Length ? args[index + 1] : null;
+    }
+}
+
+/// <summary>Opt-in named-pipe instrumentation used by the open-source Awam.PerfProbe tool.</summary>
+internal sealed class AwamPerfProbeBridge : IDisposable
+{
+    readonly NamedPipeClientStream _pipe;
+    readonly StreamWriter _writer;
+    readonly Thread _thread;
+    readonly object _writeGate = new();
+    Timer? _pollTimer;
+    AwamStore? _store;
+    long _lastSequence;
+    volatile bool _stopping;
+    bool _disposed;
+    bool _sawEngineSample;
+
+    AwamPerfProbeBridge(string pipeName, string identifier)
+    {
+        _pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.WriteThrough);
+        _pipe.Connect(30_000);
+        _writer = new StreamWriter(_pipe, new UTF8Encoding(false), 1024, leaveOpen: true) { AutoFlush = true };
+        WriteReady(identifier);
+        _thread = new Thread(Loop) { IsBackground = true, Name = "Awam.PerfProbe" };
+        _thread.Start();
+    }
+
+    public static AwamPerfProbeBridge Start(string pipeName, string identifier) => new(pipeName, identifier);
+
+    public void Attach(AwamStore store)
+    {
+        _store = store;
+        WriteStatus(store.IsDemo.Peek() ? "demo" : "live", store.Paused.Peek(), store.IntervalMs.Peek());
+        // Poll the engine's latest snapshot instead of blocking the sampling thread on pipe I/O. This also keeps
+        // telemetry flowing if a UI subscriber on SnapshotProduced throws.
+        _pollTimer = new Timer(_ => Poll(), null, 50, 50);
+    }
+
+    void Poll()
+    {
+        if (_stopping || _disposed || _store is null) return;
+        try
+        {
+            MonitorSnapshot? snapshot = _store.Engine.LastSnapshot;
+            if (snapshot is null) return;
+            long previous = Interlocked.Exchange(ref _lastSequence, snapshot.Sequence);
+            if (previous == snapshot.Sequence) return;
+            _sawEngineSample = true;
+            WriteSnapshot(snapshot);
+        }
+        catch (Exception ex) { try { WriteDiagnostic("poll error: " + ex.Message); } catch { } }
+    }
+
+    void Loop()
+    {
+        try
+        {
+            using var reader = new StreamReader(_pipe, Encoding.UTF8, false, 1024, leaveOpen: true);
+            while (!_stopping && _pipe.IsConnected)
+            {
+                string? line = reader.ReadLine();
+                if (line is null) break;
+                try
+                {
+                    using var doc = JsonDocument.Parse(line);
+                    string? command = doc.RootElement.TryGetProperty("command", out var value) ? value.GetString() : null;
+                    if (command == "ping") WriteSimpleTimestamp("pong");
+                    else if (command == "status")
+                    {
+                        WriteStatus(_store?.IsDemo.Peek() == true ? "demo" : "live", _store?.Paused.Peek() == true,
+                            _store?.IntervalMs.Peek() ?? 0);
+                        string? engineError = _store?.Engine.LastError;
+                        if (!_sawEngineSample || !string.IsNullOrEmpty(engineError))
+                            WriteDiagnostic((!_sawEngineSample ? "no engine snapshot produced yet; " : "engine error: ") + (engineError ?? "none") + $"; lastSequence={Volatile.Read(ref _lastSequence)}");
+                    }
+                    else if (command == "scenario" && doc.RootElement.TryGetProperty("name", out var nameValue))
+                    {
+                        string name = nameValue.GetString() ?? "unknown";
+                        WriteScenario(name);
+                    }
+                    else if (command == "navigate" && doc.RootElement.TryGetProperty("page", out var pageValue))
+                    {
+                        string? pageName = pageValue.GetString();
+                        if (Enum.TryParse<AwamPage>(pageName, ignoreCase: true, out var page))
+                        {
+                            var store = _store;
+                            if (store is null) WriteScenario("page:" + page);
+                            else
+                            {
+                                void ApplyPage()
+                                {
+                                    try { store.Navigate(page); WriteScenario("page:" + page); } catch { }
+                                }
+                                if (store.Dispatcher is { } dispatcher && !dispatcher.CheckAccess()) dispatcher.Post(ApplyPage);
+                                else ApplyPage();
+                            }
+                        }
+                    }
+                    else if (command == "interval" && doc.RootElement.TryGetProperty("milliseconds", out var intervalValue))
+                    {
+                        int requested = intervalValue.GetInt32();
+                        var store = _store;
+                        if (store is not null && Array.IndexOf(AwamStore.IntervalOptions, requested) >= 0)
+                        {
+                            void ApplyInterval()
+                            {
+                                try { store.SetInterval(requested); WriteIntervalAck(requested, "applied"); } catch { }
+                            }
+                            if (store.Dispatcher is { } dispatcher && !dispatcher.CheckAccess()) dispatcher.Post(ApplyInterval);
+                            else ApplyInterval();
+                        }
+                        else WriteIntervalAck(requested, "unsupported; allowed 500/1000/2000/5000 ms");
+                    }
+                    else if (command == "stop")
+                    {
+                        try { _store?.ExitFromTray(); } catch { }
+                        break;
+                    }
+                }
+                catch { }
+            }
+        }
+        catch (Exception ex) { try { WriteDiagnostic("loop error: " + ex.Message); } catch { } }
+        _stopping = true;
+    }
+
+    void WriteSnapshot(MonitorSnapshot snapshot) => WriteJson(writer =>
+    {
+        writer.WriteString("type", "snapshot");
+        writer.WriteString("timestampUtc", snapshot.Timestamp.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
+        writer.WriteNumber("sequence", snapshot.Sequence);
+        writer.WriteString("source", snapshot.IsDemo ? "demo" : "live");
+        writer.WriteNumber("totalProcesses", snapshot.TotalProcesses);
+        writer.WriteNumber("totalThreads", snapshot.TotalThreads);
+        writer.WriteNumber("cpuPercent", snapshot.CpuPercent);
+        writer.WriteNumber("memoryUsedBytes", snapshot.MemoryUsedBytes);
+        writer.WriteNumber("memoryTotalBytes", snapshot.MemoryTotalBytes);
+        writer.WriteNumber("privateCommitBytes", snapshot.CommitUsedBytes);
+        writer.WriteNumber("diskReadBytesPerSec", snapshot.DiskReadBytesPerSec);
+        writer.WriteNumber("diskWriteBytesPerSec", snapshot.DiskWriteBytesPerSec);
+        writer.WriteNumber("netRecvBytesPerSec", snapshot.NetRecvBytesPerSec);
+        writer.WriteNumber("netSendBytesPerSec", snapshot.NetSendBytesPerSec);
+        if (snapshot.GpuAvailable) writer.WriteNumber("gpuPercent", snapshot.GpuPercent); else writer.WriteNull("gpuPercent");
+        writer.WriteNumber("sampleDurationMs", snapshot.SampleDurationMs);
+        writer.WriteBoolean("empty", snapshot.IsEmpty);
+    });
+
+    void WriteReady(string identifier) => WriteJson(writer =>
+    {
+        writer.WriteString("type", "ready"); writer.WriteString("identifier", identifier);
+        writer.WriteNumber("pid", Environment.ProcessId); writer.WriteString("startedUtc", DateTimeOffset.UtcNow);
+    });
+
+    void WriteStatus(string source, bool paused, int intervalMs) => WriteJson(writer =>
+    {
+        writer.WriteString("type", "status"); writer.WriteString("source", source);
+        writer.WriteBoolean("paused", paused); writer.WriteNumber("intervalMs", intervalMs);
+    });
+
+    void WriteSimpleTimestamp(string type) => WriteJson(writer =>
+    {
+        writer.WriteString("type", type); writer.WriteString("utc", DateTimeOffset.UtcNow);
+    });
+
+    void WriteScenario(string name) => WriteJson(writer =>
+    {
+        writer.WriteString("type", "scenario"); writer.WriteString("name", name);
+        writer.WriteString("utc", DateTimeOffset.UtcNow); writer.WriteNumber("sampleSequence", Volatile.Read(ref _lastSequence));
+    });
+
+    void WriteDiagnostic(string message) => WriteJson(writer =>
+    {
+        writer.WriteString("type", "diagnostic"); writer.WriteString("message", message);
+        writer.WriteString("utc", DateTimeOffset.UtcNow);
+    });
+
+    void WriteIntervalAck(int interval, string note) => WriteJson(writer =>
+    {
+        writer.WriteString("type", "interval-ack"); writer.WriteNumber("milliseconds", interval);
+        writer.WriteString("note", note);
+    });
+
+    void WriteJson(Action<Utf8JsonWriter> write)
+    {
+        if (_stopping || _disposed) return;
+        try
+        {
+            using var stream = new MemoryStream(512);
+            using (var writer = new Utf8JsonWriter(stream)) { writer.WriteStartObject(); write(writer); writer.WriteEndObject(); writer.Flush(); }
+            string line = Encoding.UTF8.GetString(stream.GetBuffer(), 0, (int)stream.Length);
+            lock (_writeGate) _writer.WriteLine(line);
+        }
+        catch (Exception ex) { try { Console.Error.WriteLine("[perf-probe WriteJson] " + ex); } catch { } }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _stopping = true;
+        try { _pollTimer?.Dispose(); } catch { }
+        try { _pipe.Dispose(); } catch { }
+        if (_thread.IsAlive) _thread.Join(500);
     }
 }
 

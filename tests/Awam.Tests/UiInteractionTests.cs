@@ -343,13 +343,16 @@ public class UiInteractionTests
     {
         using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
         using var session = HeadlessSession.Start(store, AwamPage.Processes, light: true, frames: 5);
-        // Default view shows six columns; the column picker (real clicks) re-enables the optional four.
-        Assert.Equal(6, store.TableLayout.Peek().Order.Count);
+        // Default view shows eight columns; the column picker (real clicks) re-enables the optional five.
+        Assert.Equal(8, store.TableLayout.Peek().Order.Count);
         Assert.Null(session.FindById("sort-commit"));
+        Assert.NotNull(session.FindById("sort-io"));
+        Assert.NotNull(session.FindById("sort-net"));
+        Assert.Null(session.FindById("sort-handles"));
         session.Click(session.FindById("open-columns")!);
-        foreach (var id in new[] { "col-toggle-commit", "col-toggle-gpu", "col-toggle-threads", "col-toggle-priority" })
+        foreach (var id in new[] { "col-toggle-commit", "col-toggle-gpu", "col-toggle-threads", "col-toggle-handles", "col-toggle-priority" })
             session.Click(session.FindById(id)!);
-        Assert.Equal(10, store.TableLayout.Peek().Order.Count);
+        Assert.Equal(13, store.TableLayout.Peek().Order.Count);
         store.CloseMenu();
         session.Settle(2);
         var layout0 = store.TableLayout.Peek();
@@ -385,11 +388,24 @@ public class UiInteractionTests
         Assert.True(nameAfter <= nameBefore - 30, $"expected name width {nameBefore} to shrink by ~42, got {nameAfter}");
         Assert.False(store.TableLayout.Peek().NameFlexible);
         Assert.NotNull(session.FindById("sort-priority"));
-        // Every process row remains a 10-cell grid cell set after reorder/resize (including commit memory).
+        // Every process row remains a 13-cell grid cell set after reorder/resize (including handles, I/O and network).
         var row = session.Descendants().First(e => e.GetAttribute("data-process-id") is not null);
-        Assert.Equal(10, row.Children.Count);
-        Assert.NotNull(session.FindById("sort-commit"));
-        Assert.NotNull(session.FindById("th-resize-commit"));
+        Assert.Equal(13, row.Children.Count);
+        Assert.Equal(0, session.ErrorCount);
+        session.Click(session.FindById("open-columns")!);
+        Assert.NotNull(session.FindById("col-toggle-io"));
+        Assert.NotNull(session.FindById("col-toggle-net"));
+        Assert.NotNull(session.FindById("col-toggle-handles"));
+        store.CloseMenu();
+        session.Settle(2);
+        session.Click(session.FindById("sort-handles")!);
+        Assert.Equal(ProcessSortColumn.Handles, store.SortColumn.Peek());
+        session.Click(session.FindById("sort-io")!);
+        Assert.Equal(ProcessSortColumn.Io, store.SortColumn.Peek());
+        session.Click(session.FindById("sort-net")!);
+        Assert.Equal(ProcessSortColumn.Net, store.SortColumn.Peek());
+        Assert.True(store.SortDescending.Peek());
+        Assert.Equal(0, session.ErrorCount);
         Assert.Contains(session.Descendants(), e => (e.GetAttribute("class") ?? "").Contains("table-viewport"));
         Assert.Equal(0, session.ErrorCount);
     }
@@ -398,8 +414,8 @@ public class UiInteractionTests
     public void ProcessTable_CommitColumnSorts_AndOverflowProvidesHorizontalScrollContainer()
     {
         using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
-        // Show every optional column (the default view has six) so widened columns overflow the viewport.
-        foreach (var optional in new[] { ProcessSortColumn.Commit, ProcessSortColumn.Gpu, ProcessSortColumn.Threads, ProcessSortColumn.Priority })
+        // Show every optional column (the default view has eight) so widened columns overflow the viewport.
+        foreach (var optional in new[] { ProcessSortColumn.Commit, ProcessSortColumn.Gpu, ProcessSortColumn.Threads, ProcessSortColumn.Handles, ProcessSortColumn.Priority })
             store.SetColumnVisible(optional, true);
         using var session = HeadlessSession.Start(store, AwamPage.Processes, light: true, frames: 5);
         var commitHeader = session.FindById("sort-commit");

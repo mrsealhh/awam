@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading.Tasks;
 using Awam.Core;
 using AwAUI.UI;
@@ -29,6 +30,12 @@ public sealed partial class StartupPage : Component
             var result = await Task.Run(() =>
             {
                 var list = StartupCatalog.Load(out string? err);
+                foreach (var item in list)
+                {
+                    string iconPath = !string.IsNullOrWhiteSpace(item.IconPath) ? item.IconPath : item.TargetPath;
+                    if (!string.IsNullOrWhiteSpace(iconPath) && File.Exists(iconPath))
+                        ProcessIcons.PreloadImage(iconPath);
+                }
                 return (List: list, Error: err);
             }).ConfigureAwait(true);
             _items.Value = result.List;
@@ -60,7 +67,7 @@ public sealed partial class StartupPage : Component
             Children =
             [
                 new Text(Loc.T("启动项")) { Class = (ClassValue)"card-title" },
-                new Text(OperatingSystem.IsMacOS() ? Loc.F("启动配置 · {0} 项", items.Length) : Loc.F("{0} 个 Run 注册表启动项 · {1} 个已启用", items.Length, enabledCount)) { Class = (ClassValue)"card-sub" },
+                new Text(OperatingSystem.IsMacOS() ? Loc.F("启动配置 · {0} 项", items.Length) : Loc.F("{0} 个启动项 · {1} 个已启用", items.Length, enabledCount)) { Class = (ClassValue)"card-sub" },
                 new Div { Class = (ClassValue)"spacer" },
                 Ui.Button("startup-refresh", Loc.T("刷新"), _ => Refresh(), "btn sm", loading: loading),
             ],
@@ -69,7 +76,7 @@ public sealed partial class StartupPage : Component
         Node body;
         if (loading && items.Length == 0)
         {
-            body = Empty(Loc.T("正在读取启动项…"), OperatingSystem.IsMacOS() ? Loc.T("显示用户和本机的 LaunchAgents 与 LaunchDaemons 配置文件。文件存在不代表已启用。") : Loc.T("从当前用户与所有用户的 Run 注册表键读取登录启动项。"));
+            body = Empty(Loc.T("正在读取启动项…"), OperatingSystem.IsMacOS() ? Loc.T("显示用户和本机的 LaunchAgents 与 LaunchDaemons 配置文件。文件存在不代表已启用。") : Loc.T("正在读取当前用户与所有用户的 Run 注册表、启动文件夹和应用包启动任务。"));
         }
         else if (!string.IsNullOrEmpty(error) && items.Length == 0)
         {
@@ -77,49 +84,125 @@ public sealed partial class StartupPage : Component
         }
         else if (items.Length == 0)
         {
-            body = Empty(OperatingSystem.IsMacOS() ? Loc.T("没有找到启动配置") : Loc.T("没有发现 Run 启动项"), OperatingSystem.IsMacOS() ? Loc.T("显示用户和本机的 LaunchAgents 与 LaunchDaemons 配置文件。文件存在不代表已启用。") : Loc.T("当前用户和所有用户的 Run 注册表键中都没有登录启动项。"));
+            body = Empty(OperatingSystem.IsMacOS() ? Loc.T("没有找到启动配置") : Loc.T("没有发现启动项"), OperatingSystem.IsMacOS() ? Loc.T("显示用户和本机的 LaunchAgents 与 LaunchDaemons 配置文件。文件存在不代表已启用。") : Loc.T("当前用户与所有用户的 Run 注册表、启动文件夹和应用包中都没有登录启动项。"));
         }
         else
         {
             var columns = new DataTableColumn[]
             {
-                new("name", Loc.T("名称"), 180, 110, 620),
-                new("command", Loc.T("命令"), 300, 200, 1200, Flexible: true),
-                new("location", Loc.T("位置"), 156, 100, 500),
-                new("state", Loc.T("状态"), 88, 68, 200),
+                new("name", Loc.T("名称"), 280, 160, 700),
+                new("command", Loc.T("命令"), 300, 180, 1200, Flexible: true),
+                new("location", Loc.T("位置"), 176, 110, 520),
+                new("state", Loc.T("状态"), 96, 76, 220),
                 new("actions", Loc.T("操作"), 170, 150, 320, AlignRight: true),
             };
             var tableState = store.GetDataTable("startup", () => DataTableLayout.Create(columns));
             var rows = new List<DataTableRow>(items.Length);
             foreach (var entry in items)
             {
-                var cells = new Dictionary<string, Node?>
+                var sub = new NodeList();
+                if (!string.IsNullOrWhiteSpace(entry.Publisher))
+                    sub.Add(new Text(entry.Publisher));
+                if (!string.IsNullOrWhiteSpace(entry.EntryName))
                 {
-                    ["name"] = new Div { Class = (ClassValue)"tcell strong", Children = [new Text(entry.Name)] },
-                    ["command"] = new Div { Class = (ClassValue)"tcell mono", Children = [new Text(entry.Command)] },
-                    ["location"] = new Div { Class = (ClassValue)"tcell sub", Children = [new Text(entry.Location)] },
-                    ["state"] = new Div
+                    if (sub.Count > 0) sub.Add(new Text(" · "));
+                    sub.Add(new Text(entry.EntryName));
+                }
+                if (entry.HasMissingTarget)
+                {
+                    if (sub.Count > 0) sub.Add(new Text(" · "));
+                    sub.Add(new Text(Loc.T("目标不存在")) { Class = (ClassValue)"startup-missing" });
+                }
+                string iconPath = !string.IsNullOrWhiteSpace(entry.IconPath) ? entry.IconPath : entry.TargetPath;
+                string fallback = !string.IsNullOrWhiteSpace(entry.TargetPath) ? Path.GetFileName(entry.TargetPath) : entry.Name;
+                var nameBox = new Div
+                {
+                    Class = (ClassValue)"startup-name",
+                    Children =
+                    [
+                        ProcessIcons.IconForPath(iconPath, fallback, 22, 12),
+                        new Div
+                        {
+                            Class = (ClassValue)"startup-name-text",
+                            Children =
+                            [
+                                new Text(entry.Name) { Class = (ClassValue)"startup-name-main" },
+                                new Div { Class = (ClassValue)"startup-name-sub", Children = sub },
+                            ],
+                        },
+                    ],
+                };
+                nameBox.Attributes["title"] = string.IsNullOrWhiteSpace(entry.TargetPath) ? entry.Command : entry.TargetPath;
+
+                string locationTitle = entry.IsPackaged
+                    ? (entry.PackageFullName + "\\" + entry.TaskId)
+                    : !string.IsNullOrWhiteSpace(entry.FilePath)
+                        ? entry.FilePath
+                        : (entry.Hive == Microsoft.Win32.RegistryHive.CurrentUser ? "HKCU\\" : "HKLM\\") + (string.IsNullOrEmpty(entry.RunSubKey) ? entry.Location : entry.RunSubKey);
+                var locationBox = new Div
+                {
+                    Class = (ClassValue)"tcell sub",
+                    Children = [new Text(entry.Location)],
+                };
+                locationBox.Attributes["title"] = locationTitle;
+
+                var stateChildren = new NodeList
+                {
+                    new Text(OperatingSystem.IsMacOS() ? "—" : entry.Enabled ? Loc.T("已启用") : Loc.T("已禁用"))
                     {
-                        Class = (ClassValue)"tcell vcenter",
-                        Children =
-                        [
-                            new Text(OperatingSystem.IsMacOS() ? "—" : entry.Enabled ? Loc.T("已启用") : Loc.T("已禁用"))
-                            {
-                                Class = (ClassValue)("state-pill " + (entry.Enabled ? "ok" : "off")),
-                            },
-                        ],
-                    },
-                    ["actions"] = new Div
-                    {
-                        Class = (ClassValue)"tcell actions",
-                        Children = OperatingSystem.IsMacOS() ? [new Text(Loc.T("只读")) { Class = (ClassValue)"card-sub" }] :
-                        [
-                            Ui.Button("startup-toggle-" + entry.Name, entry.Enabled ? Loc.T("禁用") : Loc.T("启用"), _ => Toggle(entry, !entry.Enabled), "btn sm"),
-                            Ui.Button("startup-delete-" + entry.Name, Loc.T("删除"), _ => RequestDelete(entry), "btn sm danger"),
-                        ],
+                        Class = (ClassValue)("state-pill " + (entry.Enabled ? "ok" : "off")),
                     },
                 };
-                rows.Add(new DataTableRow($"{entry.Hive}-{entry.View}-{entry.Name}", cells));
+                if (entry.IsPackaged && !entry.UserConfigurable)
+                    stateChildren.Add(new Text(Loc.T("由应用管理")) { Class = (ClassValue)"startup-state-note" });
+                var stateBox = new Div
+                {
+                    Class = (ClassValue)"tcell vcenter startup-state",
+                    Children = stateChildren,
+                };
+
+                Node actions;
+                if (OperatingSystem.IsMacOS())
+                {
+                    actions = new Div { Class = (ClassValue)"tcell actions", Children = [new Text(Loc.T("只读")) { Class = (ClassValue)"card-sub" }] };
+                }
+                else if (entry.IsPackaged && !entry.UserConfigurable)
+                {
+                    actions = new Div { Class = (ClassValue)"tcell actions", Children = [new Text(Loc.T("由应用管理")) { Class = (ClassValue)"card-sub" }] };
+                }
+                else if (entry.IsPackaged)
+                {
+                    actions = new Div
+                    {
+                        Class = (ClassValue)"tcell actions",
+                        Children =
+                        [
+                            Ui.Button("startup-toggle-" + entry.Kind + "-" + entry.TaskId, entry.Enabled ? Loc.T("禁用") : Loc.T("启用"), _ => Toggle(entry, !entry.Enabled), "btn sm"),
+                        ],
+                    };
+                }
+                else
+                {
+                    actions = new Div
+                    {
+                        Class = (ClassValue)"tcell actions",
+                        Children =
+                        [
+                            Ui.Button("startup-toggle-" + entry.Kind + "-" + entry.EntryName, entry.Enabled ? Loc.T("禁用") : Loc.T("启用"), _ => Toggle(entry, !entry.Enabled), "btn sm"),
+                            Ui.Button("startup-delete-" + entry.Kind + "-" + entry.EntryName, Loc.T("删除"), _ => RequestDelete(entry), "btn sm danger"),
+                        ],
+                    };
+                }
+
+                var cells = new Dictionary<string, Node?>
+                {
+                    ["name"] = new Div { Class = (ClassValue)"tcell", Children = [nameBox] },
+                    ["command"] = new Div { Class = (ClassValue)"tcell mono", Children = [new Text(entry.Command)] },
+                    ["location"] = locationBox,
+                    ["state"] = stateBox,
+                    ["actions"] = actions,
+                };
+                rows.Add(new DataTableRow($"{entry.Kind}-{entry.Hive}-{entry.PackageFamily}-{entry.EntryName}", cells));
             }
             body = DataTableWidget.Build(store, tableState, columns, rows);
         }
@@ -137,7 +220,7 @@ public sealed partial class StartupPage : Component
                     [
                         toolbar,
                         body,
-                        new Text(OperatingSystem.IsMacOS() ? Loc.T("显示用户和本机的 LaunchAgents 与 LaunchDaemons 配置文件。文件存在不代表已启用。") : Loc.T("启用/禁用通过写入 Explorer 的 StartupApproved\\Run 二进制状态完成；删除会移除 Run 条目。修改所有用户的启动项需要管理员权限。Windows 启动文件夹与计划任务不在本页范围内。")) { Class = (ClassValue)"history-hint" },
+                        new Text(OperatingSystem.IsMacOS() ? Loc.T("显示用户和本机的 LaunchAgents 与 LaunchDaemons 配置文件。文件存在不代表已启用。") : Loc.T("启用/禁用通过写入 Explorer 的 StartupApproved 状态完成；删除会移除 Run 注册表值或启动文件夹中的快捷方式。修改所有用户的启动项需要管理员权限。打包应用的启动任务由应用管理，无法删除。")) { Class = (ClassValue)"history-hint" },
                     ],
                 },
             ],
@@ -176,7 +259,9 @@ public sealed partial class StartupPage : Component
         if (_store is not { } store) return;
         store.RequestConfirm(
             Loc.T("删除启动项"),
-            Loc.F("将删除启动项「{0}」的 Run 注册表值及其审批状态。此操作不会删除程序本体，但程序将不再随登录自动启动。", item.Name),
+            item.IsFolder
+                ? Loc.F("将删除启动文件夹中的「{0}」。此操作不会删除程序本体，但程序将不再随登录自动启动。", item.Name)
+                : Loc.F("将删除启动项「{0}」的 Run 注册表值及其审批状态。此操作不会删除程序本体，但程序将不再随登录自动启动。", item.Name),
             Loc.T("删除"),
             destructive: true,
             async () =>

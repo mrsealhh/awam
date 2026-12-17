@@ -225,8 +225,11 @@ public sealed partial class ProcessPage : Component
         ProcessSortColumn.Commit => "commit",
         ProcessSortColumn.DiskRead => "read",
         ProcessSortColumn.DiskWrite => "write",
+        ProcessSortColumn.Io => "io",
+        ProcessSortColumn.Net => "net",
         ProcessSortColumn.Gpu => "gpu",
         ProcessSortColumn.Threads => "threads",
+        ProcessSortColumn.Handles => "handles",
         _ => "priority",
     };
 
@@ -239,8 +242,11 @@ public sealed partial class ProcessPage : Component
         ProcessSortColumn.Commit => Loc.T("提交内存"),
         ProcessSortColumn.DiskRead => Loc.T("磁盘读取"),
         ProcessSortColumn.DiskWrite => Loc.T("磁盘写入"),
+        ProcessSortColumn.Io => "I/O",
+        ProcessSortColumn.Net => Loc.T("网络"),
         ProcessSortColumn.Gpu => "GPU",
         ProcessSortColumn.Threads => Loc.T("线程"),
+        ProcessSortColumn.Handles => Loc.T("句柄"),
         _ => Loc.T("优先级"),
     };
 
@@ -253,8 +259,11 @@ public sealed partial class ProcessPage : Component
         ProcessSortColumn.Commit => Loc.T("按提交内存（私有提交，包含已换页到磁盘的部分）排序；应用父行显示所有子进程合计"),
         ProcessSortColumn.DiskRead => Loc.T("按磁盘读取速率排序"),
         ProcessSortColumn.DiskWrite => Loc.T("按磁盘写入速率排序"),
+        ProcessSortColumn.Io => Loc.T("按进程 I/O 总速率排序（读取 + 写入 + 其他）"),
+        ProcessSortColumn.Net => Loc.T("按进程网络总速率排序（接收 + 发送）"),
         ProcessSortColumn.Gpu => Loc.T("按 GPU 使用率排序"),
         ProcessSortColumn.Threads => Loc.T("按线程数排序"),
+        ProcessSortColumn.Handles => Loc.T("按句柄数排序"),
         _ => Loc.T("按优先级排序"),
     };
 
@@ -268,8 +277,11 @@ public sealed partial class ProcessPage : Component
             ProcessSortColumn.Memory => Formatting.PercentWhole(snap.MemoryPercent),
             ProcessSortColumn.DiskRead => Formatting.Rate(snap.DiskReadBytesPerSec),
             ProcessSortColumn.DiskWrite => Formatting.Rate(snap.DiskWriteBytesPerSec),
+            ProcessSortColumn.Io => Formatting.Rate(snap.DiskTotalBytesPerSec),
+            ProcessSortColumn.Net => Formatting.Rate(snap.NetTotalBytesPerSec),
             ProcessSortColumn.Gpu => snap.GpuAvailable ? Formatting.PercentWhole(snap.GpuPercent) : null,
             ProcessSortColumn.Threads => Formatting.Count(snap.TotalThreads),
+            ProcessSortColumn.Handles => Formatting.Count(snap.TotalHandles),
             _ => null,
         };
     }
@@ -389,6 +401,10 @@ public sealed partial class ProcessPage : Component
                     ProcessSortColumn.Commit => CommitCell(Formatting.Bytes(row.CommitBytes)),
                     ProcessSortColumn.DiskRead => NumCell(CellNum, Formatting.Rate(row.DiskRead)),
                     ProcessSortColumn.DiskWrite => NumCell(CellNum, Formatting.Rate(row.DiskWrite)),
+                    ProcessSortColumn.Io => NumCell(CellNum, Formatting.Rate(row.Io)),
+                    ProcessSortColumn.Net => NumCell(CellNum, Formatting.Rate(row.Net)),
+                    ProcessSortColumn.Threads => NumCell(CellNum, Formatting.Count(row.Threads)),
+                    ProcessSortColumn.Handles => NumCell(CellNum, Formatting.Count(row.Handles)),
                     ProcessSortColumn.Gpu => NumCell(CellNum, macLive ? "—" : Formatting.Percent(row.GpuPercent)),
                     _ => new Div { Class = (AwAUI.UI.ClassValue)CellNum },
                 });
@@ -413,8 +429,11 @@ public sealed partial class ProcessPage : Component
                     ProcessSortColumn.Commit => CommitCell(Formatting.Bytes(p.CommitBytes)),
                     ProcessSortColumn.DiskRead => NumCell(RateClass(row.DiskRead), Formatting.Rate(row.DiskRead)),
                     ProcessSortColumn.DiskWrite => NumCell(RateClass(row.DiskWrite), Formatting.Rate(row.DiskWrite)),
+                    ProcessSortColumn.Io => NumCell(RateClass(row.Io), Formatting.Rate(row.Io)),
+                    ProcessSortColumn.Net => NumCell(RateClass(row.Net), Formatting.Rate(row.Net)),
                     ProcessSortColumn.Gpu => NumCell(HeatClass(row.GpuPercent, 3, 25), macLive ? "—" : Formatting.Percent(row.GpuPercent)),
                     ProcessSortColumn.Threads => NumCell(CellNumMono, row.Threads.ToString(CultureInfo.InvariantCulture)),
+                    ProcessSortColumn.Handles => NumCell(CellNumMono, row.Handles.ToString(CultureInfo.InvariantCulture)),
                     ProcessSortColumn.Priority => NumCell(CellNum, macLive ? "—" : Formatting.Priority(p.PriorityClass)),
                     _ => new Div { Class = (AwAUI.UI.ClassValue)CellNum },
                 });

@@ -4,18 +4,19 @@
 
 > A desktop task manager built with AwAUI and [AwA.Arc](https://awaui.com/arc/llms.txt). Written in C# with a pure code-first UI and inspired by [Argus](https://github.com/Ray-lea/Argus).
 
-![Awam process page in the default light theme, showing the app icon and commit memory column](https://github.com/mrsealhh/awam/releases/download/v0.12.1/processes-light.png)
+![Awam process page in the default light theme, showing the app icon and commit memory column](https://github.com/mrsealhh/awam/releases/download/v0.13.0/processes-light.png)
 
 ## Overview
 
 **Awam (Awa Task Manager)** is an independent **C# / AwAUI replica-validation project** of [Argus](https://github.com/Ray-lea/Argus). It is not Argus, and is not affiliated with or endorsed by Argus or the AwAUI team. Awam is released under the **MIT** license. It does not copy Argus source code, icons, or image assets: the app icon comes from the project's original green pulse PNG, UI icons come from `AwAUI.Icons.Lucide` and project-drawn SVG, and live process icons are extracted from local executable files through the Windows Shell / native APIs.
 
-Current version: **v0.12.1**
+Current version: **v0.13.0**
 
+- **v0.13.0 columns, devices & startup coverage**: dark-theme scrollbars now use thin theme-colored thumb/track styling; the process table adds **I/O** (read + write + other bytes/s) and **Network** (per-PID receive/send via a private ETW kernel-network session) columns plus an optional **Handles** column; the Performance sidebar groups individual physical disks and network adapters (each with its own sparkline and focused chart/detail view); Startup now lists Run keys, Startup-folder shortcuts and packaged app startup tasks (17 entries on the test machine) with real icons, friendly names, publishers, accurate locations and missing-target warnings.
 - **v0.12.1 UI fix & performance**: the Performance page bottom stats now fill the card — the CPU page adds separate Disk (read/write) and Network (receive/send) sections, and Memory/Disk/Network/GPU stats span the full width without clipping; the device rail labels are simplified to Disk/Network. Includes chunk-wise History queries, much lower-allocation ProcessViewLogic application rows, and a smaller NativeAOT package (~14.9 MB to ~13.2 MB).
 - **v0.12.0 process inspector**: new Handles and Fingerprint tabs in the process detail pane; handle enumeration resolves object types and safe names on demand, fingerprints compute SHA-256 and Authenticode metadata with a bounded 64-entry cache, and neither path touches periodic sampling; adds tests and an `Awam.Bench` inspector benchmark.
 - **v0.11.0 multi-platform release**: Windows NativeAOT (`Awam.exe`), macOS `.app` (arm64 / x64, NativeAOT) and Linux x64 (`Awam-linux-x64.tar.gz`, NativeAOT, live `/proc` sampler) are published from one tag. Redesigned monitoring UI (metric rail with mini charts, windowed process table over 100 rows, bounded render caches and cached chart geometry), launch at login, start hidden, background low-power sampling when hidden/minimized, macOS menu-bar hover trend card with dock menu-bar-only mode, and click a CPU core to inspect its single-core chart. Keeps the v0.10.1 Atom-feed updater (no REST API 403).
-- **Process page**: app grouping with parent/group aggregation, real exe process icons, 10 columns including **Commit memory**, sorting, drag-to-reorder, right-edge resizing, and a horizontal scrollbar when columns exceed the viewport.
+- **Process page**: app grouping with parent/group aggregation, real exe process icons, **13 columns** (8 default: Name/PID/CPU/Memory/Disk read/Disk write/**I/O**/**Network**; optional Commit/GPU/Threads/**Handles**/Priority), sorting, drag-to-reorder, right-edge resizing, and a horizontal scrollbar when columns exceed the viewport. Per-process I/O combines read + write + other bytes; per-process network is attributed by PID from a private ETW kernel-network session and degrades to zero if ETW rights are unavailable.
 - **Predictable resize**: beginning a resize freezes the flexible Name column at its measured rendered width so only the dragged boundary moves; pointer capture keeps dragging smooth outside the header.
 - **Process multi-select & rules**: Ctrl/Shift+click selects a range or several processes; a selection bar ends selected processes, sets low/normal/high priority, toggles efficiency mode or clears selection (Delete/Esc shortcuts included). Right-click Startup rules save per-executable launch priority/efficiency mode to local `preferences.txt` and apply once to each new live process; Settings lists and removes rules. Windows global `Ctrl+Alt+Esc` shows/hides the main window.
 - **v0.10.0 UI & memory fixes**: title-bar always-on-top pin; fixed custom tray icon (`ICONINFO` layout) so the green performance glyph renders correctly; ClearType subpixel text via `TextAntialiasingMode.Auto` and the software renderer by default (`--gpu` opts into Direct3D 11); workstation non-concurrent GC, `RetainVM=false` and `ConserveMemory=5` lower resident memory.
@@ -50,19 +51,19 @@ Headless previews are rendered by `tools/Awam.Preview` (1600×1000, `HeadlessPla
 
 | Process page (default light · app icon + commit memory) | Process page (app context menu) |
 | --- | --- |
-| ![Process page light](https://github.com/mrsealhh/awam/releases/download/v0.12.1/processes-light.png) | ![App context menu](https://raw.githubusercontent.com/mrsealhh/awam/8ef020f5b20120675dc1eee75f5d567e7111d476/artifacts/processes-context.png) |
+| ![Process page light](https://github.com/mrsealhh/awam/releases/download/v0.13.0/processes-light.png) | ![App context menu](https://github.com/mrsealhh/awam/releases/download/v0.13.0/processes-context.png) |
 
 | Tray hover mini trend card (Bento Grid preview) | Real desktop · tray hover card (NativeAOT window) |
 | --- | --- |
-| ![Tray hover card](https://github.com/mrsealhh/awam/releases/download/v0.12.1/tray-card.png) | ![Desktop tray hover card](https://github.com/mrsealhh/awam/releases/download/v0.12.1/desktop-tray-card.png) |
+| ![Tray hover card](https://github.com/mrsealhh/awam/releases/download/v0.13.0/tray-card.png) | ![Desktop tray hover card](https://github.com/mrsealhh/awam/releases/download/v0.13.0/desktop-tray-card.png) |
 
 | Real desktop · narrow window horizontal scrollbar | Real desktop · demo window |
 | --- | --- |
-| ![Horizontal scrollbar](https://github.com/mrsealhh/awam/releases/download/v0.12.1/desktop-table-scroll.png) | ![Desktop demo](https://github.com/mrsealhh/awam/releases/download/v0.12.1/desktop-demo.png) |
+| ![Horizontal scrollbar](https://github.com/mrsealhh/awam/releases/download/v0.13.0/desktop-table-scroll.png) | ![Desktop demo](https://github.com/mrsealhh/awam/releases/download/v0.13.0/desktop-demo.png) |
 
 | Korean settings | Software update center |
 | --- | --- |
-| ![Korean settings](https://raw.githubusercontent.com/mrsealhh/awam/8ef020f5b20120675dc1eee75f5d567e7111d476/artifacts/settings-ko.png) | ![Update center](https://raw.githubusercontent.com/mrsealhh/awam/8ef020f5b20120675dc1eee75f5d567e7111d476/artifacts/update-center.png) |
+| ![Korean settings](https://github.com/mrsealhh/awam/releases/download/v0.13.0/settings-ko.png) | ![Update center](https://github.com/mrsealhh/awam/releases/download/v0.13.0/update-center.png) |
 
 More headless previews (23 PNGs across Simplified Chinese, English, and Korean) are generated locally by `scripts/render-screenshots.ps1` under `artifacts/`.
 
@@ -118,7 +119,7 @@ Linux live sampling reads `/proc` directly (processes, total and per-core CPU, m
 ```powershell
 dotnet build Awam.slnx -c Release
 
-# Release tests (115 cases)
+# Release tests (132 cases)
 dotnet test tests/Awam.Tests/Awam.Tests.csproj -c Release
 
 # One-shot verification: Release build → tests → perf gate → 23 headless screenshots
@@ -129,6 +130,27 @@ dotnet publish src/Awam.App/Awam.App.csproj -c Release -r win-x64 -p:PublishAot=
 ```
 
 Performance gate budgets: PDH ≤ 12 ms / 512 B per sample; native sampler ≤ 60 ms / 200 B per process (allocations are the primary gate; time budgets are generous to tolerate CI noise).
+
+### Windows client performance probe and stress runner
+
+The open-source probe lives in `tools/Awam.PerfProbe` (MIT, same as the project; no Argus code). It launches an isolated hidden-window AWAM test instance (separate single-instance identifier, preference copy, `--no-history`, software rendering by default) through AWAM's opt-in named-pipe adapter, and collects startup wall time, AWAM app snapshots, target process-tree CPU/private bytes/working set/threads/handles, and system CPU/memory. Raw JSONL/CSV, `results.json` and an inline bar-chart HTML report are written under `artifacts/perf-probe/`. Hidden-window runs do not take desktop focus and do not represent visible-window frame rate.
+
+```powershell
+# Baseline collection (demo data, hidden window); running the built exe directly gives cleaner exit codes
+dotnet build Awam.slnx -c Release
+dotnet run --project tools\Awam.PerfProbe -c Release -- collect --exe src\Awam.App\bin\Release\net10.0-windows\Awam.exe --demo --seconds 30 --out artifacts\perf-probe\baseline
+
+# Hidden-window navigation stress: 500 ms app sampling + cyclic page navigation
+dotnet run --project tools\Awam.PerfProbe -c Release -- stress --exe src\Awam.App\bin\Release\net10.0-windows\Awam.exe --demo --seconds 30 --cycle-ms 250 --app-interval-ms 500 --out artifacts\perf-probe\stress
+
+# Alternating multi-pair A/B between two AWAM executables containing the probe adapter
+dotnet run --project tools\Awam.PerfProbe -c Release -- ab --base artifacts\base\Awam.exe --candidate artifacts\candidate\Awam.exe --pairs 5 --seconds 30 --demo --out artifacts\perf-probe\ab
+
+# Show options
+dotnet run --project tools\Awam.PerfProbe -c Release -- --help
+```
+
+Keep OS, DPI, sampling interval, data source, renderer, and feature flags identical within an A/B set. Reports record system load, process count, executable SHA-256, raw runs, median/P95/range and paired deltas for A/B; single-machine noise bars are not statistical-significance claims. Missing in v1: WGC/FPS/frame P95/GPU frame cost, per-process GPU engine counters, visible-window interaction/render latency; app snapshot `gpuPercent` is AWAM's sampler value, not frame rate. Argus must be collected under matching scenarios/data sources; comparing AWAM process sampling with Argus UI scenarios is not a valid ranking. See [docs/PERF_PROBE_STRESS_REVIEW.md](docs/PERF_PROBE_STRESS_REVIEW.md).
 
 ## Architecture and data flow
 
@@ -150,17 +172,22 @@ tools/Awam.Bench/     performance probe / allocation benchmarks
 scripts/              verify, perf gate, screenshot renderer, macOS packaging
 ```
 
-## Verification (v0.12.1)
+## Verification (v0.13.0)
 
 | Item | Result |
 | --- | --- |
-| Automated tests | **127 / 127 passed** in Release and Debug, including `PerformancePageTests` (rail device switching and separate Disk/Network bottom sections) and History chunk-boundary/wrap/out-of-order regression tests |
-| Localization audit | static audit `missing=0`; three-language `LocalizationTests` pass |
-| `scripts/verify.ps1` | Exit code 0; Release build 0 warnings 0 errors; perf gate PASSED (PDH 2.69 ms / 0 B per sample; native 11.12 ms / 112.6 B per process, 569 processes); **23** headless screenshots with `warnings=0, errors=0` |
-| NativeAOT (win-x64) | `artifacts/publish-aot/Awam.exe` — **13,161,472 bytes (~12.6 MiB)**, version 0.12.1.0 (AwAUI SizeOptimized preset active: `--Ot` speed codegen, `--dehydrate`, no stack-trace metadata, VxSort enabled; −11.7% vs v0.12.0's 14,912,512 B) |
-| Performance | History 60s/240 buckets ~11.5→4.2 µs (−63%), 24h/320 buckets ~1.5→0.9 ms (−42%); ProcessViewLogic Apps 10k ~15.8→4.3 ms with ~14.3→5.0 MB allocations; real desktop + 23 previews confirm full bottom stats and separate Disk/Network sections |
-| Multi-platform release | `Awam-macos-arm64.zip`, `Awam-macos-x64.zip` (NativeAOT `.app`) and `Awam-linux-x64.tar.gz` (NativeAOT single binary) built by the `platforms` workflow and attached to the v0.12.1 release |
+| Automated tests | **132 / 132 passed** in Release and Debug (new tests cover I/O/network/handles sorting and aggregation, device history, PDH per-device arrays, ETW sampler safety, three-source startup catalog/friendly metadata, process column picker and performance grouping) |
+| Localization audit | three-language `LocalizationTests` pass with `MissingKeys` empty (new startup locations/hints/errors, I/O, network, handles, grouped rail and missing-target/managed notes translated) |
+| `scripts/verify.ps1` | Exit code 0; Release build 0 warnings 0 errors; perf gate PASSED (PDH **2.92 ms / 0 B** per sample; native **12.19 ms / 137.4 B per process**, **576 processes**); **23** headless screenshots with `warnings=0, errors=0` |
+| NativeAOT (win-x64) | `artifacts/publish-aot/Awam.exe` — **13,450,752 bytes (~12.8 MiB)**, version 0.13.0.0; only **+289,280 B / +2.2%** vs v0.12.1 (the Startup manifest scanner is a tiny built-in tokenizer instead of `System.Xml.Linq`, avoiding ~3.7 MB of XML stack growth) |
+| New sampling cost | PDH wildcard per-disk/per-adapter parsing remains **0 B/sample** (2.92–3.51 ms/sample, 12 ms budget); native sampling adds three double fields per process plus small device arrays: **112.6 → 137.4 B/process** (+24.8 B, 200 B budget); ETW runs on a separate below-normal-priority thread with local batching/256-event flushes and a once-per-tick shared-map drain. On this machine live probing attributed receive/send traffic across 12 PIDs at the same order of magnitude as system totals after the first flush |
+| Live data check | **17 startup items** (13 Run + Startup folder `EmEditor.lnk` + 3 packaged tasks: Terminal/ChatGPT/Intel Graphics; names, publishers, icons, locations and the missing AutoGLM target warning verified); Performance rail shows 2 physical disks and 1 active adapter (with total entries retained when lists are empty) |
+| Multi-platform release | `Awam-macos-arm64.zip`, `Awam-macos-x64.zip` (NativeAOT `.app`) and `Awam-linux-x64.tar.gz` (NativeAOT single binary) built by the `platforms` workflow and attached to the v0.13.0 release |
 | GitHub Actions | `main` CI green; `platforms` workflow builds all three platforms |
+
+### v0.12.1 verification (summary)
+
+- 127 / 127 tests passed; `verify.ps1` perf gate PDH 2.69 ms / 0 B, native 11.12 ms / 112.6 B per process (569 processes); 23 screenshots 0 warnings/errors; NativeAOT 13,161,472 bytes, version 0.12.1.0.
 
 ## Roadmap
 

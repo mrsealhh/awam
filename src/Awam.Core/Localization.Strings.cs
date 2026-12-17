@@ -832,5 +832,27 @@ public static partial class Localizer
         Add("校验代码", "Verification code", "검증 코드");
         Add("重试", "Retry", "다시 시도");
         Add("请选择一个进程。", "Select a process first.", "먼저 프로세스를 선택하세요.");
+        Add("{0} 个启动项 · {1} 个已启用", "{0} startup items · {1} enabled", "시작 항목 {0}개 · 사용 {1}개");
+        Add("当前用户 · Run 注册表", "Current user · Run registry", "현재 사용자 · Run 레지스트리");
+        Add("所有用户 · Run 注册表", "All users · Run registry", "모든 사용자 · Run 레지스트리");
+        Add("所有用户 · Run 注册表（32 位）", "All users · Run registry (32-bit)", "모든 사용자 · Run 레지스트리(32비트)");
+        Add("当前用户 · 启动文件夹", "Current user · Startup folder", "현재 사용자 · 시작 폴더");
+        Add("所有用户 · 启动文件夹", "All users · Startup folder", "모든 사용자 · 시작 폴더");
+        Add("应用包 · 启动任务", "Packaged app · Startup task", "패키지 앱 · 시작 작업");
+        Add("正在读取当前用户与所有用户的 Run 注册表、启动文件夹和应用包启动任务。", "Reading Run registry, Startup folders and packaged app startup tasks for current and all users.", "현재 사용자와 모든 사용자의 Run 레지스트리, 시작 폴더, 패키지 앱 시작 작업을 읽는 중입니다.");
+        Add("没有发现启动项", "No startup items found", "시작 항목을 찾을 수 없음");
+        Add("当前用户与所有用户的 Run 注册表、启动文件夹和应用包中都没有登录启动项。", "No logon startup items were found in current-user or all-user Run keys, Startup folders or packaged apps.", "현재 사용자와 모든 사용자의 Run 키, 시작 폴더, 패키지 앱에 로그온 시작 항목이 없습니다.");
+        Add("目标不存在", "Target missing", "대상 없음");
+        Add("由应用管理", "Managed by app", "앱에서 관리");
+        Add("按进程 I/O 总速率排序（读取 + 写入 + 其他）", "Sort by process total I/O rate (read + write + other)", "프로세스 총 I/O 속도(읽기 + 쓰기 + 기타)로 정렬");
+        Add("按进程网络总速率排序（接收 + 发送）", "Sort by process total network rate (receive + send)", "프로세스 총 네트워크 속도(수신 + 송신)로 정렬");
+        Add("按句柄数排序", "Sort by handle count", "핸들 수로 정렬");
+        Add("总计", "Total", "합계");
+        Add("启用/禁用通过写入 Explorer 的 StartupApproved 状态完成；删除会移除 Run 注册表值或启动文件夹中的快捷方式。修改所有用户的启动项需要管理员权限。打包应用的启动任务由应用管理，无法删除。", "Enable/disable writes Explorer's StartupApproved state; delete removes the Run value or Startup folder shortcut. Changing all-user items requires administrator privileges. Packaged app startup tasks are managed by the app and cannot be deleted.", "사용/사용 안 함은 Explorer의 StartupApproved 상태를 기록합니다. 삭제는 Run 값 또는 시작 폴더 바로 가기를 제거합니다. 모든 사용자 항목 변경에는 관리자 권한이 필요합니다. 패키지 앱 시작 작업은 앱에서 관리하며 삭제할 수 없습니다.");
+        Add("此启动任务由应用管理，无法从 Awam 修改。", "This startup task is managed by the app and cannot be changed from Awam.", "이 시작 작업은 앱에서 관리하므로 Awam에서 변경할 수 없습니다.");
+        Add("打包应用的启动任务由应用管理，无法删除。", "Packaged app startup tasks are managed by the app and cannot be deleted.", "패키지 앱 시작 작업은 앱에서 관리하므로 삭제할 수 없습니다.");
+        Add("写入启动任务状态后校验失败。", "Failed to verify the startup task state after writing.", "시작 작업 상태를 기록한 후 검증하지 못했습니다.");
+        Add("将删除启动文件夹中的「{0}」。此操作不会删除程序本体，但程序将不再随登录自动启动。", "The Startup folder item \"{0}\" will be deleted. The program itself is not removed, but it will no longer start automatically at logon.", "시작 폴더의 \"{0}\" 항목을 삭제합니다. 프로그램 자체는 삭제되지 않지만 더 이상 로그온 시 자동으로 시작되지 않습니다.");
+        Add("设备", "Device", "장치");
     }
 }

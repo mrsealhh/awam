@@ -42,10 +42,10 @@ public static class Program
         if (Has("--update"))
         {
             store.AvailableUpdate.Value = new UpdateRelease(
-                "v0.12.1", "Awam v0.12.1",
-                "- Performance page bottom stats now fill the card; CPU page shows separate Disk (read/write) and Network (receive/send) sections, and Memory/Disk/Network/GPU pages show complete full-width stats without clipping\n- Performance: chunk-wise History queries, much lower-allocation ProcessViewLogic application view; NativeAOT size trimmed (~14.9 MB to ~13.2 MB)\n- Keeps v0.12.0 on-demand process handle and fingerprint inspector, plus v0.11.0+ multi-platform support",
-                "https://github.com/mrsealhh/awam/releases/tag/v0.12.1", "2026-12-17T00:00:00Z",
-                "https://github.com/mrsealhh/awam/releases/download/v0.12.1/Awam.exe", "Awam.exe", 13160000);
+                "v0.13.0", "Awam v0.13.0",
+                "- Dark-theme scrollbars now use thin theme-colored tracks\n- Process table adds I/O and Network columns (per-process ETW network accounting) plus optional Handles\n- Performance sidebar groups individual physical disks and network adapters with focused detail charts\n- Startup page covers Run keys, Startup folders and packaged startup tasks with real icons, friendly names/publishers and accurate locations\n- Performance page bottom stats fill the card; History queries and NativeAOT package size optimizations retained",
+                "https://github.com/mrsealhh/awam/releases/tag/v0.13.0", "2026-12-17T00:00:00Z",
+                "https://github.com/mrsealhh/awam/releases/download/v0.13.0/Awam.exe", "Awam.exe", 13450752);
             store.OpenUpdateDialog();
         }
         store.Page.Value = page;

@@ -19,7 +19,10 @@ public readonly record struct ProcessAggregate(
     double DiskRead,
     double DiskWrite,
     int Threads,
-    int Handles);
+    int Handles,
+    double DiskOther = 0,
+    double NetRecv = 0,
+    double NetSend = 0);
 
 /// <summary>One row in the process view. Groups and processes share the same shape so the renderer stays simple.</summary>
 public sealed class ProcessRow
@@ -46,6 +49,11 @@ public sealed class ProcessRow
     public long WorkingSetBytes { get; init; }
     public double DiskRead { get; init; }
     public double DiskWrite { get; init; }
+    public double DiskOther { get; init; }
+    public double NetRecv { get; init; }
+    public double NetSend { get; init; }
+    public double Io => DiskRead + DiskWrite + DiskOther;
+    public double Net => NetRecv + NetSend;
     public int Threads { get; init; }
     public int Handles { get; init; }
     /// <summary>For an application parent row or a group row: all included processes; empty for a single process row.</summary>
@@ -77,6 +85,9 @@ public readonly struct ProcessInfoComparer : IComparer<ProcessInfo>
             ProcessSortColumn.DiskRead => a.DiskReadBytesPerSec.CompareTo(b.DiskReadBytesPerSec),
             ProcessSortColumn.DiskWrite => a.DiskWriteBytesPerSec.CompareTo(b.DiskWriteBytesPerSec),
             ProcessSortColumn.Threads => a.Threads.CompareTo(b.Threads),
+            ProcessSortColumn.Handles => a.Handles.CompareTo(b.Handles),
+            ProcessSortColumn.Io => a.IoBytesPerSec.CompareTo(b.IoBytesPerSec),
+            ProcessSortColumn.Net => a.NetBytesPerSec.CompareTo(b.NetBytesPerSec),
             ProcessSortColumn.Gpu => a.GpuPercent.CompareTo(b.GpuPercent),
             ProcessSortColumn.Priority => Formatting.PriorityRank(a.PriorityClass).CompareTo(Formatting.PriorityRank(b.PriorityClass)),
             _ => 0,
@@ -118,7 +129,7 @@ public static class ProcessViewLogic
     public static ProcessAggregate Aggregate(IReadOnlyList<ProcessInfo> members)
     {
         int count = members.Count;
-        double cpu = 0, gpu = 0, read = 0, write = 0;
+        double cpu = 0, gpu = 0, read = 0, write = 0, other = 0, netRecv = 0, netSend = 0;
         long privateWs = 0, commit = 0, workingSet = 0;
         int threads = 0, handles = 0;
         for (int i = 0; i < count; i++)
@@ -131,10 +142,13 @@ public static class ProcessViewLogic
             workingSet += p.WorkingSetBytes;
             read += p.DiskReadBytesPerSec;
             write += p.DiskWriteBytesPerSec;
+            other += p.DiskOtherBytesPerSec;
+            netRecv += p.NetRecvBytesPerSec;
+            netSend += p.NetSendBytesPerSec;
             threads += p.Threads;
             handles += p.Handles;
         }
-        return new ProcessAggregate(count, cpu, gpu, privateWs, commit, workingSet, read, write, threads, handles);
+        return new ProcessAggregate(count, cpu, gpu, privateWs, commit, workingSet, read, write, threads, handles, other, netRecv, netSend);
     }
 
     /// <summary>Builds rows for the current view mode. Pure logic, unit-tested without the UI.</summary>
@@ -376,6 +390,11 @@ public static class ProcessViewLogic
                 ProcessSortColumn.DiskWrite => x.Aggregate.DiskWrite.CompareTo(y.Aggregate.DiskWrite),
                 ProcessSortColumn.Gpu => x.Aggregate.GpuPercent.CompareTo(y.Aggregate.GpuPercent),
                 ProcessSortColumn.Threads => x.Aggregate.Threads.CompareTo(y.Aggregate.Threads),
+                ProcessSortColumn.Handles => x.Aggregate.Handles.CompareTo(y.Aggregate.Handles),
+                ProcessSortColumn.Io => (x.Aggregate.DiskRead + x.Aggregate.DiskWrite + x.Aggregate.DiskOther)
+                    .CompareTo(y.Aggregate.DiskRead + y.Aggregate.DiskWrite + y.Aggregate.DiskOther),
+                ProcessSortColumn.Net => (x.Aggregate.NetRecv + x.Aggregate.NetSend)
+                    .CompareTo(y.Aggregate.NetRecv + y.Aggregate.NetSend),
                 ProcessSortColumn.Priority => Formatting.PriorityRank(x.Root.PriorityClass).CompareTo(Formatting.PriorityRank(y.Root.PriorityClass)),
                 _ => string.Compare(x.Root.FriendlyName, y.Root.FriendlyName, StringComparison.CurrentCultureIgnoreCase),
             };
@@ -518,7 +537,10 @@ public static class ProcessViewLogic
                 appAggregate.DiskRead + aggregate.DiskRead,
                 appAggregate.DiskWrite + aggregate.DiskWrite,
                 appAggregate.Threads + aggregate.Threads,
-                appAggregate.Handles + aggregate.Handles);
+                appAggregate.Handles + aggregate.Handles,
+                appAggregate.DiskOther + aggregate.DiskOther,
+                appAggregate.NetRecv + aggregate.NetRecv,
+                appAggregate.NetSend + aggregate.NetSend);
 
             appLeak ??= cluster.Leak;
             string appKey = $"app:{root.Pid}";
@@ -542,7 +564,8 @@ public static class ProcessViewLogic
             rows.Add(MakeGroupRow("group:app", "应用", ProcessCategory.Application, 0, isCollapsed("group:app"),
                 appCount, appAggregate.CpuPercent, appAggregate.GpuPercent, appAggregate.PrivateWorkingSetBytes,
                 appAggregate.CommitBytes, appAggregate.WorkingSetBytes, appAggregate.DiskRead, appAggregate.DiskWrite,
-                snapshot.MemoryTotalBytes, null, appLeak));
+                snapshot.MemoryTotalBytes, null, appLeak,
+                appAggregate.DiskOther, appAggregate.NetRecv, appAggregate.NetSend));
             rows.AddRange(appRows);
         }
 
@@ -601,7 +624,8 @@ public static class ProcessViewLogic
         bool collapsed = isCollapsed(key);
         rows.Add(MakeGroupRow(key, title, category, 0, collapsed, count, aggregate.CpuPercent, aggregate.GpuPercent,
             aggregate.PrivateWorkingSetBytes, aggregate.CommitBytes, aggregate.WorkingSetBytes, aggregate.DiskRead, aggregate.DiskWrite,
-            snapshot.MemoryTotalBytes, members, FindFirstLeak(members, leakLookup)));
+            snapshot.MemoryTotalBytes, members, FindFirstLeak(members, leakLookup),
+            aggregate.DiskOther, aggregate.NetRecv, aggregate.NetSend));
         if (collapsed) return;
         for (int i = 0; i < members.Length; i++)
             rows.Add(MakeProcessRow(members[i], 0, snapshot.MemoryTotalBytes, leakLookup));
@@ -625,6 +649,9 @@ public static class ProcessViewLogic
             WorkingSetBytes = p.WorkingSetBytes,
             DiskRead = p.DiskReadBytesPerSec,
             DiskWrite = p.DiskWriteBytesPerSec,
+            DiskOther = p.DiskOtherBytesPerSec,
+            NetRecv = p.NetRecvBytesPerSec,
+            NetSend = p.NetSendBytesPerSec,
             Threads = p.Threads,
             Handles = p.Handles,
             Leak = leakLookup?.Invoke(p),
@@ -661,6 +688,9 @@ public static class ProcessViewLogic
             WorkingSetBytes = aggregate.WorkingSetBytes,
             DiskRead = aggregate.DiskRead,
             DiskWrite = aggregate.DiskWrite,
+            DiskOther = aggregate.DiskOther,
+            NetRecv = aggregate.NetRecv,
+            NetSend = aggregate.NetSend,
             Threads = aggregate.Threads,
             Handles = aggregate.Handles,
             Leak = leak,
@@ -683,7 +713,10 @@ public static class ProcessViewLogic
         double write,
         long totalMemory,
         ProcessInfo[]? members,
-        LeakFinding? leak)
+        LeakFinding? leak,
+        double diskOther = 0,
+        double netRecv = 0,
+        double netSend = 0)
     {
         return new ProcessRow
         {
@@ -703,6 +736,9 @@ public static class ProcessViewLogic
             WorkingSetBytes = workingSet,
             DiskRead = read,
             DiskWrite = write,
+            DiskOther = diskOther,
+            NetRecv = netRecv,
+            NetSend = netSend,
             Members = members ?? [],
             Leak = leak,
         };
