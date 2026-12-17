@@ -1,7 +1,31 @@
+## Build output across all projects
 bin/
 obj/
+publish/
+TestResults/
+coverage/
+
+## Local tooling / IDE state
 .vs/
 .idea/
+.vscode/
 *.user
-TestResults/
+*.suo
+.DS_Store
+Thumbs.db
+
+## Local generated artifacts, reports, screenshots, benchmarks and probe data
 artifacts/
+
+## Logs and temporary files
+*.log
+*.binlog
+*.trx
+*.tmp
+*.bak
+*.nupkg
+*.snupkg
+
+## Third-party source checkout lives here as a pinned git submodule pointer only;
+## ignore any stray local files beside it so third-party/build trees are never committed.
+external/
