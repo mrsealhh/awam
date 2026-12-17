@@ -12,7 +12,6 @@ public sealed partial class AwamApp : Component
 {
     readonly AwamStore _store;
     readonly bool _autoStart;
-    AwamPage? _transitionPage;
     readonly Ref<Element> _rootRef = new();
 
     public AwamApp() : this(AwamStore.CreateDefault(false), autoStart: true)
@@ -49,10 +48,8 @@ public sealed partial class AwamApp : Component
     protected override Node Build()
     {
         var page = _store.Page.Value;
-        // Avoid a full-window opacity layer on first presentation. Keep transitions for navigation.
-        _transitionPage ??= page;
-        bool pageChanged = _transitionPage != page;
-        _transitionPage = page;
+        // Instant page swaps: a full-window opacity animation on every tab switch reads as a flash on
+        // high-DPI/software renderers and re-rasterizes the whole page while charts tick.
         string themeClass = ThemeRuntime.ThemeClass(_store);
         bool animate = !_store.ReduceMotion.Value && AwA.Arc.ArcThemeManager.MotionLevel == AwA.Arc.ArcMotionLevel.Full;
         bool hasModal = _store.Pending.Value is not null;
@@ -88,7 +85,7 @@ public sealed partial class AwamApp : Component
                 [
                     new TitleBarView(),
                     new NavView(),
-                    new Div { Key = page.ToString(), Class = (ClassValue)(animate && pageChanged ? "main page-enter" : "main"), Children = [body] },
+                    new Div { Key = page.ToString(), Class = (ClassValue)"main", Children = [body] },
                     new FooterView(),
                     ResizeEdge(_store, "re-n", WindowResizeEdge.North),
                     ResizeEdge(_store, "re-s", WindowResizeEdge.South),

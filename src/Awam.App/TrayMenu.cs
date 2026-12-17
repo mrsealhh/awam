@@ -173,7 +173,6 @@ public static class TrayMenuStyles
         .tray-menu-head {
             height: 48px; box-sizing: border-box; flex-shrink: 0; display: flex; align-items: center; gap: 9px; padding: 8px 11px;
             border: 1px solid var(--tm-border); border-radius: 13px; background-color: var(--tm-card);
-            backdrop-filter: blur(18px) saturate(1.3);
         }
         .tray-menu-logo { width: 24px; height: 24px; border-radius: 7px; overflow: hidden; flex-shrink: 0; }
         .tray-menu-head-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
@@ -186,7 +185,6 @@ public static class TrayMenuStyles
         .tray-menu-section {
             display: flex; flex-direction: column; gap: 6px; padding: 8px; flex-shrink: 0;
             border: 1px solid var(--tm-border); border-radius: 13px; background-color: var(--tm-card);
-            backdrop-filter: blur(22px) saturate(1.4);
         }
         .tray-menu-section-title { height: 14px; font-size: 9.5px; font-weight: 700; letter-spacing: 0.45px; color: var(--tm-muted); line-height: 14px; padding: 0 2px; }
         .tray-menu-metrics { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }

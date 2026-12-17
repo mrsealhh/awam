@@ -438,7 +438,7 @@ public sealed class AwamStore : IDisposable
     public State<ContextMenuRequest?> ContextMenu { get; } = new((ContextMenuRequest?)null);
     public State<bool> ContextPriorityOpen { get; } = new(false);
     public State<bool> ContextRulePriorityOpen { get; } = new(false);
-    public const string AppVersion = "0.14.0";
+    public const string AppVersion = "0.14.1";
     public State<bool> IsMaximized { get; } = new(false);
     public State<bool> IsTopmost { get; } = new(false);
 

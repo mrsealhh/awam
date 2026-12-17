@@ -220,6 +220,21 @@ public class V014FeatureTests
             Assert.Equal(AppTheme.GlassAurora, store.ActiveTheme);
             Assert.Contains("glass-aurora", session.FindById("app-root")!.GetAttribute("class") ?? "");
 
+            // Frosted cards must not use per-frame backdrop-filter (software flicker) and tab switches
+            // swap instantly without a full-window page-enter opacity animation.
+            var frostedCard = session.Descendants().First(e => (e.GetAttribute("class") ?? "").Split(' ').Contains("card"));
+            Assert.True(frostedCard.ComputedStyle?.BackdropFilter.IsNone ?? true, "glass cards must stay on static translucent surfaces");
+            store.Navigate(AwamPage.Processes);
+            session.Settle(3);
+            var mainNode = session.Descendants().First(e => (e.GetAttribute("class") ?? "").Split(' ').Contains("main"));
+            Assert.DoesNotContain("page-enter", mainNode.GetAttribute("class") ?? "");
+            store.Navigate(AwamPage.Performance);
+            session.Settle(3);
+            mainNode = session.Descendants().First(e => (e.GetAttribute("class") ?? "").Split(' ').Contains("main"));
+            Assert.DoesNotContain("page-enter", mainNode.GetAttribute("class") ?? "");
+            store.Navigate(AwamPage.Settings);
+            session.Settle(3);
+
             store.SetBackgroundStyle(AppBackgroundStyle.Grid);
             session.Settle(2);
             Assert.NotNull(session.FindById("app-bg-grid"));
