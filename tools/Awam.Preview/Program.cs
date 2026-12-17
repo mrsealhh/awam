@@ -129,6 +129,38 @@ public static class Program
                 store.PluginPetUnread.Value = true;
                 store.PluginPetBubbleVisible.Value = false;
             }
+            if (Option("--plugin-pet-clip") is { } clipText)
+            {
+                string clipName = clipText.ToLowerInvariant();
+                store.PluginPetPose.Value = PluginPetViewKind.Front;
+                store.PluginPetMoodState.Value = PluginPetMood.Idle;
+                store.PluginPetPlaying.Value = false;
+                store.PluginPetDragging.Value = false;
+                store.PluginAnalysisBusy.Value = false;
+                store.PluginPetReaction.Value = null;
+                switch (clipName)
+                {
+                    case "walk":
+                        store.PluginPetPose.Value = PluginPetViewKind.Left;
+                        store.PluginPetMoodState.Value = PluginPetMood.Swim;
+                        break;
+                    case "float":
+                        store.PluginPetMoodState.Value = PluginPetMood.Swim;
+                        break;
+                    case "wave":
+                        store.PluginPetReaction.Value = "poke";
+                        break;
+                    case "happy":
+                        store.PluginPetPlaying.Value = true;
+                        break;
+                    case "drag":
+                        store.PluginPetDragging.Value = true;
+                        break;
+                    case "think":
+                        store.PluginAnalysisBusy.Value = true;
+                        break;
+                }
+            }
         }
 
         Application application = pluginPet

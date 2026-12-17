@@ -113,7 +113,7 @@ public sealed partial class PluginsPage : Component
                 petRow.Add(Ui.Button("plugin-pet-reopen", Loc.T("重新打开桌宠"), _ => store.ReopenPluginPet(), "btn primary sm"));
             petRow.Add(Ui.IconTextButton("plugin-pet-reset", UiIcons.Refresh, Loc.T("桌宠回到右下角"), _ => store.ResetPluginPetPosition(), "btn sm", iconSize: "12px"));
             petChildren.Add(Row(Loc.T("看板娘桌宠"), petRow));
-            petChildren.Add(new Text(Loc.T("桌宠形象素材来自开源项目 1190fasheqi/dafeiyu-pet（MIT License）；Awam 仅适配为嵌入资源并按三方向切换，未重新绘制形象。")) { Class = (ClassValue)"settings-note" });
+            petChildren.Add(new Text(Loc.T("桌宠动画素材来自 Bai-Cute/big-blue-fish-desktop-pet（PC2005-cloud/dsh-pet，MIT License）；Awam 将其预处理为透明 WebP 嵌入资源并自行实现状态机播放，未打包 WebView/ffmpeg 运行时。")) { Class = (ClassValue)"settings-note" });
 
             petChildren.Add(Row(Loc.T("AI 接口地址"), [
                 new Input

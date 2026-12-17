@@ -750,6 +750,33 @@ public class V017PluginTests
     }
 
     [Fact]
+    public void PetAnimations_EmbeddedWebPClips_AreAnimatedAndResolveByState()
+    {
+        foreach (PluginPetClip clip in Enum.GetValues<PluginPetClip>())
+        {
+            byte[] bytes = PluginPetAnims.EncodedBytes(clip);
+            Assert.True(bytes.Length > 100_000, $"{clip} bytes={bytes.Length}");
+            var animation = AwAUI.Imaging.ImageDecoder.DecodeAnimation(bytes);
+            Assert.True(animation.FrameCount >= 20, $"{clip} frames={animation.FrameCount}");
+            Assert.Equal(220, animation.Size.Width);
+            Assert.Equal(208, animation.Size.Height);
+        }
+
+        Assert.Equal(PluginPetClip.Drag, PluginPetAnims.ResolveClip(true, true, true, true, PluginPetMood.Playful, PluginPetViewKind.Left));
+        Assert.Equal(PluginPetClip.Wave, PluginPetAnims.ResolveClip(false, true, true, true, PluginPetMood.Playful, PluginPetViewKind.Left));
+        Assert.Equal(PluginPetClip.Think, PluginPetAnims.ResolveClip(false, false, true, true, PluginPetMood.Playful, PluginPetViewKind.Left));
+        Assert.Equal(PluginPetClip.Happy, PluginPetAnims.ResolveClip(false, false, false, true, PluginPetMood.Playful, PluginPetViewKind.Left));
+        Assert.Equal(PluginPetClip.Walk, PluginPetAnims.ResolveClip(false, false, false, false, PluginPetMood.Swim, PluginPetViewKind.Left));
+        Assert.Equal(PluginPetClip.Walk, PluginPetAnims.ResolveClip(false, false, false, false, PluginPetMood.Swim, PluginPetViewKind.Right));
+        Assert.Equal(PluginPetClip.Floating, PluginPetAnims.ResolveClip(false, false, false, false, PluginPetMood.Swim, PluginPetViewKind.Back));
+        Assert.Equal(PluginPetClip.Floating, PluginPetAnims.ResolveClip(false, false, false, false, PluginPetMood.Swim, PluginPetViewKind.Front));
+        Assert.Equal(PluginPetClip.Idle, PluginPetAnims.ResolveClip(false, false, false, false, PluginPetMood.Idle, PluginPetViewKind.Front));
+        Assert.True(PluginPetAnims.IsMirrored(PluginPetClip.Walk, PluginPetViewKind.Right));
+        Assert.False(PluginPetAnims.IsMirrored(PluginPetClip.Walk, PluginPetViewKind.Left));
+        Assert.False(PluginPetAnims.IsMirrored(PluginPetClip.Idle, PluginPetViewKind.Right));
+    }
+
+    [Fact]
     public void PluginLocalization_ActivePagePetAndReport_HaveNoMissingKeys()
     {
         try

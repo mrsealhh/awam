@@ -504,6 +504,7 @@ public sealed class AwamStore : IDisposable
     public State<PluginPetViewKind> PluginPetPose { get; } = new(PluginPetViewKind.Front);
     public State<PluginPetMood> PluginPetMoodState { get; } = new(PluginPetMood.Idle);
     public State<int> PluginPetLean { get; } = new(0);
+    public State<bool> PluginPetDragging { get; } = new(false);
     public State<bool> PluginPetPlaying { get; } = new(false);
     public State<string?> PluginPetReaction { get; } = new((string?)null);
     public State<bool> PluginPetMenuOpen { get; } = new(false);
@@ -754,6 +755,7 @@ public sealed class AwamStore : IDisposable
         PluginPetPose.Value = PluginPetViewKind.Front;
         PluginPetMoodState.Value = PluginPetMood.Idle;
         PluginPetLean.Value = 0;
+        PluginPetDragging.Value = false;
         PluginPetPlaying.Value = false;
         PluginPetMenuOpen.Value = false;
         PluginPetSessionDismissed.Value = false;
@@ -1647,6 +1649,13 @@ public sealed class AwamStore : IDisposable
             ShowPluginPetSpeech(PluginPetSpeech.Peek() ?? Loc.T("主人好～我会在桌面自由游动，点我就能打开主页面，点气泡查看分析报告哦～"), 3200);
     }
 
+    /// <summary>Dragging state shown by the pet view so the "suspended" animation plays while the user carries it.</summary>
+    public void SetPluginPetDragging(bool dragging)
+    {
+        if (_disposed) return;
+        if (PluginPetDragging.Peek() != dragging) PluginPetDragging.Value = dragging;
+    }
+
     /// <summary>Cursor proximity reaction: -1 leans left, +1 leans right, 0 stays centered.</summary>
     public void SetPluginPetLean(int lean)
     {
@@ -1788,7 +1797,7 @@ public sealed class AwamStore : IDisposable
                 if (dispatcher.CheckAccess()) Clear();
                 else dispatcher.Post(Clear);
             }
-        }, null, 1300, Timeout.Infinite);
+        }, null, 2200, Timeout.Infinite);
         Navigate(AwamPage.Processes);
         ShowMainWindow();
     }
@@ -1858,6 +1867,7 @@ public sealed class AwamStore : IDisposable
             if (PluginPetPose.Peek() != PluginPetViewKind.Front) PluginPetPose.Value = PluginPetViewKind.Front;
             if (PluginPetMoodState.Peek() != PluginPetMood.Idle) PluginPetMoodState.Value = PluginPetMood.Idle;
             if (PluginPetLean.Peek() != 0) PluginPetLean.Value = 0;
+            if (PluginPetDragging.Peek()) PluginPetDragging.Value = false;
             if (PluginPetMenuOpen.Peek()) PluginPetMenuOpen.Value = false;
             _pluginPetHovered = false;
             HidePluginPetBubble();
@@ -2446,6 +2456,7 @@ public sealed class AwamStore : IDisposable
         PluginPetPose.Value = PluginPetViewKind.Front;
         PluginPetMoodState.Value = PluginPetMood.Idle;
         PluginPetLean.Value = 0;
+        PluginPetDragging.Value = false;
         _pluginThresholdMonitor.Reset();
         ReduceMotion.Value = false;
         ArcDesign.Apply(this);
