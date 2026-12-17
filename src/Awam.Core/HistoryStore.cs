@@ -33,6 +33,8 @@ public sealed class HistoryFrame
     public float[] Gpu { get; init; } = [];
     public float[] NetRecv { get; init; } = [];
     public float[] NetSend { get; init; } = [];
+    // Raw live frames use actual sample times; aggregated history keeps its regular bucket axis.
+    public long[]? SampleTimes { get; init; }
     public int BucketCount { get; init; }
     public long StartMs { get; init; }
     public long EndMs { get; init; }
@@ -107,7 +109,7 @@ public sealed class HistoryStore
     long _total;
     int _count;
 
-    readonly TopProcessSet?[] _top;
+    TopProcessSet?[] _top;
     readonly int _topCapacity;
     int _topCount;
     int _topHead;
@@ -118,7 +120,7 @@ public sealed class HistoryStore
         _capacity = capacity;
         _chunks = new SampleChunk?[ChunkCapacityCount(capacity)];
         _topCapacity = Math.Max(1, topCapacity);
-        _top = new TopProcessSet?[_topCapacity];
+        _top = [];
     }
 
     public int Capacity => _capacity;
@@ -164,7 +166,7 @@ public sealed class HistoryStore
                 int allocated = 0;
                 for (int i = 0; i < _chunks.Length; i++)
                     if (_chunks[i] is not null) allocated++;
-                return (long)allocated * ChunkSize * BytesPerSample + (long)_topCapacity * IntPtr.Size + 4096;
+                return (long)allocated * ChunkSize * BytesPerSample + (long)_top.Length * IntPtr.Size + 4096;
             }
         }
     }
@@ -199,6 +201,7 @@ public sealed class HistoryStore
 
     void AppendCore(in HistorySample sample)
     {
+        _liveMinute = null;
         long slot = _total % _capacity;
         int chunkIndex = (int)(slot / ChunkSize);
         int index = (int)(slot % ChunkSize);
@@ -224,6 +227,7 @@ public sealed class HistoryStore
     {
         lock (_gate)
         {
+            _liveMinute = null;
             Array.Clear(_chunks);
             _total = 0;
             _count = 0;
@@ -269,6 +273,9 @@ public sealed class HistoryStore
     {
         lock (_gate)
         {
+            // Before the first wrap all entries are contiguous. Grow only on a full buffer.
+            if (_topCount == _top.Length && _topCount < _topCapacity)
+                Array.Resize(ref _top, Math.Min(_topCapacity, Math.Max(64, _topCount * 2)));
             _top[_topHead] = set;
             _topHead = (_topHead + 1) % _topCapacity;
             if (_topCount < _topCapacity) _topCount++;
@@ -298,6 +305,46 @@ public sealed class HistoryStore
                 if (item.TimestampMs < timestampMs - toleranceMs && best is not null) break;
             }
             return bestDelta <= toleranceMs ? best : null;
+        }
+    }
+
+    HistoryFrame? _liveMinute;
+
+    /// <summary>Shared read-only snapshot for all live charts until a sample is appended or history is cleared.</summary>
+    public HistoryFrame LiveMinute()
+    {
+        lock (_gate)
+        {
+            if (_count == 0) return HistoryFrame.Empty;
+            if (_liveMinute is not null) return _liveMinute;
+            long end = GetTimestampAt(_total - 1);
+            long start = end - 60_000;
+            long first = LowerBound(_total - _count, _total, start);
+            int count = (int)(_total - first);
+            // Retain enough history for one sample of playback delay and the crossing segment.
+            first = LowerBound(_total - _count, first, start - 5000);
+            if (first > _total - _count && start - GetTimestampAt(first - 1) <= 10_000) first--;
+            int n = (int)(_total - first);
+            var times = new long[n];
+            var frame = new HistoryFrame
+            {
+                SampleTimes = times, StartMs = start, EndMs = end, BucketCount = n, SamplesInRange = count,
+                Cpu = new float[n], Memory = new float[n], Disk = new float[n], Net = new float[n],
+                Gpu = new float[n], NetRecv = new float[n], NetSend = new float[n],
+            };
+            for (int i = 0; i < n; i++)
+            {
+                var sample = GetAt(first + i);
+                times[i] = sample.TimestampMs;
+                frame.Cpu[i] = sample.Cpu;
+                frame.Memory[i] = sample.Memory;
+                frame.Gpu[i] = sample.Gpu;
+                frame.Disk[i] = sample.Disk;
+                frame.Net[i] = sample.Net;
+                frame.NetRecv[i] = sample.NetRecv;
+                frame.NetSend[i] = sample.NetSend;
+            }
+            return _liveMinute = frame;
         }
     }
 

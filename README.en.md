@@ -80,7 +80,7 @@ dotnet run --project src/Awam.App -c Release
 # Demo data with 24 h of synthetic history (great for quickly exploring charts/GPU)
 dotnet run --project src/Awam.App -c Release -- --demo
 
-# Software renderer is the default for crisp ClearType text; opt into Direct3D 11 with --gpu
+# Apple silicon Macs default to Metal. Elsewhere use --gpu to opt in; --software always takes precedence.
 dotnet run --project src/Awam.App -c Release -- --gpu
 
 # Disable local history persistence

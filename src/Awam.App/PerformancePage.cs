@@ -8,28 +8,42 @@ namespace Awam.App;
 
 public sealed partial class PerformancePage : Component
 {
-    const int ChartBuckets = 180;
     readonly State<int> _selectedCore = new(-1);
     readonly State<int> _columns = new(5);
     readonly Ref<Element> _grid = new();
-    int _count;
+    // The grid and the CPU overview are mutually exclusive. Share an 8 MiB budget.
+    const int CpuPlotBytes = 8 << 20;
+    ChartPaintCache[] _plots = [];
+    readonly ChartPaintCache _total = new(CpuPlotBytes);
+
+    void SetPlotCount(int count)
+    {
+        if (_plots.Length == count) return;
+        foreach (var plot in _plots) plot.Dispose();
+        _plots = count == 0 ? [] : new ChartPaintCache[count];
+        for (int i = 0; i < count; i++) _plots[i] = new ChartPaintCache(CpuPlotBytes / count);
+    }
     Action? _measure;
 
     void MeasureGrid()
     {
-        if (_grid.Current is not { IsAttached: true } grid || _count == 0) return;
+        if (_grid.Current is not { IsAttached: true } grid || _plots.Length == 0) return;
         var width = grid.BoundingRect.Width;
         if (width <= 0) return;
         // Balance the last row without exceeding the available tile width.
         int capacity = Math.Clamp((int)((width + 8) / 132), 1, 10);
-        int rows = (_count + capacity - 1) / capacity;
-        int columns = (_count + rows - 1) / rows;
+        int rows = (_plots.Length + capacity - 1) / capacity;
+        int columns = (_plots.Length + rows - 1) / rows;
         if (_columns.Peek() != columns) _columns.Value = columns;
     }
+    readonly ChartPreviewCache _previews = new(1 << 20, 16);
     ChartMotionTicker? _ticker;
 
     protected override void OnUnmount()
     {
+        SetPlotCount(0);
+        _total.Dispose();
+        _previews.Dispose();
         _ticker?.Dispose();
         _ticker = null;
         base.OnUnmount();
@@ -41,11 +55,11 @@ public sealed partial class PerformancePage : Component
         var snap = store.Snapshot.Value;
         int device = Math.Clamp(store.PerformanceDevice.Value, 1, 5);
         var palette = store.IsLight.Value ? ChartPalette.Light : ChartPalette.Dark;
-        var frame = store.History.Query(TimeSpan.FromSeconds(60), ChartBuckets);
+        var frame = store.History.LiveMinute();
         var ticker = _ticker ??= new ChartMotionTicker(() => store.IsWindowVisibleForAnimation);
-        ticker.Active = !snap.IsEmpty && !store.Paused.Peek();
-        ticker.Begin(Root);
-        var scroll = new ChartScroll(frame.EndMs, 60_000, store.IntervalMs.Peek(), ticker.Active);
+        ticker.Active = !snap.IsEmpty && !store.Paused.Value && !store.ReduceMotion.Value;
+        var scroll = new ChartScroll(frame.EndMs, 60_000, store.IntervalMs.Value, ticker.Active) { SampleTimes = frame.SampleTimes };
+        ticker.Begin(Root, scroll);
 
         return new Div
         {
@@ -75,7 +89,7 @@ public sealed partial class PerformancePage : Component
 
     static string CoreGridStyle(int columns) => s_coreGridStyles[Math.Clamp(columns, 1, s_coreGridStyles.Length - 1)];
 
-    static Node BuildRail(AwamStore store, MonitorSnapshot snap, int current, string? subDevice, HistoryFrame frame, ChartPalette palette, ChartMotionTicker ticker, ChartScroll scroll)
+    Node BuildRail(AwamStore store, MonitorSnapshot snap, int current, string? subDevice, HistoryFrame frame, ChartPalette palette, ChartMotionTicker ticker, ChartScroll scroll)
     {
         bool empty = snap.IsEmpty;
         float diskMax = ChartRenderer.NiceMax(frame.Max(HistoryMetric.Disk), 1f);
@@ -83,14 +97,14 @@ public sealed partial class PerformancePage : Component
         var railChildren = new NodeList();
         bool active(int index, string? sub = null) => current == index && string.Equals(subDevice, sub, StringComparison.Ordinal);
 
-        void AddButton(string id, string title, string sub, float[] series, float max, Color color, string kind, bool isActive, Action onClick, bool nested = false)
+        void AddButton(string id, string title, string sub, float[] series, float max, Color color, string kind, bool isActive, Action onClick, int cacheSlot, bool nested = false)
         {
-            var cache = new ChartPaintCache();
+            var cache = _previews.ForDevice(cacheSlot, !empty && ticker.Active && series.Length > 1);
             var thumb = new DrawingSurface
             {
                 Class = (ClassValue)"rail-thumb-chart",
-                Ref = ticker.Track(),
-                Draw = ctx => ChartRenderer.DrawSparkline(ctx.DrawingContext, ctx.ContentBox, empty ? [] : series, color, max, palette.Grid, palette.GridStrong, scroll.Fraction(), cache),
+                Ref = empty ? null : ticker.TrackSparkline(series, max),
+                Draw = ctx => ChartRenderer.DrawSparkline(ctx.DrawingContext, ctx.ContentBox, empty ? [] : series, color, max, palette.Grid, palette.GridStrong, scroll.Fraction(), cache, scroll, ctx.Scale),
             };
             var button = new Button
             {
@@ -114,11 +128,11 @@ public sealed partial class PerformancePage : Component
             railChildren.Add(button);
         }
 
-        AddButton("perf-device-1", "CPU", empty ? "—" : snap.CpuFrequencyMHz > 0 ? $"{Formatting.PercentWhole(snap.CpuPercent)} · {snap.CpuFrequencyMHz / 1000.0:0.00} GHz" : Formatting.PercentWhole(snap.CpuPercent), frame.Cpu, 100f, palette.Cpu, "cpu", active(1), () => store.SelectPerformanceDevice(1));
-        AddButton("perf-device-2", Loc.T("内存"), empty ? "—" : $"{Formatting.Bytes(snap.MemoryUsedBytes)} / {Formatting.Bytes(snap.MemoryTotalBytes)}（{Formatting.PercentWhole(snap.MemoryPercent)}）", frame.Memory, 100f, palette.Memory, "memory", active(2), () => store.SelectPerformanceDevice(2));
+        AddButton("perf-device-1", "CPU", empty ? "—" : snap.CpuFrequencyMHz > 0 ? $"{Formatting.PercentWhole(snap.CpuPercent)} · {snap.CpuFrequencyMHz / 1000.0:0.00} GHz" : Formatting.PercentWhole(snap.CpuPercent), frame.Cpu, 100f, palette.Cpu, "cpu", active(1), () => store.SelectPerformanceDevice(1), 1);
+        AddButton("perf-device-2", Loc.T("内存"), empty ? "—" : $"{Formatting.Bytes(snap.MemoryUsedBytes)} / {Formatting.Bytes(snap.MemoryTotalBytes)}（{Formatting.PercentWhole(snap.MemoryPercent)}）", frame.Memory, 100f, palette.Memory, "memory", active(2), () => store.SelectPerformanceDevice(2), 2);
 
         railChildren.Add(new Text(Loc.T("磁盘")) { Class = (ClassValue)"rail-section" });
-        AddButton("perf-device-3", Loc.T("总计"), empty ? "—" : Formatting.RatePair(Loc.T("读"), snap.DiskReadBytesPerSec, Loc.T("写"), snap.DiskWriteBytesPerSec), frame.Disk, diskMax, palette.Disk, "disk", active(3), () => store.SelectPerformanceDevice(3));
+        AddButton("perf-device-3", Loc.T("总计"), empty ? "—" : Formatting.RatePair(Loc.T("读"), snap.DiskReadBytesPerSec, Loc.T("写"), snap.DiskWriteBytesPerSec), frame.Disk, diskMax, palette.Disk, "disk", active(3), () => store.SelectPerformanceDevice(3), 3);
         if (!empty && snap.DiskDevices.Length > 0)
         {
             for (int i = 0; i < snap.DiskDevices.Length; i++)
@@ -128,12 +142,12 @@ public sealed partial class PerformancePage : Component
                 var series = store.DeviceHistory.GetSeries(seriesKey, 2);
                 float max = ChartRenderer.NiceMax(MaxOf(series), 1f);
                 string detail = string.IsNullOrWhiteSpace(d.Detail) ? "" : d.Detail + " · ";
-                AddButton("perf-disk-" + i, d.Name, detail + Formatting.Rate(d.ReadBytesPerSec + d.WriteBytesPerSec), series, max, palette.Disk, "disk", active(3, d.Id), () => store.SelectPerformanceDevice(3, d.Id), nested: true);
+                AddButton("perf-disk-" + i, d.Name, detail + Formatting.Rate(d.ReadBytesPerSec + d.WriteBytesPerSec), series, max, palette.Disk, "disk", active(3, d.Id), () => store.SelectPerformanceDevice(3, d.Id), 6 + i, nested: true);
             }
         }
 
         railChildren.Add(new Text(Loc.T("网络")) { Class = (ClassValue)"rail-section" });
-        AddButton("perf-device-4", Loc.T("总计"), empty ? "—" : Formatting.RatePair(Loc.T("收"), snap.NetRecvBytesPerSec, Loc.T("发"), snap.NetSendBytesPerSec), frame.Net, netMax, palette.Net, "net", active(4), () => store.SelectPerformanceDevice(4));
+        AddButton("perf-device-4", Loc.T("总计"), empty ? "—" : Formatting.RatePair(Loc.T("收"), snap.NetRecvBytesPerSec, Loc.T("发"), snap.NetSendBytesPerSec), frame.Net, netMax, palette.Net, "net", active(4), () => store.SelectPerformanceDevice(4), 4);
         if (!empty && snap.NetworkDevices.Length > 0)
         {
             for (int i = 0; i < snap.NetworkDevices.Length; i++)
@@ -142,11 +156,11 @@ public sealed partial class PerformancePage : Component
                 string seriesKey = "net:" + n.Id;
                 var series = store.DeviceHistory.GetSeries(seriesKey, 2);
                 float max = ChartRenderer.NiceMax(MaxOf(series), 1f);
-                AddButton("perf-net-" + i, n.Name, Formatting.RatePair(Loc.T("收"), n.RecvBytesPerSec, Loc.T("发"), n.SendBytesPerSec), series, max, palette.Net, "net", active(4, n.Id), () => store.SelectPerformanceDevice(4, n.Id), nested: true);
+                AddButton("perf-net-" + i, n.Name, Formatting.RatePair(Loc.T("收"), n.RecvBytesPerSec, Loc.T("发"), n.SendBytesPerSec), series, max, palette.Net, "net", active(4, n.Id), () => store.SelectPerformanceDevice(4, n.Id), 6 + 32 + i, nested: true);
             }
         }
 
-        AddButton("perf-device-5", "GPU", empty ? "—" : snap.GpuAvailable ? Formatting.PercentWhole(snap.GpuPercent) : Loc.T("不可用"), snap.GpuAvailable ? frame.Gpu : [], 100f, palette.Gpu, "gpu", active(5), () => store.SelectPerformanceDevice(5));
+        AddButton("perf-device-5", "GPU", empty ? "—" : snap.GpuAvailable ? Formatting.PercentWhole(snap.GpuPercent) : Loc.T("不可用"), snap.GpuAvailable ? frame.Gpu : [], 100f, palette.Gpu, "gpu", active(5), () => store.SelectPerformanceDevice(5), 5);
         return new Div { Class = (ClassValue)"perf-rail", Children = railChildren };
     }
 
@@ -155,6 +169,8 @@ public sealed partial class PerformancePage : Component
     Node BuildDetail(AwamStore store, MonitorSnapshot snap, HistoryFrame frame, int device, string? subDevice, ChartPalette palette, ChartMotionTicker ticker, ChartScroll scroll)
     {
         bool empty = snap.IsEmpty;
+        if (empty || device != 1) SetPlotCount(0);
+        if (empty || device != 1 || store.PerformanceShowCores.Value || !ticker.Active) _total.Raster?.ReleaseBuffer();
         if (empty)
         {
             return new Div
@@ -206,9 +222,11 @@ public sealed partial class PerformancePage : Component
                         new Text(Loc.T(hardware.CpuName)) { Class = (ClassValue)"perf-model" },
                     ],
                 });
-                if (showCores && coreCount > 0 && !single)
+                if (showCores && coreCount > 0)
+                    scroll = scroll with { SampleTimes = store.CoreHistory.GetSampleTimes() };
+                SetPlotCount(showCores && !single ? coreCount : 0);
+                if (_plots.Length > 0)
                 {
-                    _count = coreCount;
                     int columns = Math.Min(coreCount, _columns.Value);
                     Root?.RequestAfterLayout(_measure ??= MeasureGrid);
                     var grid = new Div { Class = (ClassValue)"cores-grid", Ref = _grid, Style = CoreGridStyle(columns) };
@@ -216,12 +234,13 @@ public sealed partial class PerformancePage : Component
                     {
                         int coreIndex = i;
                         var series = store.CoreHistory.GetSeries(coreIndex);
-                        var coreCache = new ChartPaintCache();
+                        var plot = _plots[coreIndex];
                         var coreChart = new DrawingSurface
                         {
                             Class = (ClassValue)"core-spark",
-                            Ref = ticker.Track(),
-                            Draw = ctx => ChartRenderer.DrawSparkline(ctx.DrawingContext, ctx.ContentBox, series, palette.Cpu, 100f, palette.Grid, palette.GridStrong, scroll.Fraction(), coreCache),
+                            Ref = ticker.TrackSparkline(series, 100f),
+                            Draw = ctx => ChartRenderer.DrawSparkline(ctx.DrawingContext, ctx.ContentBox, series, palette.Cpu, 100f,
+                                palette.Grid, palette.GridStrong, scroll.Fraction(), plot, scroll, ctx.Scale),
                         };
                         grid.Children.Add(new Div
                         {
@@ -250,7 +269,8 @@ public sealed partial class PerformancePage : Component
                     card.Children.Add(new Div
                     {
                         Class = (ClassValue)"perf-chart-wrap",
-                        Children = [ChartRenderer.InteractiveChart([new ChartSeries(title, single ? store.CoreHistory.GetSeries(selected) : frame.Cpu, palette.Cpu)], 100f, palette, strokeWidth: 2f, grid: true, smooth: true, endDots: true, className: "chart-main chart-h240", ticker: ticker, scroll: scroll)],
+                        Children = [ChartRenderer.InteractiveChart([new ChartSeries(title, single ? store.CoreHistory.GetSeries(selected) : frame.Cpu, palette.Cpu)], 100f, palette, strokeWidth: 2f, grid: true, smooth: true, endDots: true, className: "chart-main chart-h240", ticker: ticker, scroll: scroll,
+                            cache: single ? null : _total)],
                     });
                 }
                 var diskNet = new Div

@@ -79,7 +79,7 @@ public sealed partial class AboutPage : Component
                 InfoCard(Loc.T("构建信息"), [
                     Loc.T("• 界面框架：AwAUI 0.2.19 · 纯 C# code-first · 自绘 DrawingSurface"),
                     Loc.T("• 目标框架：.NET 10 · net10.0-windows · C# 最新语言版本"),
-                    Loc.T("• 渲染：AwAUI Desktop GPU（Direct3D 11）优先，支持 --software 强制软件渲染；主窗口 WindowDecorations.None 自绘标题栏与边缘缩放"),
+                    Loc.T("• 渲染：Apple 芯片 Mac 默认使用 Metal，其他平台默认使用软件渲染。可用 --software 或 --gpu 手动切换。"),
                     Loc.T("• 数据源：Windows 原生采样器 + 可切换的确定性演示采样器（演示泄漏标记会明确标注为模拟）"),
                     Loc.T("• 历史持久化：真实样本按 UTC 日写入 LocalAppData\\Awam\\history（AWAMH1 二进制格式，每样本 36 字节），保留 30 天；演示数据不落盘"),
                     Loc.T("• 发布：支持 NativeAOT / win-x64 单文件发布；详见仓库 README 中的发布命令"),

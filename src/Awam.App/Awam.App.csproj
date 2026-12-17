@@ -26,8 +26,9 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Low-resident workstation GC: compact/return memory earlier and avoid concurrent GC threads on a 1 Hz monitor. -->
-    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" Trim="false" />
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="9" Trim="false" />
     <RuntimeHostConfigurationOption Include="System.GC.Concurrent" Value="false" Trim="false" />
+    <RuntimeHostConfigurationOption Include="System.GC.LOHThreshold" Value="262144" Trim="false" />
     <RuntimeHostConfigurationOption Include="System.GC.RetainVM" Value="false" Trim="false" />
   </ItemGroup>
   <ItemGroup>
@@ -41,6 +42,7 @@
     <PackageReference Include="AwAUI.Icons.Lucide" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Awam.Tests" />
     <ProjectReference Include="..\Awam.Core\Awam.Core.csproj" />
   </ItemGroup>
 </Project>

@@ -154,9 +154,13 @@ public sealed unsafe partial class MacSystemSampler : IMonitorSampler
             fixed (byte* bytes = row.Name)
             {
                 var raw = new ReadOnlySpan<byte>(bytes, 128);
-                raw = raw[..raw.IndexOf((byte)0)];
-                name = same && raw.SequenceEqual(new ReadOnlySpan<byte>(_encodedName, 0, Encoding.UTF8.GetBytes(old.Name, _encodedName)))
-                    ? old.Name : Encoding.UTF8.GetString(raw);
+                int length = raw.IndexOf((byte)0);
+                if (length >= 0) raw = raw[..length];
+                // Most process names are ASCII. Compare native bytes directly before
+                // falling back to a UTF-8 comparison for non-ASCII names.
+                bool unchanged = same && (Ascii.Equals(raw, old.Name.AsSpan()) ||
+                    (!Ascii.IsValid(raw) && raw.SequenceEqual(_encodedName.AsSpan(0, Encoding.UTF8.GetBytes(old.Name, _encodedName)))));
+                name = unchanged ? old.Name : Encoding.UTF8.GetString(raw);
             }
             var meta = same && name == old.Name ? old.Metadata : new ProcessMetadata(name, name, "macOS", (name.GetHashCode(StringComparison.Ordinal) & int.MaxValue) % 8);
             _next[row.Pid] = new(row.StartUs, row.CpuNs, row.Read, row.Written, name, meta);

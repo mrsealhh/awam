@@ -17,7 +17,7 @@ dotnet run --project src/Awam.App -c Release -- --no-history
 open bin/osx-arm64/Awam.app
 ```
 
-脚本选择当前 Mac 的架构。Intel 输出路径为 `bin/osx-x64/Awam.app`；目前实机验证的是 Apple Silicon。本地签名用于自用，公开分发还需 Developer ID 签名和 Apple 公证。默认实时采样；`--demo` 查看演示数据，`--software` 切换软件渲染。`--no-history` 关闭本地历史写入。macOS 更新入口打开发布页面，不会下载安装 Windows 包。
+脚本选择当前 Mac 的架构。Intel 输出路径为 `bin/osx-x64/Awam.app`；目前实机验证的是 Apple Silicon。本地签名用于自用，公开分发还需 Developer ID 签名和 Apple 公证。默认实时采样；`--demo` 查看演示数据。Apple 芯片 Mac 原生版本默认使用 Metal，Intel Mac 默认使用软件渲染。`--gpu` 可请求 GPU 渲染，`--software` 可强制使用软件渲染，两个参数同时传入时优先使用 `--software`。`--no-history` 关闭本地历史写入。macOS 更新入口打开发布页面，不会下载安装 Windows 包。
 
 ### Linux
 

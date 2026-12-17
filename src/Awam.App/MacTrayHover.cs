@@ -32,6 +32,7 @@ internal sealed class MacTrayHover : IDisposable
     static MacTrayHover? current;
     readonly Action<TrayAnchor> open;
     readonly Action close;
+    readonly Action menuClosed;
     readonly Action<Action> post;
     nint button, area, owner;
     readonly System.Threading.Timer hoverTimer;
@@ -53,13 +54,16 @@ internal sealed class MacTrayHover : IDisposable
 
     static nint Get(nint obj, string name) => Send(obj, sel_registerName(name));
 
-    public MacTrayHover(Action<Action> post, Action<TrayAnchor> open, Action close)
+    public bool IsMenuTracking => menuDepth > 0;
+
+    public MacTrayHover(Action<Action> post, Action<TrayAnchor> open, Action close, Action menuClosed)
     {
         this.post = post;
         showIfDue = ShowIfDue;
         hoverTimer = new System.Threading.Timer(_ => post(showIfDue), null, -1, -1);
         this.open = open;
         this.close = close;
+        this.menuClosed = menuClosed;
         post(() => Attach(5));
     }
 
@@ -122,7 +126,9 @@ internal sealed class MacTrayHover : IDisposable
         if (current is not { } target || target.owner != self) return;
         if (cmd == MenuEnd)
         {
-            if (target.menuDepth > 0) target.menuDepth--;
+            // AppKit can end tracking before it dispatches the selected item's action.
+            // Keep the current menu alive through that dispatch, even if a sample arrives.
+            if (target.menuDepth > 0) target.post(target.EndMenuTracking);
             return;
         }
         if (cmd == MenuBegin) target.menuDepth++;
@@ -140,6 +146,12 @@ internal sealed class MacTrayHover : IDisposable
             target.shown = false;
             target.close();
         }
+    }
+
+    void EndMenuTracking()
+    {
+        if (disposed || menuDepth == 0) return;
+        if (--menuDepth == 0) menuClosed();
     }
 
     void ShowIfDue()

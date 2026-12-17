@@ -108,7 +108,7 @@ internal static class Program
         Directory.CreateDirectory(profile);
         string id = Guid.NewGuid().ToString("N");
         string pipeName = "awam-perf-" + Guid.NewGuid().ToString("N");
-        string pref = "language=en\nlight=false\nreduceMotion=true\nautoUpdate=false\nallowPrerelease=false\nbackgroundLowPower=false\nstartHidden=false\ncloseToTray=false\n";
+        string pref = "language=en\nlight=false\nreduceMotion=" + (visible ? "false" : "true") + "\nautoUpdate=false\nallowPrerelease=false\nbackgroundLowPower=false\nstartHidden=false\ncloseToTray=false\n";
         File.WriteAllText(Path.Combine(profile, "preferences.txt"), pref, new UTF8Encoding(false));
         using var pipe = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
         string args = $"--perf-probe-pipe {Quote(pipeName)} --perf-probe-id {Quote(id)} --perf-probe-profile {Quote(profile)} {(demo ? "--perf-probe-demo" : "")}{(visible ? " --perf-probe-visible" : "")} --no-history --software{(gpu ? " --gpu" : "")}";

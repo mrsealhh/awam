@@ -55,17 +55,18 @@ public sealed partial class HistoryPage : Component
         var palette = light ? ChartPalette.Light : ChartPalette.Dark;
 
         var window = TimeSpan.FromSeconds(windowSeconds);
-        var frame = store.History.Query(window, Buckets);
+        var frame = windowSeconds == 60 ? store.History.LiveMinute() : store.History.Query(window, Buckets);
         bool hasData = frame.BucketCount > 0 && frame.SamplesInRange > 0 && frame.EndMs > frame.StartMs;
         var ticker = _ticker ??= new ChartMotionTicker(() => store.IsWindowVisibleForAnimation);
-        ticker.Begin(Root);
         long effectiveSelected = requestedSelected > 0 && hasData && requestedSelected >= frame.StartMs && requestedSelected <= frame.EndMs
             ? requestedSelected
             : frame.EndMs;
         bool isLatest = requestedSelected <= 0 || !hasData || effectiveSelected == frame.EndMs;
-        bool liveScroll = hasData && isLatest && !store.Paused.Peek();
+        bool liveScroll = hasData && isLatest && !store.Paused.Value;
+        liveScroll &= !store.ReduceMotion.Value;
         ticker.Active = liveScroll;
-        var scroll = new ChartScroll(frame.EndMs, (long)window.TotalMilliseconds, store.IntervalMs.Peek(), liveScroll);
+        var scroll = new ChartScroll(frame.EndMs, (long)window.TotalMilliseconds, store.IntervalMs.Value, liveScroll) { SampleTimes = frame.SampleTimes };
+        ticker.Begin(Root, scroll);
         double durationMs = Math.Max(1, frame.EndMs - frame.StartMs);
         float selectedRatio = hasData ? (float)Math.Clamp((effectiveSelected - frame.StartMs) / durationMs, 0.0, 1.0) : 1f;
 
@@ -80,7 +81,8 @@ public sealed partial class HistoryPage : Component
         if (seriesValues.Length > 0)
         {
             int index = Math.Clamp((int)MathF.Round(selectedRatio * (seriesValues.Length - 1)), 0, seriesValues.Length - 1);
-            selectedValue = float.IsFinite(seriesValues[index]) ? seriesValues[index] : 0f;
+            float value = frame.SampleTimes is null ? seriesValues[index] : scroll.ValueAt(seriesValues, selectedRatio - 1f);
+            selectedValue = float.IsFinite(value) ? value : 0f;
         }
         string bigValue = hasData ? selectedValue.ToString(percentUnit ? "0.0" : "0.0", CultureInfo.InvariantCulture) : "—";
         string bigUnit = hasData ? (percentUnit ? "%" : "MB/s") : "";
@@ -123,7 +125,7 @@ public sealed partial class HistoryPage : Component
                     "history-export",
                     UiIcons.Download,
                     Loc.T("导出 CSV"),
-                    _ => BeginExport(frame, windowSeconds, metric),
+                    _ => BeginExport(frame.SampleTimes is null ? frame : store.History.Query(window, Buckets), windowSeconds, metric),
                     "btn sm",
                     disabled: !hasData,
                     tooltip: Loc.T("将当前时间范围与指标粒度的降采样历史导出为 CSV 文件"),
@@ -140,7 +142,7 @@ public sealed partial class HistoryPage : Component
                 selectedRatio: selectedRatio,
                 onClick: ratio =>
                 {
-                    long ts = frame.StartMs + (long)Math.Round(ratio * (frame.EndMs - frame.StartMs));
+                    long ts = frame.StartMs + (long)Math.Round(scroll.DataRatio(ratio) * (frame.EndMs - frame.StartMs));
                     _selectedMs.Value = ts;
                 },
                 className: "chart-main chart-h280",
@@ -174,7 +176,7 @@ public sealed partial class HistoryPage : Component
                     Children =
                     [
                         new Text(hasData ? windowSeconds switch { 60 => Loc.T("最近 1 分钟"), 900 => Loc.T("最近 15 分钟"), 3600 => Loc.T("最近 1 小时"), 21600 => Loc.T("最近 6 小时"), 86400 => Loc.T("最近 24 小时"), 604800 => Loc.T("最近 7 天"), _ => Loc.T("最近 30 天") } : Loc.T("暂无历史数据")) { Class = (ClassValue)"perf-title" },
-                        new Text(hasData ? Loc.F("{0} 个采样 · {1} 个显示桶 · 单击曲线选择时刻", frame.SamplesInRange.ToString("N0", CultureInfo.InvariantCulture), Buckets) : Loc.T("开始采样后会自动写入环形缓冲区")) { Class = (ClassValue)"perf-desc" },
+                        new Text(hasData ? Loc.F("{0} 个采样 · {1} 个显示桶 · 单击曲线选择时刻", frame.SamplesInRange.ToString("N0", CultureInfo.InvariantCulture), frame.BucketCount) : Loc.T("开始采样后会自动写入环形缓冲区")) { Class = (ClassValue)"perf-desc" },
                     ],
                 },
             ],

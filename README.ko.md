@@ -70,7 +70,7 @@ dotnet run --project src/Awam.App -c Release
 # 24시간 합성 기록이 포함된 데모 데이터
 dotnet run --project src/Awam.App -c Release -- --demo
 
-# 선명한 ClearType 텍스트를 위해 소프트웨어 렌더링이 기본값이며 --gpu로 Direct3D 11 사용
+# Apple Silicon Mac은 Metal이 기본입니다. 다른 환경은 --gpu로 전환할 수 있으며 --software가 우선합니다.
 dotnet run --project src/Awam.App -c Release -- --gpu
 
 # 로컬 기록 저장 비활성화

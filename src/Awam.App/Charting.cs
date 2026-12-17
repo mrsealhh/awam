@@ -63,119 +63,282 @@ public sealed class ChartPalette
 /// <summary>Continuous right-edge scroll phase for live curves: elapsed time since the newest sample / window duration.</summary>
 public readonly record struct ChartScroll(long FrameEndMs, long WindowMs, long MaxElapsedMs, bool Enabled)
 {
+    // Reuse the same clock for every series in a live frame. Only the viewport moves.
+    public long[]? SampleTimes { get; init; }
+
+    public float XRatio(long stamp) => 1f + (float)((stamp - FrameEndMs) / (double)WindowMs);
+
+    // Same cubic as the vector path: linear in time, horizontal tangents at the samples.
+    public float ValueAt(float[] values, float relativeToEnd)
+    {
+        if (SampleTimes is not { Length: > 0 } times || times.Length != values.Length) return float.NaN;
+        long stamp = FrameEndMs + (long)Math.Round(relativeToEnd * WindowMs);
+        int i = Array.BinarySearch(times, stamp);
+        if (i >= 0) return values[i];
+        i = ~i;
+        if (i == 0) return float.NaN;
+        if (i == times.Length) return values[^1];
+        float t = (stamp - times[i - 1]) / (float)(times[i] - times[i - 1]);
+        return values[i - 1] + (values[i] - values[i - 1]) * (t * t * (3f - 2f * t));
+    }
+
+    public float DataRatio(float screenRatio) => Math.Clamp(screenRatio + Fraction(), 0f, 1f);
+
     public float Fraction() => Fraction(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
 
     public float Fraction(long nowMs)
     {
         if (!Enabled || WindowMs <= 0) return 0f;
         long elapsed = nowMs - FrameEndMs;
+        if (SampleTimes is not null)
+        {
+            // Play one sample behind the labels. At rollover the old and new frame then
+            // project a timestamp to exactly the same screen coordinate, even with jitter.
+            long lag = Math.Max(0, MaxElapsedMs);
+            return (float)(Math.Clamp(elapsed - lag, -lag, lag) / (double)WindowMs);
+        }
         if (elapsed <= 0) return 0f;
         if (MaxElapsedMs > 0 && elapsed > MaxElapsedMs) elapsed = MaxElapsedMs;
         return (float)Math.Clamp(elapsed / (double)WindowMs, 0.0, 1.0);
     }
 }
 
-/// <summary>
-/// Drives smooth curve scrolling without rebuilding the component tree: schedules a lightweight UI-clock tick at
-/// ~30 fps and only invalidates paint on registered, on-screen DrawingSurfaces. When nothing should animate (window
-/// hidden or minimized, tray card closed, sampling paused) the timer is released entirely instead of polling; the
-/// next component build (<see cref="Begin"/>) or a window show/restore (<see cref="WakeAll"/>) restarts it.
-/// Components dispose it on unmount.
-/// </summary>
+/// <summary>Groups on one UI root share a timer, so coincident updates request a single window frame.</summary>
 public sealed class ChartMotionTicker : IDisposable
 {
-    static readonly TimeSpan s_frame = TimeSpan.FromMilliseconds(33);
     static readonly List<ChartMotionTicker> s_live = [];
-
-    readonly List<Ref<Element>> _refs = [with(capacity: 16)];
+    readonly List<Surface> _surfaces = [with(capacity: 16)];
     readonly Func<bool>? _isActive;
-    readonly Action _tick;
     UIRoot? _root;
-    IDisposable? _timer;
+    WindowPulse? _pulse;
+    long _dueMs;
+    bool _pending;
     bool _disposed;
+    long _stopAtMs;
+    const int SlowHistoryMs = 250;
+    const int SmallChartMs = 100;
+    const int DetailChartMs = 50;
+    int _frameMs = SmallChartMs;
+    bool _longHistory;
+    long _elapsedMs;
+    long _intervalMs = 1000;
+    int _scheduledMs;
+
+    readonly record struct Surface(Ref<Element> Reference, int PeriodMs);
 
     public ChartMotionTicker(Func<bool>? isActive = null)
     {
         _isActive = isActive;
-        _tick = OnTick; // cached delegate: no closure/delegate allocation per 33 ms tick
         lock (s_live) s_live.Add(this);
     }
 
     public bool Active { get; set; } = true;
-
-    /// <summary>True while a frame timer is scheduled (exposed for headless tests).</summary>
-    public bool IsAnimating => _timer is not null;
-
-    /// <summary>Paint invalidations issued since creation (exposed for headless tests).</summary>
+    public bool IsAnimating => _pending;
     public int FrameCount { get; private set; }
 
-    /// <summary>
-    /// Restarts every live ticker that should animate (window shown/restored, tray card opened, sampling resumed).
-    /// Must be called on the UI thread that owns the tickers' clocks.
-    /// </summary>
     public static void WakeAll()
     {
         lock (s_live)
-        {
             for (int i = 0; i < s_live.Count; i++) s_live[i].Wake();
-        }
     }
 
-    public void Begin(UIRoot? root)
+    public void Begin(UIRoot? root, ChartScroll scroll = default)
     {
-        _refs.Clear();
-        if (_disposed || root is null) return;
-        _root = root;
-        Wake();
+        _surfaces.Clear();
+        if (_disposed) return;
+        if (!ReferenceEquals(_root, root) || !ReferenceEquals(_pulse?.Clock, root?.Clock))
+        {
+            Stop();
+            _root = root;
+            _pulse = root?.Clock is { } clock ? WindowPulse.For(root, clock) : null;
+        }
+        _elapsedMs = 0;
+        _intervalMs = Math.Max(1, scroll.MaxElapsedMs);
+        // Once Fraction clamps, the picture cannot change until the next sample.
+        _stopAtMs = scroll.Enabled && scroll.MaxElapsedMs > 0
+            ? scroll.FrameEndMs + _intervalMs * (scroll.SampleTimes is null ? 1 : 2) : 0;
+        _longHistory = scroll.WindowMs > 60_000;
+        _frameMs = _longHistory ? SlowHistoryMs : SmallChartMs;
+        if (!ShouldAnimate()) Stop();
+    }
+
+    // The live periods (100/50/25 ms) divide evenly. A fast
+    // chart can drive the group clock without giving its siblings uneven gaps.
+    int Period(float[] values, float max, bool detail)
+    {
+        if (_longHistory) return SlowHistoryMs;
+        int relaxed = detail ? DetailChartMs : SmallChartMs;
+        if (values.Length < 2 || max <= 0) return relaxed;
+
+        // Estimate vertical travel at the relaxed cadence. Most sparklines are
+        // only 36–48 px high; reserve extra frames for visible movement.
+        float delta = Math.Abs(values[^1] - values[^2]) / max;
+        int height = detail ? 240 : 48;
+        double pixelsPerFrame = delta * height * relaxed / _intervalMs;
+        return double.IsFinite(pixelsPerFrame) && pixelsPerFrame > 1.25 ? relaxed / 2 : relaxed;
+    }
+
+    public Ref<Element>? TrackSparkline(float[] values, float max)
+    {
+        if (!Active || values.Length < 2) return null;
+        var reference = new Ref<Element>();
+        Add(reference, Period(values, max, false));
+        return reference;
+    }
+
+    public void TrackDetail(Ref<Element> reference, ChartSeries[] series, float max)
+    {
+        int period = int.MaxValue;
+        foreach (var line in series)
+            if (line.Values.Length > 1) period = Math.Min(period, Period(line.Values, max, true));
+        if (period != int.MaxValue && Active) Add(reference, period);
     }
 
     public Ref<Element> Track()
     {
-        var r = new Ref<Element>();
-        _refs.Add(r);
-        return r;
+        var reference = new Ref<Element>();
+        Track(reference);
+        return reference;
     }
 
-    public void Track(Ref<Element> r) => _refs.Add(r);
+    public void Track(Ref<Element> reference) => Add(reference, DetailChartMs);
+
+    void Add(Ref<Element> reference, int ms)
+    {
+        _surfaces.Add(new Surface(reference, ms));
+        _frameMs = Math.Min(_frameMs, ms);
+        if (_pending && _scheduledMs > _frameMs) Stop();
+        Wake();
+    }
 
     bool ShouldAnimate() => Active && (_isActive is null || _isActive());
 
+    void Stop()
+    {
+        if (!_pending) return;
+        _pending = false;
+        _pulse!.Cancel(this);
+    }
+
     void Wake()
     {
-        if (_timer is null && !_disposed && ShouldAnimate()) Schedule();
+        if (!_disposed && !_pending && _surfaces.Count > 0 && ShouldAnimate()) Schedule();
     }
 
     void Schedule()
     {
-        if (_disposed || _root?.Clock is not { } clock) return;
-        _timer = clock.Schedule(s_frame, _tick);
+        if (_pulse is null) return;
+        // When the group slows down, a shorter tick may already be pending.
+        // Finish that period instead of waiting a full extra frame.
+        _scheduledMs = _frameMs - (int)(_elapsedMs % _frameMs);
+        _pending = true;
+        _pulse.Schedule(this, _scheduledMs);
     }
 
     void OnTick()
     {
-        _timer = null;
-        // Idle (nothing tracked, hidden, paused): release the timer until the next Begin/WakeAll instead of polling.
-        if (_disposed || _root is null || _refs.Count == 0 || !ShouldAnimate()) return;
+        _pending = false;
+        if (_disposed || _root is null || _surfaces.Count == 0 || !ShouldAnimate()) return;
+        bool last = _stopAtMs != 0 && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() >= _stopAtMs;
+        long previous = _elapsedMs;
+        _elapsedMs += _scheduledMs;
         var viewport = _root.ViewportSize;
-        for (int i = 0; i < _refs.Count; i++)
+        foreach (var item in _surfaces)
         {
-            if (_refs[i].Current is not DrawingSurfaceElement surface || !surface.IsAttached) continue;
-            // Skip surfaces scrolled out of view (BoundingRect ignores scroll offsets; the client rect does not).
+            if (!last && previous / item.PeriodMs == _elapsedMs / item.PeriodMs) continue;
+            if (item.Reference.Current is not DrawingSurfaceElement surface || !surface.IsAttached) continue;
             var r = surface.GetBoundingClientRect();
-            if (r.Bottom < 0 || r.Right < 0 || r.Top > viewport.Height || r.Left > viewport.Width) continue;
+            if (r.Bottom <= 0 || r.Right <= 0 || r.Top >= viewport.Height || r.Left >= viewport.Width) continue;
             surface.InvalidatePaint();
             FrameCount++;
         }
-        Schedule();
+        if (!last) Schedule();
+    }
+
+    // Chart groups have independent lifetimes and cadences. Use a weak key so a
+    // retired window (including the tray popup) is never kept alive by its timer.
+    sealed class WindowPulse
+    {
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UIRoot, WindowPulse> s_windows = new();
+        readonly List<ChartMotionTicker> _waiting = new(3);
+        readonly Action _tick;
+        IDisposable? _timer;
+        long _next;
+        bool _dispatching;
+
+        public UIClock Clock { get; }
+        long Now => Clock.Now.Ticks / TimeSpan.TicksPerMillisecond;
+
+        WindowPulse(UIClock clock)
+        {
+            Clock = clock;
+            _tick = Dispatch;
+        }
+
+        public static WindowPulse For(UIRoot root, UIClock clock)
+        {
+            if (s_windows.TryGetValue(root, out var pulse) && pulse.Clock == clock) return pulse;
+            pulse = new(clock);
+            s_windows.AddOrUpdate(root, pulse);
+            return pulse;
+        }
+
+        public void Schedule(ChartMotionTicker ticker, int delay)
+        {
+            ticker._dueMs = Now + delay;
+            _waiting.Add(ticker);
+            if (!_dispatching && (_timer is null || ticker._dueMs < _next)) Arm();
+        }
+
+        public void Cancel(ChartMotionTicker ticker)
+        {
+            _waiting.Remove(ticker);
+            if (!_dispatching && ticker._dueMs == _next) Arm();
+        }
+
+        void Arm()
+        {
+            long earliest = long.MaxValue;
+            foreach (var item in _waiting) earliest = Math.Min(earliest, item._dueMs);
+            if (_timer is not null && earliest == _next) return;
+            _timer?.Dispose();
+            _timer = null;
+            _next = earliest;
+            if (_waiting.Count > 0)
+                _timer = Clock.Schedule(TimeSpan.FromMilliseconds(Math.Max(0, earliest - Now)), _tick);
+        }
+
+        void Dispatch()
+        {
+            _timer = null;
+            _dispatching = true;
+            // A few milliseconds of skew are still in the same display refresh.
+            // Remove each due group before it schedules its next period.
+            long cutoff = Math.Max(_next, Now) + 3;
+            try
+            {
+                for (int i = _waiting.Count - 1; i >= 0; --i)
+                {
+                    var item = _waiting[i];
+                    if (item._dueMs > cutoff) continue;
+                    _waiting.RemoveAt(i);
+                    item.OnTick();
+                }
+            }
+            finally
+            {
+                _dispatching = false;
+                Arm();
+            }
+        }
     }
 
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
-        _timer?.Dispose();
-        _timer = null;
-        _refs.Clear();
+        Stop();
+        _surfaces.Clear();
         lock (s_live) s_live.Remove(this);
     }
 }
@@ -201,8 +364,13 @@ public sealed class ChartHover
 /// cadence); the ~30 fps scroll animation replays them with a translate and allocates nothing.
 /// Data arrays are treated as immutable snapshots (history queries and core series return fresh copies).
 /// </summary>
-public sealed class ChartPaintCache
+public sealed class ChartPaintCache : IDisposable
 {
+    public ChartPaintCache() { }
+    internal ChartPaintCache(int byteBudget) => Raster = new ChartRaster(byteBudget);
+    internal ChartRaster? Raster { get; }
+    public void Dispose() => Raster?.Dispose();
+
     SeriesGeometry[] _series = [];
     DisplayList? _grid;
     Rect _gridPlot;
@@ -234,6 +402,17 @@ public sealed class ChartPaintCache
 public sealed class SeriesGeometry
 {
     float[]? _values;
+    ChartScroll _timeline;
+    public bool Timed => _timeline.SampleTimes is not null;
+    internal float[] Values => _values!;
+    internal float YMax => _yMax;
+
+    public Point PointAt(float ratio, float offset)
+    {
+        float value = _timeline.ValueAt(_values!, ratio - 1f + offset);
+        if (!float.IsFinite(value)) return new Point(_plot.Right, _plot.Bottom - _plot.Height * Math.Clamp(_values![0] / _yMax, 0f, 1f));
+        return new Point(_plot.Left + ratio * _plot.Width, _plot.Bottom - _plot.Height * Math.Clamp(value / _yMax, 0f, 1f));
+    }
     Rect _plot;
     float _yMax;
     bool _smoothArea, _smoothLine, _extend, _hasData;
@@ -242,28 +421,96 @@ public sealed class SeriesGeometry
     float _paintTop, _paintBottom, _paintTopAlpha, _paintBottomAlpha;
     bool _hasPaint;
 
-    public VectorPath? Area { get; private set; }
-    public VectorPath? Line { get; private set; }
-    public Point LastPoint { get; private set; }
+    VectorPath? _area, _line;
+    Point _lastPoint;
+    public VectorPath? Area { get { EnsureFullPaths(); return _area; } }
+    public VectorPath? Line { get { EnsureFullPaths(); return _line; } }
+    public Point LastPoint { get { EnsureFullPaths(); return _lastPoint; } }
+
+    // Rasterized live plots usually only need the last few segments. Keep the full
+    // paths lazy for the vector fallback and for callers inspecting the geometry.
+    void EnsureFullPaths()
+    {
+        if (Timed && _hasData && _line is null)
+            (_line, _area, _lastPoint) = TimedPaths(0);
+    }
 
     /// <summary>Returns false when the series has no finite samples. Rebuilds paths only when an input changed.</summary>
-    public bool Ensure(float[] values, in Rect plot, float yMax, bool smoothArea, bool smoothLine, bool extend)
+    public bool Ensure(float[] values, in Rect plot, float yMax, bool smoothArea, bool smoothLine, bool extend, ChartScroll timeline = default)
     {
-        if (ReferenceEquals(values, _values) && plot == _plot && yMax == _yMax && smoothArea == _smoothArea && smoothLine == _smoothLine && extend == _extend)
+        if (timeline.SampleTimes?.Length != values.Length || timeline.WindowMs <= 0) timeline = default;
+        if (_timeline == timeline && ReferenceEquals(values, _values) && plot == _plot && yMax == _yMax && smoothArea == _smoothArea && smoothLine == _smoothLine && extend == _extend)
             return _hasData;
+        _timeline = timeline;
         _values = values;
         _plot = plot;
         _yMax = yMax;
         _smoothArea = smoothArea;
         _smoothLine = smoothLine;
         _extend = extend;
+        if (timeline.SampleTimes is not null)
+        {
+            _line = _area = null;
+            _lastPoint = default;
+            _hasData = Array.FindLastIndex(values, float.IsFinite) >= 0;
+            return _hasData;
+        }
         // Overscan the right-edge extension by one plot width so a translate of up to 100% still reaches the edge.
         float extendToX = extend ? plot.Right + plot.Width : float.NaN;
-        Line = ChartRenderer.LinePath(values, plot, yMax, smoothLine, out int last, extendToX);
-        _hasData = Line is not null && last >= 0;
-        Area = _hasData ? ChartRenderer.AreaPath(values, plot, yMax, smoothArea, extendToX) : null;
-        LastPoint = _hasData ? ChartRenderer.Map(last, values.Length, values[last], plot, yMax) : default;
+        _line = ChartRenderer.LinePath(values, plot, yMax, smoothLine, out int last, extendToX);
+        _hasData = _line is not null && last >= 0;
+        _area = _hasData ? ChartRenderer.AreaPath(values, plot, yMax, smoothArea, extendToX) : null;
+        _lastPoint = _hasData ? ChartRenderer.Map(last, values.Length, values[last], plot, yMax) : default;
         return _hasData;
+    }
+
+    // Construct stroke and fill together once per sample, never in the frame timer.
+    internal (VectorPath? Line, VectorPath? Area, Point Last) TimedPaths(int start)
+    {
+        var times = _timeline.SampleTimes!;
+        var values = Values;
+        var plot = _plot;
+        var yMax = _yMax;
+        Point lastPoint = default;
+        var line = new PathBuilder();
+        var area = new PathBuilder();
+        bool connected = false;
+        bool hasData = false;
+        for (int i = start; i < values.Length; i++)
+        {
+            if (!float.IsFinite(values[i])) { connected = false; continue; }
+            float x = plot.Left + plot.Width * _timeline.XRatio(times[i]);
+            var p = new Point(x, plot.Bottom - plot.Height * Math.Clamp(values[i] / yMax, 0f, 1f));
+            if (!connected)
+            {
+                line.MoveTo(p);
+                area.MoveTo(new Point(x, plot.Bottom));
+                area.LineTo(p);
+            }
+            else
+            {
+                float dx = (x - lastPoint.X) / 3f;
+                var c1 = new Point(lastPoint.X + dx, lastPoint.Y);
+                var c2 = new Point(x - dx, p.Y);
+                line.CubicTo(c1, c2, p);
+                area.CubicTo(c1, c2, p);
+            }
+            lastPoint = p;
+            hasData = connected = true;
+            if (i + 1 == values.Length || !float.IsFinite(values[i + 1]))
+            {
+                if (i + 1 == values.Length)
+                {
+                    var tail = new Point(plot.Right + plot.Width * Math.Clamp(_timeline.MaxElapsedMs / (float)_timeline.WindowMs, 0f, 1f), p.Y);
+                    line.LineTo(tail);
+                    area.LineTo(tail);
+                    x = tail.X;
+                }
+                area.LineTo(new Point(x, plot.Bottom));
+                area.Close();
+            }
+        }
+        return hasData ? (line.ToPathShared(), area.ToPathShared(), lastPoint) : default;
     }
 
     public Paint AreaPaint(in Rect plot, Color color, float topAlpha, float bottomAlpha)
@@ -409,7 +656,7 @@ public static class ChartRenderer
         return pb.ToPathShared();
     }
 
-    public static void DrawSparkline(DrawingContext dc, Rect bounds, float[] values, Color color, float yMax, Color baseline, Color gridStrong, float scrollFraction = 0f, ChartPaintCache? cache = null)
+    public static void DrawSparkline(DrawingContext dc, Rect bounds, float[] values, Color color, float yMax, Color baseline, Color gridStrong, float scrollFraction = 0f, ChartPaintCache? cache = null, ChartScroll timeline = default, float scale = 1f)
     {
         _ = gridStrong;
         var plot = PlotArea(bounds, 5f, 3f);
@@ -418,13 +665,13 @@ public static class ChartRenderer
         if (values.Length == 0) return;
         if (yMax <= 0) yMax = 1f;
         int n = values.Length;
-        bool animated = scrollFraction > 0.0001f;
+        bool animated = timeline.SampleTimes is not null || scrollFraction > 0.0001f;
         var geometry = (cache ?? new ChartPaintCache()).Series(0);
-        if (!geometry.Ensure(values, plot, yMax, smoothArea: n <= 96, smoothLine: n <= 72, animated)) return;
-        float shift = animated ? plot.Width * Math.Clamp(scrollFraction, 0f, 1f) : 0f;
+        if (!geometry.Ensure(values, plot, yMax, smoothArea: n <= 96, smoothLine: n <= 72, animated, timeline)) return;
+        float shift = animated ? plot.Width * Math.Clamp(scrollFraction, -1f, 1f) : 0f;
         dc.Save();
         dc.ClipRect(bounds, false);
-        DrawGeometry(dc, geometry, plot, color, 0.30f, 0.0f, s_line, shift);
+        DrawGeometry(dc, geometry, plot, color, 0.30f, 0.0f, s_line, shift, cache?.Raster, scale, timeline);
         var p = EndPoint(geometry, plot, shift, animated);
         dc.FillRoundRect(new RoundRect(new Rect(p.X - 2.5f, p.Y - 2.5f, 5f, 6f), 2.5f), color);
         dc.FillRoundRect(new RoundRect(new Rect(p.X - 4.5f, p.Y - 4.5f, 9f, 10f), 4.5f), color.WithAlpha(0.22f));
@@ -432,18 +679,18 @@ public static class ChartRenderer
     }
 
     /// <summary>Compact widget sparkline: soft top-to-bottom gradient fill, clean stroke and a small end marker.</summary>
-    public static void DrawWidgetSparkline(DrawingContext dc, Rect bounds, float[] values, Color color, float yMax, float scrollFraction = 0f, ChartPaintCache? cache = null)
+    public static void DrawWidgetSparkline(DrawingContext dc, Rect bounds, float[] values, Color color, float yMax, float scrollFraction = 0f, ChartPaintCache? cache = null, ChartScroll timeline = default, float scale = 1f)
     {
         if (values.Length == 0 || bounds.Width <= 2f || bounds.Height <= 6f) return;
         if (yMax <= 0) yMax = 1f;
         var plot = Rect.FromLTRB(bounds.Left + 1f, bounds.Top + 4f, Math.Max(bounds.Left + 2f, bounds.Right - 4f), Math.Max(bounds.Top + 5f, bounds.Bottom - 2f));
-        bool animated = scrollFraction > 0.0001f;
+        bool animated = timeline.SampleTimes is not null || scrollFraction > 0.0001f;
         var geometry = (cache ?? new ChartPaintCache()).Series(0);
-        if (!geometry.Ensure(values, plot, yMax, smoothArea: values.Length <= 96, smoothLine: true, animated)) return;
-        float shift = animated ? plot.Width * Math.Clamp(scrollFraction, 0f, 1f) : 0f;
+        if (!geometry.Ensure(values, plot, yMax, smoothArea: values.Length <= 96, smoothLine: true, animated, timeline)) return;
+        float shift = animated ? plot.Width * Math.Clamp(scrollFraction, -1f, 1f) : 0f;
         dc.Save();
         dc.ClipRect(bounds, false);
-        DrawGeometry(dc, geometry, plot, color, 0.28f, 0.015f, s_widgetLine, shift);
+        DrawGeometry(dc, geometry, plot, color, 0.28f, 0.015f, s_widgetLine, shift, cache?.Raster, scale, timeline);
         var p = EndPoint(geometry, plot, shift, animated);
         dc.FillRoundRect(new RoundRect(new Rect(p.X - 4.5f, p.Y - 4.5f, 9f, 9f), 4.5f), color.WithAlpha(0.20f));
         dc.FillRoundRect(new RoundRect(new Rect(p.X - 2f, p.Y - 2f, 4f, 5f), 2f), color);
@@ -454,8 +701,15 @@ public static class ChartRenderer
     /// Draws cached area + line geometry scrolled left by <paramref name="shift"/>. The geometry is recorded once per
     /// data change; per-frame scrolling is a pure translate, so animation frames allocate no paths or brushes.
     /// </summary>
-    static void DrawGeometry(DrawingContext dc, SeriesGeometry geometry, in Rect plot, Color color, float topAlpha, float bottomAlpha, Stroke stroke, float shift)
+    static void DrawGeometry(DrawingContext dc, SeriesGeometry geometry, in Rect plot, Color color, float topAlpha, float bottomAlpha, Stroke stroke,
+        float shift, ChartRaster? raster, float scale, ChartScroll timeline)
     {
+        if (raster?.TryDraw(dc, geometry, plot, color, stroke, shift, scale, timeline, topAlpha, bottomAlpha) == true) return;
+        if (geometry.Timed)
+        {
+            dc.Save();
+            dc.ClipRect(plot, false);
+        }
         bool translated = shift != 0f;
         if (translated)
         {
@@ -467,17 +721,19 @@ public static class ChartRenderer
         if (geometry.Line is { } line)
             dc.StrokePath(line, color, stroke);
         if (translated) dc.Restore();
+        if (geometry.Timed) dc.Restore();
     }
 
     static Point EndPoint(SeriesGeometry geometry, in Rect plot, float shift, bool animated)
     {
+        if (geometry.Timed) return geometry.PointAt(1f, shift / plot.Width);
         var p = geometry.LastPoint;
         return animated ? new Point(plot.Right, p.Y) : new Point(p.X - shift, p.Y);
     }
 
     static readonly Color s_hoverRing = Color.Parse("#111923");
 
-    public static void DrawLines(DrawingContext dc, Rect bounds, ChartSeries[] series, float yMax, ChartPalette palette, float strokeWidth = 2f, bool grid = true, bool smooth = true, bool endDots = true, ChartHover? hover = null, float cursorValue = float.NaN, float scrollFraction = 0f, ChartPaintCache? cache = null)
+    public static void DrawLines(DrawingContext dc, Rect bounds, ChartSeries[] series, float yMax, ChartPalette palette, float strokeWidth = 2f, bool grid = true, bool smooth = true, bool endDots = true, ChartHover? hover = null, float cursorValue = float.NaN, float scrollFraction = 0f, ChartPaintCache? cache = null, ChartScroll timeline = default, float scale = 1f)
     {
         var plot = PlotArea(bounds, 8f, 6f);
         if (yMax <= 0) yMax = 1f;
@@ -486,7 +742,8 @@ public static class ChartRenderer
 
         if (series.Length == 0) return;
         int n = series[0].Values.Length;
-        if (n == 1)
+        if (n == 0) return;
+        if (n == 1 && timeline.SampleTimes is null)
         {
             // Single-point series: render a dot; no line path is possible.
             foreach (var s in series)
@@ -500,16 +757,17 @@ public static class ChartRenderer
 
         var stroke = strokeWidth >= 2f ? s_lineStrong : strokeWidth >= 1.7f ? s_line : s_lineThin;
         float alphaFill = series.Length > 1 ? 0.13f : 4f / 17f;
-        bool animated = scrollFraction > 0.0001f;
-        float shift = animated ? plot.Width * Math.Clamp(scrollFraction, 0f, 1f) : 0f;
+        bool animated = timeline.SampleTimes is not null || scrollFraction > 0.0001f;
+        float shift = animated ? plot.Width * Math.Clamp(scrollFraction, -1f, 1f) : 0f;
         dc.Save();
         dc.ClipRect(bounds, false);
         for (int si = 0; si < series.Length; si++)
         {
             var s = series[si];
             var geometry = cache.Series(si);
-            if (!geometry.Ensure(s.Values, plot, yMax, smooth, smooth, animated)) continue;
-            DrawGeometry(dc, geometry, plot, s.Color, alphaFill, 0f, stroke, shift);
+            if (!geometry.Ensure(s.Values, plot, yMax, smooth, smooth, animated, timeline)) continue;
+            DrawGeometry(dc, geometry, plot, s.Color, alphaFill, 0f, stroke, shift,
+                series.Length == 1 ? cache.Raster : null, scale, timeline);
             if (endDots)
             {
                 var p = EndPoint(geometry, plot, shift, animated);
@@ -523,12 +781,14 @@ public static class ChartRenderer
         if (hover is { Visible: true } && series.Length > 0)
         {
             int index = Math.Clamp((int)MathF.Round(hover.Ratio * (n - 1)), 0, n - 1);
-            float x = MathF.Round(MapPoint(index, n, 0, plot, yMax, shift).X);
+            float x = timeline.SampleTimes is null ? MathF.Round(MapPoint(index, n, 0, plot, yMax, shift).X) : plot.Left + hover.Ratio * plot.Width;
             dc.FillRect(new Rect(x, plot.Top, 1f, plot.Height), palette.Cursor.WithAlpha(0.42f));
             foreach (var s in series)
             {
                 if (s.Values.Length != n || !IsFinitePoint(s.Values[index])) continue;
-                var p = MapPoint(index, n, s.Values[index], plot, yMax, shift);
+                var p = timeline.SampleTimes is null ? MapPoint(index, n, s.Values[index], plot, yMax, shift)
+                    : new Point(x, plot.Bottom - plot.Height * Math.Clamp(timeline.ValueAt(s.Values, hover.Ratio - 1f + scrollFraction) / yMax, 0f, 1f));
+                if (!float.IsFinite(p.Y)) continue;
                 dc.FillRoundRect(new RoundRect(new Rect(p.X - 5.5f, p.Y - 5.5f, 11f, 12f), 5.5f), s_hoverRing);
                 dc.FillRoundRect(new RoundRect(new Rect(p.X - 3.5f, p.Y - 3.5f, 7f, 8f), 3.5f), s.Color);
             }
@@ -587,12 +847,13 @@ public static class ChartRenderer
         Action<float>? onClick = null,
         string className = "chart-main",
         ChartMotionTicker? ticker = null,
-        ChartScroll scroll = default)
+        ChartScroll scroll = default,
+        ChartPaintCache? cache = null)
     {
         var hover = new ChartHover();
-        var cache = new ChartPaintCache();
+        cache ??= new ChartPaintCache();
         var chartRef = new Ref<Element>();
-        ticker?.Track(chartRef);
+        ticker?.TrackDetail(chartRef, series, yMax);
         DrawingSurface? surface = null;
 
         void Invalidate()
@@ -604,7 +865,7 @@ public static class ChartRenderer
         {
             Ref = chartRef,
             Class = className,
-            Draw = ctx => DrawLines(ctx.DrawingContext, ctx.ContentBox, series, yMax, palette, strokeWidth, grid, smooth, endDots, hover, selectedRatio, scroll.Fraction(), cache),
+            Draw = ctx => DrawLines(ctx.DrawingContext, ctx.ContentBox, series, yMax, palette, strokeWidth, grid, smooth, endDots, hover, selectedRatio, scroll.Fraction(), cache, scroll, ctx.Scale),
             OnPointerMove = e =>
             {
                 var el = chartRef.Current;
@@ -643,5 +904,39 @@ public static class ChartRenderer
         double fraction = value / exponent;
         double nice = fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 5 ? 5 : 10;
         return (float)(nice * exponent);
+    }
+}
+
+// Only one of the process overview and the performance rail is mounted at a
+// time. Keep the five small graphs under 1 MiB, including their wrap margins.
+internal sealed class ChartPreviewCache : IDisposable
+{
+    readonly Dictionary<int, ChartPaintCache> _devices = new(5);
+    readonly ChartPaintCache _overflow = new(64 << 10);
+    readonly int _perCacheBytes;
+    readonly int _maxCaches;
+
+    public ChartPreviewCache(int budgetBytes = 1 << 20, int maxCaches = 5)
+    {
+        _maxCaches = Math.Max(1, maxCaches);
+        _perCacheBytes = Math.Max(64 << 10, budgetBytes / _maxCaches);
+    }
+
+    public ChartPaintCache ForDevice(int device, bool animate)
+    {
+        if (!_devices.TryGetValue(device, out var cache))
+        {
+            cache = _devices.Count < _maxCaches ? new ChartPaintCache(_perCacheBytes) : _overflow;
+            _devices[device] = cache;
+        }
+        if (!animate) cache.Raster?.ReleaseBuffer();
+        return cache;
+    }
+
+    public void Dispose()
+    {
+        foreach (var cache in _devices.Values) cache.Dispose();
+        _overflow.Dispose();
+        _devices.Clear();
     }
 }

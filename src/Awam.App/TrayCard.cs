@@ -111,10 +111,17 @@ public sealed partial class TrayCardView : Component
     static readonly AwAUI.Color s_gpuDark = AwAUI.Color.Parse("#f472b6");
     static readonly AwAUI.Color s_netLight = AwAUI.Color.Parse("#0e9f76");
     static readonly AwAUI.Color s_netDark = AwAUI.Color.Parse("#34d399");
+    // One 256 KiB slot per tray metric. Data, size and theme changes invalidate the pixels.
+    const int TileBytes = 256 << 10;
+    readonly ChartPaintCache _cpu = new(TileBytes), _memory = new(TileBytes), _gpu = new(TileBytes), _network = new(TileBytes);
     ChartMotionTicker? _ticker;
 
     protected override void OnUnmount()
     {
+        _cpu.Dispose();
+        _memory.Dispose();
+        _gpu.Dispose();
+        _network.Dispose();
         _ticker?.Dispose();
         _ticker = null;
         base.OnUnmount();
@@ -128,12 +135,12 @@ public sealed partial class TrayCardView : Component
         bool paused = store.Paused.Value;
         bool demo = store.IsDemo.Value;
         bool empty = s.IsEmpty;
-        var frame = store.History.Query(TimeSpan.FromSeconds(60), 44);
+        var frame = store.History.LiveMinute();
         bool gpuAvailable = !empty && s.GpuAvailable;
         var ticker = _ticker ??= new ChartMotionTicker(() => store.TrayCardVisible.Peek());
-        ticker.Active = !paused && !empty;
-        ticker.Begin(Root);
-        var scroll = new ChartScroll(frame.EndMs, 60_000, store.IntervalMs.Peek(), !paused && !empty);
+        ticker.Active = !paused && !empty && !store.ReduceMotion.Value;
+        var scroll = new ChartScroll(frame.EndMs, 60_000, store.IntervalMs.Value, ticker.Active) { SampleTimes = frame.SampleTimes };
+        ticker.Begin(Root, scroll);
 
         string cpuValue = empty ? "—" : Formatting.PercentWhole(s.CpuPercent).TrimEnd('%');
         string cpuUnit = empty ? "" : "%";
@@ -176,16 +183,16 @@ public sealed partial class TrayCardView : Component
             [
                 Tile(Loc.T("CPU"), cpuValue, cpuUnit,
                     empty ? "—" : Loc.F("{0} 个逻辑处理器", store.Hardware.LogicalCores),
-                    "cpu", light ? s_cpuLight : s_cpuDark, frame.Cpu, 100f, empty, ticker, scroll),
+                    _cpu, "cpu", light ? s_cpuLight : s_cpuDark, frame.Cpu, 100f, empty, ticker, scroll),
                 Tile(Loc.T("内存"), memValue, memUnit,
                     empty ? "—" : Loc.F("{0} / {1}", Formatting.Bytes(s.MemoryUsedBytes), Formatting.Bytes(s.MemoryTotalBytes)),
-                    "mem", light ? s_memLight : s_memDark, frame.Memory, 100f, empty, ticker, scroll),
+                    _memory, "mem", light ? s_memLight : s_memDark, frame.Memory, 100f, empty, ticker, scroll),
                 Tile("GPU", gpuValue, gpuUnit,
                     empty ? "—" : s.GpuAvailable ? Loc.F("专用显存 {0}", Formatting.Bytes(s.GpuDedicatedBytes)) : Loc.T("不可用"),
-                    "gpu", light ? s_gpuLight : s_gpuDark, s.GpuAvailable ? frame.Gpu : [], 100f, empty || !s.GpuAvailable, ticker, scroll),
+                    _gpu, "gpu", light ? s_gpuLight : s_gpuDark, s.GpuAvailable ? frame.Gpu : [], 100f, empty || !s.GpuAvailable, ticker, scroll),
                 Tile(Loc.T("网络"), netValue, netUnit,
                     empty ? "—" : Loc.F("↓ {0} · ↑ {1}", netRecv, netSend),
-                    "net", light ? s_netLight : s_netDark, frame.Net, netMax, empty, ticker, scroll),
+                    _network, "net", light ? s_netLight : s_netDark, frame.Net, netMax, empty, ticker, scroll),
             ],
         };
 
@@ -206,14 +213,14 @@ public sealed partial class TrayCardView : Component
         };
     }
 
-    static Div Tile(string label, string value, string unit, string sub, string colorClass, AwAUI.Color color, float[] series, float yMax, bool empty, ChartMotionTicker ticker, ChartScroll scroll)
+    static Div Tile(string label, string value, string unit, string sub, ChartPaintCache cache, string colorClass, AwAUI.Color color, float[] series, float yMax, bool empty, ChartMotionTicker ticker, ChartScroll scroll)
     {
-        var cache = new ChartPaintCache();
+        if (empty || !ticker.Active) cache.Raster?.ReleaseBuffer();
         var spark = new DrawingSurface
         {
             Class = (ClassValue)"tray-tile-spark",
-            Ref = ticker.Track(),
-            Draw = ctx => ChartRenderer.DrawWidgetSparkline(ctx.DrawingContext, ctx.ContentBox, empty ? [] : series, color, yMax, scroll.Fraction(), cache),
+            Ref = empty ? null : ticker.TrackSparkline(series, yMax),
+            Draw = ctx => ChartRenderer.DrawWidgetSparkline(ctx.DrawingContext, ctx.ContentBox, empty ? [] : series, color, yMax, scroll.Fraction(), cache, scroll, ctx.Scale),
         };
         NodeList valueChildren = [new Text(value) { Class = (ClassValue)"tray-tile-value" }];
         if (!string.IsNullOrEmpty(unit)) valueChildren.Add(new Text(unit) { Class = (ClassValue)"tray-tile-unit" });
@@ -364,6 +371,8 @@ public sealed class TrayCardHost : ITrayCardHost
             _window.Show();
             _shown = true;
             _window.Position = point;
+            // Matches .tray-card { border-radius: 18px } so the opaque host background doesn't show at the corners.
+            MacWindowCorners.Apply(_window, 18);
         }
         else
         {

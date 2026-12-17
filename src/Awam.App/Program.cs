@@ -10,6 +10,7 @@ using System.Threading;
 using Awam.Core;
 using AwAUI;
 using AwAUI.Desktop;
+using AwAUI.Graphics;
 using AwAUI.Platform;
 using AwAUI.Themes.Fluent;
 using AwAUI.UI;
@@ -20,17 +21,18 @@ public static class Program
 {
     public static int Main(string[] args)
     {
-        // Software rendering is the default: it enables Windows ClearType LCD glyphs on the main window and uses
-        // substantially less resident memory than the D3D11 path for this mostly-text UI. --gpu opts into D3D11.
-        bool preferGpu = Array.IndexOf(args, "--gpu") >= 0 && Array.IndexOf(args, "--software") < 0;
+        // Apple Silicon uses Metal for animated charts. Keep ClearType and the low-memory
+        // software backend on Windows; an explicit --software wins on every platform.
+        bool appleSilicon = OperatingSystem.IsMacOS() &&
+            System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64;
+        bool preferGpu = (appleSilicon || Array.IndexOf(args, "--gpu") >= 0) && Array.IndexOf(args, "--software") < 0;
         string? perfProbePipe = OptionValue(args, "--perf-probe-pipe");
         string? perfProbeId = OptionValue(args, "--perf-probe-id");
         bool perfProbeDemo = Array.IndexOf(args, "--perf-probe-demo") >= 0;
         bool perfProbeVisible = Array.IndexOf(args, "--perf-probe-visible") >= 0;
         bool demo = perfProbePipe is null ? Array.IndexOf(args, "--demo") >= 0 : perfProbeDemo;
         bool noHistory = Array.IndexOf(args, "--no-history") >= 0 || perfProbePipe is not null;
-        using var singleInstance = new SingleInstanceGuard(perfProbeId is null ? "Awam.SingleInstance.v1" : "Awam.SingleInstance.PerfProbe." + perfProbeId);
-        if (!singleInstance.IsOwner) return 0;
+        using var singleInstance = new SingleInstanceGuard(perfProbeId is null ? "Awam.SingleInstance.v1" : "Awam.SingleInstance.PerfProbe." + perfProbeId);        if (!singleInstance.IsOwner) return 0;
         string? profilePath = perfProbePipe is null ? null : OptionValue(args, "--perf-probe-profile");
         var preferences = UserPreferences.Load(profilePath is null ? null : Path.Combine(profilePath, "preferences.txt"));
         if (perfProbePipe is not null && !perfProbeVisible) preferences.StartHidden = true;
@@ -53,38 +55,59 @@ public static class Program
         var builder = AwAppBuilder.Create().UsePlatformDetect();
         if (preferGpu) builder.UseGpuRenderer(true); else builder.UseSoftwareRenderer();
         var hosts = new List<UIHost>(2);
+        RenderBackend? mainRenderer = null;
         builder
             // Bounded render caches for a long-running, mostly-text monitor (AwAUI perf guide §8): the GPU budget
-            // only applies with --gpu; glyph/raster limits keep CJK + process-icon caches from growing unbounded.
+            // is separate from the glyph and image caches used by software rendering.
             .UseRenderCacheOptions(static cache =>
             {
-                cache.MaxGpuResourceBytes = 32L << 20;
-                cache.MaxRasterImageCacheBytes = 16L << 20;
-                cache.MaxGlyphCacheBytes = 6L << 20;
+                cache.MaxGpuResourceBytes = 16L << 20;
+                cache.MaxRasterImageCacheBytes = 8L << 20;
+                cache.MaxGlyphCacheBytes = 4L << 20;
             })
             .UseDefaultTextEngine().ConfigureHost((host, ctx) =>
             {
                 host.UseFluentTheme();
+                host.Root.Images.MaxRetainedDecodedBytes = 4L << 20;
+                // Drop idle renderer pools after the first complete frame of a new page.
+                if (host.TopLevel == store.HostWindow)
+                {
+                    var lastPage = store.Page.Peek();
+                    host.FrameCompleted += h =>
+                    {
+                        if (!h.LastFrame.Rendered || lastPage == store.Page.Peek()) return;
+                        lastPage = store.Page.Peek();
+                        ctx.Renderer.TrimMemory(false);
+                    };
+                }
                 ArcDesign.Attach(host.Root, store);
                 store.AttachPlatform(ctx.Platform);
                 perfProbe?.AttachHost(host);
-                if (store.StartHidden.Peek())
-                    ctx.Platform.Dispatcher.Post(() =>
-                    {
-                        if (perfProbe is null) store.ApplyStartupVisibility();
-                        else if (!perfProbeVisible) store.HostWindow?.Hide();
-                    });
                 hosts.Add(host);
+                host.Closed += closed => hosts.Remove(closed);
+                if (host.TopLevel is { } window && window == store.HostWindow)
+                {
+                    mainRenderer = ctx.Renderer;
+                    if (store.StartHidden.Peek()) ctx.Platform.Dispatcher.Post(store.ApplyStartupVisibility);
+                }
             });
         store.TrimRenderMemory = aggressive =>
         {
             for (int i = 0; i < hosts.Count; i++)
             {
-                try { hosts[i].TrimMemory(aggressive); } catch { /* host may be closing */ }
+                var host = hosts[i];
+                try
+                {
+                    host.TrimMemory(aggressive);
+                    if (aggressive && OperatingSystem.IsMacOS() && host.TopLevel == store.HostWindow &&
+                        mainRenderer is not null && (mainRenderer.Capabilities & BackendCapabilities.Gpu) != 0)
+                        MacMetalMemory.ReleaseSpareDrawable(host);
+                }
+                catch { /* host may be closing */ }
             }
         };
 
-        return builder.RunApplication(new AwamDesktopApplication(store), args);
+        return builder.RunApplication(new AwamDesktopApplication(store, probeStartHidden: perfProbe is not null && !perfProbeVisible, probeVisible: perfProbe is not null && perfProbeVisible), args);
     }
 
     static string? OptionValue(string[] args, string flag)
@@ -489,12 +512,16 @@ public sealed class AwamDesktopApplication : Application
 {
     readonly AwamStore _store;
     readonly bool _autoStart;
+    readonly bool _probeStartHidden;
+    readonly bool _probeVisible;
     TrayCardHost? _cardHost;
 
-    public AwamDesktopApplication(AwamStore store, bool autoStart = true)
+    public AwamDesktopApplication(AwamStore store, bool autoStart = true, bool probeStartHidden = false, bool probeVisible = false)
     {
         _store = store;
         _autoStart = autoStart;
+        _probeStartHidden = probeStartHidden;
+        _probeVisible = probeVisible;
     }
 
     public override void OnFrameworkInitializationCompleted()
@@ -518,12 +545,18 @@ public sealed class AwamDesktopApplication : Application
                     TextAntialiasing = TextAntialiasingMode.Auto,
                 });
                 _store.HostWindow = window;
+                if (_probeStartHidden)
+                    window.Opened += w => { try { w.Hide(); } catch { } };
+                else if (_probeVisible)
+                    window.Opened += w => { try { w.Activate(); w.BringToFront(); } catch { } };
                 window.Topmost = _store.IsTopmost.Peek();
                 _cardHost = new TrayCardHost(_store);
                 _store.AttachTrayCardHost(_cardHost);
                 _store.IsMaximized.Value = window.WindowState == WindowState.Maximized;
+                window.Opened += w => MacWindowCorners.Apply(w, MacWindowCorners.MainWindowRadius);
                 window.StateChanged += w =>
                 {
+                    MacWindowCorners.Apply(w, MacWindowCorners.MainWindowRadius);
                     _store.IsMaximized.Value = w.WindowState == WindowState.Maximized;
                     _store.SetMainWindowBackground(!w.IsVisible || w.WindowState == WindowState.Minimized);
                     // Minimized: charts stop and render caches are released; restored: chart tickers resume.

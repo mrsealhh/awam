@@ -56,7 +56,8 @@ public sealed class LeakTracker
     {
         public long Created;
         public string Name = "";
-        public readonly List<Sample> Samples = new(128);
+        // Most processes are observed only a handful of times. Grow with the 30 s history.
+        public readonly List<Sample> Samples = new(4);
     }
 
     readonly struct Sample

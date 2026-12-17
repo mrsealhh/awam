@@ -40,13 +40,14 @@ public sealed class AwAuiTraySurface : ITraySurface
     readonly NativeMenu _menu = new();
 
     readonly MacTrayHover? _hover;
+    IReadOnlyList<TrayMenuItemModel>? _pendingMenu;
 
     public AwAuiTraySurface(TrayIcon icon, Action<Action>? post = null)
     {
         _icon = icon ?? throw new ArgumentNullException(nameof(icon));
         _icon.Menu = _menu;
         if (OperatingSystem.IsMacOS() && post != null)
-            _hover = new MacTrayHover(post, anchor => HoverOpen?.Invoke(anchor), () => HoverClose?.Invoke());
+            _hover = new MacTrayHover(post, anchor => HoverOpen?.Invoke(anchor), () => HoverClose?.Invoke(), FlushPendingMenu);
         _icon.Clicked += OnClicked;
         _icon.DoubleClicked += OnDoubleClicked;
     }
@@ -63,6 +64,12 @@ public sealed class AwAuiTraySurface : ITraySurface
 
     public void SetMenu(IReadOnlyList<TrayMenuItemModel> items)
     {
+        // Rebuilding an open NSMenu drops AwAUI's mapping from the displayed items to their actions.
+        if (_hover is { IsMenuTracking: true })
+        {
+            _pendingMenu = items;
+            return;
+        }
         _menu.Items.Clear();
         for (int i = 0; i < items.Count; i++)
         {
@@ -79,6 +86,13 @@ public sealed class AwAuiTraySurface : ITraySurface
         _menu.NotifyChanged();
     }
 
+    void FlushPendingMenu()
+    {
+        if (_pendingMenu is not { } latest) return;
+        _pendingMenu = null;
+        SetMenu(latest);
+    }
+
     void OnClicked() => Clicked?.Invoke();
     void OnDoubleClicked() => DoubleClicked?.Invoke();
 
@@ -90,6 +104,7 @@ public sealed class AwAuiTraySurface : ITraySurface
     public void Dispose()
     {
         _hover?.Dispose();
+        _pendingMenu = null;
         _icon.Clicked -= OnClicked;
         _icon.DoubleClicked -= OnDoubleClicked;
         _icon.Menu = null;

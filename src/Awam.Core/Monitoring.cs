@@ -41,6 +41,7 @@ public sealed class DemoSystemSampler : IMonitorSampler
 public sealed class CoreUsageHistory
 {
     public const int Capacity = 120;
+    readonly long[] _times = new long[Capacity];
     float[][] _series = [];
     int _head;
     int _count;
@@ -48,7 +49,7 @@ public sealed class CoreUsageHistory
     public int CoreCount => _series.Length;
     public int Count => _count;
 
-    public void Append(ReadOnlySpan<float> cores)
+    public void Append(ReadOnlySpan<float> cores, long timestampMs = 0)
     {
         if (_series.Length != cores.Length)
         {
@@ -58,13 +59,22 @@ public sealed class CoreUsageHistory
             _count = 0;
         }
         int slot = _head;
+        _times[slot] = timestampMs;
         for (int i = 0; i < cores.Length; i++)
             _series[i][slot] = cores[i];
         _head = (_head + 1) % Capacity;
         if (_count < Capacity) _count++;
     }
 
-    /// <summary>Copies one core's chronological series into a new array (oldest -> newest).</summary>
+    /// <summary>Chronological timestamps aligned with the per-core series.</summary>
+    public long[] GetSampleTimes()
+    {
+        var result = new long[_count];
+        int start = (_head - _count + Capacity) % Capacity;
+        for (int i = 0; i < result.Length; i++) result[i] = _times[(start + i) % Capacity];
+        return result;
+    }
+
     public float[] GetSeries(int core)
     {
         if ((uint)core >= (uint)_series.Length) return [];
@@ -193,8 +203,9 @@ public sealed class MonitorEngine : IDisposable
             snapshot = snapshot with { Sequence = ++_sequence };
             if (!snapshot.IsEmpty)
             {
-                History.Append(ToHistorySample(snapshot));
-                CoreHistory.Append(snapshot.CpuPerCore);
+                var sample = ToHistorySample(snapshot);
+                History.Append(sample);
+                CoreHistory.Append(snapshot.CpuPerCore, sample.TimestampMs);
                 var top = BuildTopSet(snapshot);
                 if (top is not null) History.AppendTop(top);
             }
@@ -252,8 +263,9 @@ public sealed class MonitorEngine : IDisposable
     /// <summary>Appends a synthetic history frame without invoking the sampler (used to seed demo mode).</summary>
     public void AppendSeeded(in MonitorSnapshot snapshot)
     {
-        History.Append(ToHistorySample(snapshot));
-        CoreHistory.Append(snapshot.CpuPerCore);
+        var sample = ToHistorySample(snapshot);
+        History.Append(sample);
+        CoreHistory.Append(snapshot.CpuPerCore, sample.TimestampMs);
         var top = BuildTopSet(snapshot);
         if (top is not null) History.AppendTop(top);
     }

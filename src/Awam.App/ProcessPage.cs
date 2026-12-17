@@ -152,11 +152,13 @@ public sealed partial class ProcessPage : Component
 
     public const int VirtualizeThreshold = 100;
     public const float RowPitch = 34f;
-    const int Overscan = 12;
-    const int WindowChunk = 8;
+    // Keep the initial pass close to the default desktop viewport; each excess row also
+    // materializes its column nodes and may schedule a native icon decode.
+    const int Overscan = 5;
+    const int WindowChunk = 4;
 
     readonly State<int> _windowStart = new(0);
-    readonly State<int> _viewportRows = new(40);
+    readonly State<int> _viewportRows = new(18);
     readonly Ref<Element> _bodyRef = new();
     Action<ScrollEvent>? _onScroll;
     Action? _measureViewport;
@@ -166,7 +168,8 @@ public sealed partial class ProcessPage : Component
         if (count <= VirtualizeThreshold) return (0, count);
         int span = _viewportRows.Value + Overscan * 2 + WindowChunk;
         int from = Math.Clamp(_windowStart.Value, 0, Math.Max(0, count - span));
-        from -= from % WindowChunk;
+        // The scroll callback already rounds to chunks. Rounding the clamped tail again
+        // would leave the last few rows permanently in the bottom spacer.
         return (from, Math.Min(count, from + span));
     }
 
@@ -193,7 +196,9 @@ public sealed partial class ProcessPage : Component
         if (viewportHeight > 0)
         {
             int visible = (int)Math.Ceiling(viewportHeight / RowPitch);
-            if (visible > _viewportRows.Peek()) _viewportRows.Value = visible; // only grows: avoids resize ping-pong
+            // Grow immediately, but ignore small height fluctuations when shrinking.
+            int previous = _viewportRows.Peek();
+            if (visible > previous || visible + WindowChunk < previous) _viewportRows.Value = visible;
         }
     }
 

@@ -201,10 +201,7 @@ public sealed class AwamStore : IDisposable
         }
         else
         {
-            window.Hide();
-            if (_tray is not null) MacDock.SetMenuBarOnly(true);
-            SetMainWindowBackground(true);
-            TrimRenderMemory?.Invoke(true);
+            HideMainWindow(window);
         }
         return true;
     }
@@ -255,10 +252,7 @@ public sealed class AwamStore : IDisposable
             if (HostWindow is { IsClosed: false } window && window.IsVisible && window.WindowState != WindowState.Minimized)
             {
                 HideTrayCard();
-                window.Hide();
-                if (_tray is not null) MacDock.SetMenuBarOnly(true);
-                SetMainWindowBackground(true);
-                TrimRenderMemory?.Invoke(true);
+                HideMainWindow(window);
             }
             else
             {
@@ -677,6 +671,11 @@ public sealed class AwamStore : IDisposable
     {
         if (!StartHidden.Peek() || _tray is null || ShowWindowRequests != 0) return;
         if (HostWindow is not { IsClosed: false } window) return;
+        HideMainWindow(window);
+    }
+
+    void HideMainWindow(Window window)
+    {
         window.Hide();
         if (_tray is not null) MacDock.SetMenuBarOnly(true);
         SetMainWindowBackground(true);
