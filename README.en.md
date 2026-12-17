@@ -134,26 +134,26 @@ Performance gate budgets: PDH ≤ 12 ms / 512 B per sample; native sampler ≤ 6
 
 ### Windows client performance probe and stress runner
 
-The open-source probe lives in `tools/Awam.PerfProbe` (MIT, same as the project; no Argus code). It launches an isolated AWAM test instance (separate single-instance identifier, preference copy, `--no-history`) through AWAM's opt-in named-pipe adapter, and collects startup wall time, AWAM app snapshots, target process-tree CPU / GPU Engine / private bytes / working set / threads / handles, system CPU/memory and external window visibility/foreground state. Raw JSONL/CSV (including `frames.csv`, `navigation.csv`), `results.json` and an inline bar-chart HTML report are written under `artifacts/perf-probe/`. Default hidden mode does not take focus. `--visible` raises the test window and additionally records in-process AwAUI frame telemetry (observed FPS, frame interval P50/P95/P99, Build/Paint/Layout/Raster/Total ms, dropped frames) and navigation→first-rendered-frame latency; `--gpu` selects the D3D11 renderer (mutually exclusive with `--software`).
+The open-source probe lives in `tools/Awam.PerfProbe` (MIT, same as the project; no Argus code). It launches an isolated AWAM test instance (separate single-instance identifier, preference copy, `--no-history`) through AWAM's opt-in named-pipe adapter, and collects startup wall time, AWAM app snapshots or external process trees, target CPU / per-PID GPU Engine (Win32 PDH, no WMI) / private bytes / working set / threads / handles, system CPU/memory and external window visibility/foreground/size/title. Raw JSONL/CSV (`frames.csv`, `navigation.csv`, `wgc_frames.csv`), `results.json` and an inline bar-chart HTML report are written under `artifacts/perf-probe/`. Default hidden mode does not take focus. `--visible` raises/topmosts the test window and records AwAUI in-process frame telemetry (observed FPS, frame interval P50/P95/P99, Build/Paint/Layout/Raster/Total ms, dropped frames) plus navigation dispatch→first-rendered-frame latency; `--gpu` selects D3D11 (mutually exclusive with `--software`). **External WGC**: `Windows.Graphics.Capture` observes any visible target window (AWAM or an `external --exe ...` target such as Argus) for delivered frame cadence (`SystemRelativeTime`) plus a D3D11 staging-texture full-frame pixel hash for actual content-change FPS/interval, without injecting into the target.
 
 ```powershell
-# Baseline collection (demo data, hidden window); running the built exe directly gives cleaner exit codes
-dotnet build src/Awam.App/Awam.App.csproj -c Release
-dotnet run --project tools\Awam.PerfProbe -c Release -- collect --exe src\Awam.App\bin\Release\net10.0-windows\Awam.exe --demo --seconds 30 --out artifacts\perf-probe\baseline
+dotnet build Awam.slnx -c Release
+dotnet publish src\Awam.App\Awam.App.csproj -c Release -r win-x64 -p:PublishAot=true -p:SelfContained=true -o artifacts\perf-probe-target
 
-# Visible-window frame telemetry / navigation stress (12-15 s smoke; do not run while the desktop is in active use)
-dotnet run --project tools\Awam.PerfProbe -c Release -- collect --exe src\Awam.App\bin\Release\net10.0-windows\Awam.exe --demo --visible --seconds 12 --out artifacts\perf-probe\visible
-dotnet run --project tools\Awam.PerfProbe -c Release -- stress --exe src\Awam.App\bin\Release\net10.0-windows\Awam.exe --demo --visible --gpu --warmup 3 --seconds 12 --cycle-ms 250 --app-interval-ms 500 --out artifacts\perf-probe\stress
-
+# Visible-window collection: internal AwAUI frame telemetry + automatic external WGC
+dotnet run --project tools\Awam.PerfProbe -c Release -- collect --visible --demo --warmup 2 --seconds 12 --out artifacts\perf-probe\visible
+# Visible-window cyclic navigation stress (software / D3D11)
+dotnet run --project tools\Awam.PerfProbe -c Release -- stress --visible --demo --warmup 3 --seconds 15 --cycle-ms 250 --app-interval-ms 500 --out artifacts\perf-probe\stress
+dotnet run --project tools\Awam.PerfProbe -c Release -- stress --visible --gpu --demo --warmup 3 --seconds 12 --cycle-ms 250 --app-interval-ms 500 --out artifacts\perf-probe\stress-gpu
+# External target + WGC (pair Argus without an AWAM adapter; use --args=... when value starts with --)
+dotnet run --project tools\Awam.PerfProbe -c Release -- external --exe F:\gitlab\argus-benchmark\target\native-validation\argus-source-final\argus.exe "--args=--identifier dev.argus.taskmanager.test.pair --width 1280 --height 840 --stop-after 60" --warmup 3 --seconds 12 --out artifacts\perf-probe\external-argus
 # Alternating multi-pair A/B between two AWAM executables containing the probe adapter
 dotnet run --project tools\Awam.PerfProbe -c Release -- ab --base artifacts\base\Awam.exe --candidate artifacts\candidate\Awam.exe --pairs 5 --seconds 30 --demo --out artifacts\perf-probe\ab
-
-# Show options
-dotnet run --project tools\Awam.PerfProbe -c Release -- --help
 ```
 
-Keep OS, DPI, sampling interval, data source, renderer, and feature flags identical within an A/B set. Reports record system load, per-sample window state, executable SHA-256, raw runs, median/P95/peak/last and paired deltas for A/B; single-machine noise bars are not statistical-significance claims. **Still missing**: external WGC/framebuffer capture (frame metrics come from AWAM's in-process AwAUI `UIHost.FrameCompleted`; hidden runs produce 0 rendered frames), GPU hardware execution-only frame cost (reports provide UI frame work and per-process GPU Engine utilization without GPU timestamp queries), and Argus same-scenario external pairing (no shared automation protocol/external capture). App snapshot `gpuPercent` is AWAM's sampler value, neither the probe's per-process GPU counter nor frame rate. See [docs/PERF_PROBE_STRESS_REVIEW.md](docs/PERF_PROBE_STRESS_REVIEW.md).
+Keep OS/DPI, sampling interval, data source, renderer and feature flags identical within an A/B set; external cross-app comparisons also align window size, theme, language, live page and interaction script. Reports record system/process load, window visibility/foreground samples, executable SHA-256, internal-frame and WGC delivered/content-change metrics and paired deltas; single-machine short runs and A/B are directional evidence only, never statistical-significance or overall-winner claims. **Still missing**: GPU hardware execution-only frame cost (no GPU timestamp queries; reports provide UI frame work, external WGC cadence and per-process GPU Engine utilization); per-frame pixel diff cannot attribute CPU/GPU cost or catch sub-refresh transients and staging copy adds probe overhead; single-shot 12–15s external pairings do not cover Argus page navigation/fixtures or long-soak leaks. `--visible`/`external` raise and foreground a window; do not run while the desktop is in active use. See [docs/PERF_PROBE_STRESS_REVIEW.md](docs/PERF_PROBE_STRESS_REVIEW.md).
 
+## Architecture and data flow
 ## Architecture and data flow
 
 - **Core (`src/Awam.Core`)**: platform samplers (`WindowsSystemSampler`, `MacSystemSampler`, demo sampler), `MonitorEngine`, immutable `MonitorSnapshot`, `HistoryStore` + 30-day `HistoryJournal`, `LeakTracker`, `ProcessCatalog`, localization, formatting, preferences, and the dependency-free update client (WinHTTP + tiny JSON reader).

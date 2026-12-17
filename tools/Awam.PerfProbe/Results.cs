@@ -16,6 +16,12 @@ internal sealed class Options
         for (int i = 0; i < args.Length; i++)
         {
             if (!args[i].StartsWith("--", StringComparison.Ordinal)) continue;
+            int equals = args[i].IndexOf('=');
+            if (equals > 2)
+            {
+                result._values[args[i][..equals]] = args[i][(equals + 1)..];
+                continue;
+            }
             if (i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal)) result._values[args[i]] = args[++i];
             else result._flags.Add(args[i]);
         }
@@ -61,10 +67,30 @@ internal sealed class RunResult
     public int StressIntervalAcks { get; set; }
     public int StressAppIntervalMs { get; set; }
     public bool VisibleRequested { get; set; }
+    public bool External { get; set; }
+    public string WindowTitleAtStart { get; set; } = "";
     public bool GpuCountersAvailable { get; set; }
     public string GpuCountersReason { get; set; } = "";
     public List<FrameSample> Frames { get; set; } = [];
     public List<NavigationAck> NavigationAcks { get; set; } = [];
+    public bool WgcAvailable { get; set; }
+    public bool WgcDiffAvailable { get; set; }
+    public string WgcDiffError { get; set; } = "";
+    public string WgcReason { get; set; } = "";
+    public double WgcFirstFrameMs { get; set; }
+    public List<WgcFrameSample> WgcFrames { get; set; } = [];
+}
+
+internal sealed class WgcFrameSample
+{
+    public DateTimeOffset TimestampUtc { get; set; }
+    public double RelativeMs { get; set; }
+    public int Width { get; set; }
+    public int Height { get; set; }
+    public bool DiffAvailable { get; set; }
+    public bool Changed { get; set; }
+    public long ContentHash { get; set; }
+    public int NonZeroPixels { get; set; }
 }
 
 internal sealed class Sample
@@ -114,6 +140,8 @@ internal sealed class SystemSample
     public bool WindowMinimized { get; set; }
     public int WindowWidth { get; set; }
     public int WindowHeight { get; set; }
+    public long WindowHandle { get; set; }
+    public string WindowTitle { get; set; } = "";
     public ProcessMetric[] ProcessTree { get; set; } = [];
 }
 

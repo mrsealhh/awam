@@ -29,6 +29,20 @@ internal static class HtmlReport
         public double AvailMedMiB;
         public double TreeGpuMed;
         public double TreeGpuMax;
+        public bool WgcAvailable;
+        public bool WgcDiffAvailable;
+        public int WgcFrames;
+        public int WgcChangedFrames;
+        public double WgcFps;
+        public double WgcIntervalP50;
+        public double WgcIntervalP95;
+        public double WgcIntervalP99;
+        public double WgcChangedFps;
+        public double WgcChangedIntervalP50;
+        public double WgcChangedIntervalP95;
+        public double WgcChangedIntervalP99;
+        public double WgcFirstFrameMs;
+        public string WindowTitle = "";
         public int WindowSamples;
         public int WindowVisibleSamples;
         public int WindowForegroundSamples;
@@ -72,6 +86,14 @@ internal static class HtmlReport
         var navs = run.NavigationAcks;
         var appliedNavs = navs.Where(n => !n.TimedOut).ToList();
         var renderedNavs = navs.Where(n => n.Rendered && !n.TimedOut).ToList();
+        var wgcFrames = run.WgcFrames.OrderBy(f => f.RelativeMs).ToList();
+        var wgcIntervals = new List<double>();
+        for (int i = 1; i < wgcFrames.Count; i++) wgcIntervals.Add(Math.Max(0, wgcFrames[i].RelativeMs - wgcFrames[i - 1].RelativeMs));
+        double wgcSpanSec = wgcFrames.Count > 1 ? (wgcFrames[^1].RelativeMs - wgcFrames[0].RelativeMs) / 1000.0 : 0;
+        var wgcChangedFrames = wgcFrames.Where(f => f.DiffAvailable && f.Changed).ToList();
+        var wgcChangedIntervals = new List<double>();
+        for (int i = 1; i < wgcChangedFrames.Count; i++) wgcChangedIntervals.Add(Math.Max(0, wgcChangedFrames[i].RelativeMs - wgcChangedFrames[i - 1].RelativeMs));
+        double wgcChangedSpanSec = wgcChangedFrames.Count > 1 ? (wgcChangedFrames[^1].RelativeMs - wgcChangedFrames[0].RelativeMs) / 1000.0 : 0;
         var lastTree = sys.Count > 0 ? sys[^1].ProcessTree : run.Metrics;
         return new RunMetrics
         {
@@ -93,6 +115,20 @@ internal static class HtmlReport
             AvailMedMiB = Median(sys.Select(s => (double)s.AvailableMemoryBytes / 1048576.0)) ?? 0,
             TreeGpuMed = Median(treeGpu) ?? 0,
             TreeGpuMax = treeGpu.Length > 0 ? treeGpu.Max() : 0,
+            WgcAvailable = run.WgcAvailable,
+            WgcDiffAvailable = wgcFrames.Any(f => f.DiffAvailable),
+            WgcFrames = wgcFrames.Count,
+            WgcChangedFrames = wgcChangedFrames.Count,
+            WgcFps = wgcSpanSec > 0.001 ? (wgcFrames.Count - 1) / wgcSpanSec : 0,
+            WgcIntervalP50 = Median(wgcIntervals) ?? 0,
+            WgcIntervalP95 = Percentile(wgcIntervals, 0.95) ?? 0,
+            WgcIntervalP99 = Percentile(wgcIntervals, 0.99) ?? 0,
+            WgcChangedFps = wgcChangedSpanSec > 0.001 ? (wgcChangedFrames.Count - 1) / wgcChangedSpanSec : 0,
+            WgcChangedIntervalP50 = Median(wgcChangedIntervals) ?? 0,
+            WgcChangedIntervalP95 = Percentile(wgcChangedIntervals, 0.95) ?? 0,
+            WgcChangedIntervalP99 = Percentile(wgcChangedIntervals, 0.99) ?? 0,
+            WgcFirstFrameMs = run.WgcFirstFrameMs,
+            WindowTitle = sys.LastOrDefault(s => !string.IsNullOrEmpty(s.WindowTitle))?.WindowTitle ?? "",
             WindowSamples = sys.Count,
             WindowVisibleSamples = sys.Count(s => s.WindowVisible),
             WindowForegroundSamples = sys.Count(s => s.WindowForeground),
@@ -132,10 +168,10 @@ internal static class HtmlReport
         string ab = report.Mode == "ab" ? BuildAbSection(report, metrics) : "";
         string missing = $"""
             <section class="card"><h2>口径、缺测与边界 / Metrics, missing items &amp; limits</h2>
-            <div class="note"><b>外部 WGC/截屏抓帧：未接入。</b> {Esc(report.Wgc.Reason)}</div>
+            <div class="note" style="{(report.Wgc.Available ? "border-left-color:#10b981;background:#0f1b17;color:#cfe9df" : "")}"><b>外部 WGC 抓帧：{(report.Wgc.Available ? "已采集" : "本轮未采集/不可用")}。</b> {Esc(report.Wgc.Reason)}</div>
             <div class="note" style="margin-top:8px"><b>GPU 硬件执行级单帧耗时：缺测。</b> {Esc(report.GpuFrameCost.Reason)}</div>
             <div class="note" style="margin-top:8px"><b>逐进程 GPU engine counters：{(report.GpuCounters.Available ? "已采集" : "缺测")}。</b> {Esc(report.GpuCounters.Reason)}</div>
-            <p class="muted">探针 v{esc(report.ProbeVersion)} 采集启动 wall time、AWAM 应用快照、目标进程树 CPU/GPU/Private/WorkingSet/线程/句柄、系统 CPU/内存；<code>--visible</code> 时额外采集 AWAM 进程内 AwAUI 帧遥测（FPS、帧间隔 P50/P95/P99、Build/Paint/Layout/Raster/Total 工作耗时、DroppedFrames）与导航 ack 的调度/渲染延迟。默认隐藏窗口不产生渲染帧，只验证后台采样与调度。绝对数值受机器后台负载、OS/DPI、renderer 与数据源影响；A/B 为单机交替配对结果，不构成统计显著性结论；Argus 同场景外部配对仍未实现。</p></section>
+            <p class="muted">探针 v{esc(report.ProbeVersion)} 采集启动 wall time、AWAM 应用快照或外部目标进程树、CPU/GPU Engine/Private/WorkingSet/线程/句柄、系统 CPU/内存、外部窗口可见/前台状态；<code>--visible</code> 额外采集 AWAM 进程内 AwAUI 帧遥测（FPS、帧间隔 P50/P95/P99、Build/Paint/Layout/Raster/Total 工作耗时、DroppedFrames）与导航 ack 调度/渲染延迟；<code>Windows.Graphics.Capture</code> 对任意可见目标窗口（AWAM / external 任意 EXE 如 Argus）采集外部 WGC 帧与 SystemRelativeTime 间隔；<code>external</code> 模式支持无适配器同机配对。绝对数值受机器后台负载、OS/DPI、renderer、窗口尺寸与数据源影响；A/B 与跨应用对比为单机方向性结果，不构成统计显著性结论。</p></section>
             """;
         string json = JsonSerializer.Serialize(report, JsonOptions.Compact).Replace("</", "<\\/");
         string rows = table;
@@ -165,17 +201,21 @@ internal static class HtmlReport
         string frameText = m.Frames > 0
             ? $"{m.Fps:0.0} FPS · 帧间隔 P50/P95/P99 {m.FrameIntervalP50:0.0}/{m.FrameIntervalP95:0.0}/{m.FrameIntervalP99:0.0} ms · 帧总耗时 P50/P95 {m.FrameTotalP50:0.00}/{m.FrameTotalP95:0.00} ms · 丢弃峰值 {m.DroppedMax}"
             : "未产生可见渲染帧（隐藏窗口）";
+        string wgcText = m.WgcFrames > 0
+            ? $"WGC 交付 {m.WgcFps:0.0} FPS（{m.WgcFrames} 帧，间隔 P95 {m.WgcIntervalP95:0.0} ms）；内容变化 {m.WgcChangedFps:0.0} FPS（{m.WgcChangedFrames} 帧，变化间隔 P50/P95/P99 {m.WgcChangedIntervalP50:0.0}/{m.WgcChangedIntervalP95:0.0}/{m.WgcChangedIntervalP99:0.0} ms）{(m.WgcDiffAvailable ? "" : "；像素差分不可用")}"
+            : "WGC 未采集到帧：" + run.WgcReason;
         string navText = run.NavigationAcks.Count > 0
             ? $"调度 P50/P95 {m.NavDispatchP50:0.0}/{m.NavDispatchP95:0.0} ms · 导航→首帧渲染 P50/P95 {m.NavRenderP50:0.0}/{m.NavRenderP95:0.0} ms · 端到端 P50/P95 {m.NavTotalP50:0.0}/{m.NavTotalP95:0.0} ms"
             : "无导航 ack";
         string note = run.VisibleRequested
-            ? "说明：可见窗口压测通过命名管道适配器发送页面导航；可见窗口 ack 在 AwAUI 下一帧 Rendered 完成后触发，延迟包含调度与渲染。帧指标来自 AwAUI UIHost.FrameCompleted 进程内遥测；外部 WGC 抓帧与 GPU 硬件执行级单帧耗时仍未接入。"
+            ? "说明：可见窗口压测通过命名管道适配器发送页面导航；可见窗口 ack 在 AwAUI 下一帧 Rendered 完成后触发，延迟包含调度与渲染。内部帧指标来自 AwAUI UIHost.FrameCompleted 进程内遥测；外部 WGC 帧由 Windows.Graphics.Capture 独立观察同一窗口（SystemRelativeTime，不复制像素）。GPU 硬件执行级单帧耗时仍缺测。"
             : "说明：页面切换通过 AWAM 受控命名管道测试适配器在隐藏窗口下调度；隐藏窗口不产生渲染帧，导航延迟只反映命名管道→UI 调度，不能代表可见窗口 FPS/交互耗时。使用 --visible 采集可见窗口帧与导航→首帧数据。";
         return $"""
             <section class="card"><h2>压测：{windowMode}页面轮切 / Stress navigation</h2>
             <p>应用采样间隔请求：<b>{run.StressAppIntervalMs} ms</b>（确认 {run.StressIntervalAcks} 次） · 导航命令发送：<b>{run.StressCommandsSent}</b> · 非超时 ack：<b>{m.NavAckCount}</b>（其中渲染确认 {m.NavRenderedCount}，超时 {m.NavTimedOut}） · 收到应用快照：<b>{run.PipeSnapshots}</b> · 测量样本：<b>{m.Samples}</b> · 退出码：<b>{run.ExitCode?.ToString(CultureInfo.InvariantCulture) ?? "—"}</b></p>
             <p>导航延迟：{navText}</p>
             <p>帧：{frameText}</p>
+            <p>外部抓帧：{wgcText}</p>
             <p class="muted">{note}</p></section>
             """;
     }
@@ -207,6 +247,15 @@ internal static class HtmlReport
         {
             sb.Append(GroupedChart("目标进程树 GPU Engine 利用率 % (中位 / 峰值)", labels,
                 report.Runs.Select(r => metrics[r].TreeGpuMed).ToArray(), report.Runs.Select(r => metrics[r].TreeGpuMax).ToArray(), "GPU median", "GPU peak", "0.00"));
+        }
+        if (report.Runs.Any(r => metrics[r].WgcFrames > 0))
+        {
+            sb.Append(Chart("WGC 交付帧 FPS（合成器节拍）", labels, report.Runs.Select(r => metrics[r].WgcFps).ToArray(), colors, "fps", "0.0"));
+            sb.Append(Chart("WGC 内容变化 FPS（像素差分）", labels, report.Runs.Select(r => metrics[r].WgcChangedFps).ToArray(), colors, "fps", "0.0"));
+            sb.Append(GroupedChart("内部宿主帧 FPS / WGC 内容变化 FPS", labels,
+                report.Runs.Select(r => metrics[r].Fps).ToArray(), report.Runs.Select(r => metrics[r].WgcChangedFps).ToArray(), "Internal AwAUI host frames", "WGC content-changed frames", "0.0"));
+            sb.Append(GroupedChart("内部帧间隔 P95 / WGC 内容变化间隔 P95 (ms)", labels,
+                report.Runs.Select(r => metrics[r].FrameIntervalP95).ToArray(), report.Runs.Select(r => metrics[r].WgcChangedIntervalP95).ToArray(), "Internal interval P95", "WGC changed interval P95", "0.0"));
         }
         sb.Append("</div>");
         return sb.ToString();
@@ -271,16 +320,20 @@ internal static class HtmlReport
     static string BuildSummaryTable(AggregateReport report, Dictionary<RunResult, RunMetrics> metrics)
     {
         var sb = new StringBuilder();
-        sb.Append("<div style=\"overflow-x:auto\"><table><tr><th>运行</th><th>窗口</th><th>窗口状态（采样）</th><th>启动 ms</th><th>样本 / 快照 / 帧</th><th>App CPU 中位 %</th><th>采样耗时 中位 / P95 ms</th><th>帧 FPS / 间隔P95 / 总耗时P95 ms</th><th>目标树 CPU 中位 / 峰值 %</th><th>目标树 GPU 中位 / 峰值 %</th><th>Private 中位 / 末次 MiB</th><th>Working Set 中位 / 末次 MiB</th><th>线程 / 句柄峰值</th><th>系统忙碌中位 %</th><th>可用内存中位 MiB</th><th>退出码</th><th>SHA-256</th></tr>");
+        sb.Append("<div style=\"overflow-x:auto\"><table><tr><th>运行</th><th>窗口</th><th>窗口状态（采样）</th><th>启动 ms</th><th>样本 / 快照 / 帧</th><th>App CPU 中位 %</th><th>采样耗时 中位 / P95 ms</th><th>内部帧 FPS / 间隔P95 / 总耗时P95 ms</th><th>WGC 交付FPS / 内容变化FPS / 变化间隔P95 ms</th><th>目标树 CPU 中位 / 峰值 %</th><th>目标树 GPU 中位 / 峰值 %</th><th>Private 中位 / 末次 MiB</th><th>Working Set 中位 / 末次 MiB</th><th>线程 / 句柄峰值</th><th>系统忙碌中位 %</th><th>可用内存中位 MiB</th><th>退出码</th><th>SHA-256</th></tr>");
         foreach (var run in report.Runs)
         {
             var m = metrics[run];
             string name = $"{Esc(run.Label)}" + (run.Pair is null ? "" : $" <span class=\"muted\">#{run.Pair} {Esc(run.Side ?? "")}</span>");
             string sha = run.ExecutableSha256.Length > 12 ? run.ExecutableSha256[..12] + "…" : run.ExecutableSha256;
             string frameCell = m.Frames > 0 ? $"{m.Fps:0.0} / {m.FrameIntervalP95:0.0} / {m.FrameTotalP95:0.00}" : "—";
+            string wgcCell = m.WgcFrames > 0 ? $"{m.WgcFps:0.0} / {m.WgcChangedFps:0.0} / {m.WgcChangedIntervalP95:0.0}" : "—";
             string gpuCell = run.GpuCountersAvailable ? $"{m.TreeGpuMed:0.00} / {m.TreeGpuMax:0.00}" : "—";
-            string windowCell = m.WindowVisibleSamples == 0 ? "隐藏" : $"可见 {m.WindowVisibleSamples}/{m.WindowSamples} · 前台 {m.WindowForegroundSamples}/{m.WindowSamples}" + (m.WindowWidth > 0 ? $" · {m.WindowWidth}×{m.WindowHeight}" : "");
-            sb.Append($"<tr><td>{name}</td><td>{(run.VisibleRequested ? "可见" : "隐藏")}</td><td>{windowCell}</td><td>{m.StartupMs:0.0}</td><td>{m.Samples} / {m.PipeSnapshots} / {m.Frames}</td><td>{m.AppCpuMed:0.00}</td><td>{m.SampleMsMed:0.000} / {m.SampleMsP95:0.000}</td><td>{frameCell}</td><td>{m.TreeCpuMed:0.00} / {m.TreeCpuMax:0.00}</td><td>{gpuCell}</td><td>{m.PrivateMedMiB:0.0} / {m.PrivateLastMiB:0.0}</td><td>{m.WsMedMiB:0.0} / {m.WsLastMiB:0.0}</td><td>{m.ThreadsMax} / {m.HandlesMax}</td><td>{m.SysBusyMed:0.00}</td><td>{m.AvailMedMiB:0}</td><td>{run.ExitCode?.ToString(CultureInfo.InvariantCulture) ?? "—"}</td><td><code title=\"{Esc(run.ExecutableSha256)}\">{Esc(sha)}</code></td></tr>");
+            string windowCell = m.WindowVisibleSamples == 0 ? (run.External ? "外部(无可见窗口)" : "隐藏") : $"可见 {m.WindowVisibleSamples}/{m.WindowSamples} · 前台 {m.WindowForegroundSamples}/{m.WindowSamples}" + (m.WindowWidth > 0 ? $" · {m.WindowWidth}×{m.WindowHeight}" : "");
+            string titleAttr = m.WindowTitle.Length > 0 ? $" title=\"{Esc(m.WindowTitle)}\"" : "";
+            string modeCell = run.External ? "外部" : (run.VisibleRequested ? "可见" : "隐藏");
+            string samplesCell = run.External ? $"{m.Samples} 系统样本 / WGC {m.WgcFrames}" : $"{m.Samples} / {m.PipeSnapshots} / {m.Frames}";
+            sb.Append($"<tr><td>{name}</td><td>{modeCell}</td><td{titleAttr}>{windowCell}</td><td>{m.StartupMs:0.0}</td><td>{samplesCell}</td><td>{m.AppCpuMed:0.00}</td><td>{m.SampleMsMed:0.000} / {m.SampleMsP95:0.000}</td><td>{frameCell}</td><td>{wgcCell}</td><td>{m.TreeCpuMed:0.00} / {m.TreeCpuMax:0.00}</td><td>{gpuCell}</td><td>{m.PrivateMedMiB:0.0} / {m.PrivateLastMiB:0.0}</td><td>{m.WsMedMiB:0.0} / {m.WsLastMiB:0.0}</td><td>{m.ThreadsMax} / {m.HandlesMax}</td><td>{m.SysBusyMed:0.00}</td><td>{m.AvailMedMiB:0}</td><td>{run.ExitCode?.ToString(CultureInfo.InvariantCulture) ?? "—"}</td><td><code title=\"{Esc(run.ExecutableSha256)}\">{Esc(sha)}</code></td></tr>");
         }
         sb.Append("</table></div>");
         return sb.ToString();

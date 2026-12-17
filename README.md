@@ -642,25 +642,24 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\perf-gate.ps1 -Confi
 
 ### Windows 客户端性能探针与压测
 
-开源探针位于 `tools\Awam.PerfProbe`（MIT，与主项目相同；不包含 Argus 源码）。它通过 AWAM 内置的可选命名管道适配器启动隔离测试实例（独立单实例标识、偏好副本、`--no-history`），采集启动 wall time、AWAM 应用快照、目标进程树 CPU / GPU Engine / Private Bytes / 工作集 / 线程 / 句柄、系统 CPU / 内存和外部窗口可见/前台状态；输出 JSONL/CSV（含 `frames.csv`、`navigation.csv`）、`results.json` 与近黑柱状图 HTML 到 `artifacts\perf-probe\`。默认隐藏窗口不抢焦点；加 `--visible` 会置前测试窗口并额外采集 AwAUI 进程内帧遥测（FPS、帧间隔 P50/P95/P99、Build/Paint/Layout/Raster/Total 耗时、DroppedFrames）与导航→首帧延迟；`--gpu` 使用 D3D11 渲染路径（与 `--software` 互斥）。
+开源探针位于 `tools\Awam.PerfProbe`（MIT，与主项目相同；不包含 Argus 源码）。它通过 AWAM 内置可选命名管道适配器启动隔离测试实例（独立单实例标识、偏好副本、`--no-history`），采集启动 wall time、AWAM 应用快照或外部目标进程树、CPU / 逐进程 GPU Engine（Win32 PDH，无 WMI）/ Private Bytes / 工作集 / 线程 / 句柄、系统 CPU / 内存、外部窗口可见/前台/尺寸/标题；输出 JSONL/CSV（含 `frames.csv`、`navigation.csv`、`wgc_frames.csv`）、`results.json` 与内嵌柱状图 HTML 到 `artifacts\perf-probe\`。默认隐藏窗口不抢焦点；`--visible` 置前测试窗口并采集 AwAUI 进程内帧遥测（FPS、帧间隔 P50/P95/P99、Build/Paint/Layout/Raster/Total 耗时、丢弃帧）与导航“调度→首帧渲染”延迟；`--gpu` 选择 D3D11（与 `--software` 互斥）。**外部 WGC**：通过 `Windows.Graphics.Capture` 对任意可见目标窗口（AWAM 或 `external --exe ...` 启动的 Argus 等）采集交付帧节拍（`SystemRelativeTime`），并用 D3D11 staging texture 全帧像素哈希计算“内容变化帧”FPS/间隔，不注入目标进程。
 
 ```powershell
-# 基础采集（默认演示数据、隐藏窗口）；直接运行构建产物 exe 退出码更干净
-dotnet build src\Awam.App\Awam.App.csproj -c Release
-dotnet run --project tools\Awam.PerfProbe -c Release -- collect --exe src\Awam.App\bin\Release\net10.0-windows\Awam.exe --demo --seconds 30 --out artifacts\perf-probe\baseline
+dotnet build Awam.slnx -c Release
+dotnet publish src\Awam.App\Awam.App.csproj -c Release -r win-x64 -p:PublishAot=true -p:SelfContained=true -o artifacts\perf-probe-target
 
-# 可见窗口帧遥测 / 页面轮切压测（12–15s 足够冒烟；请勿在正在使用的桌面运行）
-dotnet run --project tools\Awam.PerfProbe -c Release -- collect --exe src\Awam.App\bin\Release\net10.0-windows\Awam.exe --demo --visible --seconds 12 --out artifacts\perf-probe\visible
-dotnet run --project tools\Awam.PerfProbe -c Release -- stress --exe src\Awam.App\bin\Release\net10.0-windows\Awam.exe --demo --visible --gpu --warmup 3 --seconds 12 --cycle-ms 250 --app-interval-ms 500 --out artifacts\perf-probe\stress
-
+# 可见窗口采集：内部 AwAUI 帧遥测 + 自动外部 WGC
+dotnet run --project tools\Awam.PerfProbe -c Release -- collect --visible --demo --warmup 2 --seconds 12 --out artifacts\perf-probe\visible
+# 可见窗口轮切压测（软件 / D3D11）
+dotnet run --project tools\Awam.PerfProbe -c Release -- stress --visible --demo --warmup 3 --seconds 15 --cycle-ms 250 --app-interval-ms 500 --out artifacts\perf-probe\stress
+dotnet run --project tools\Awam.PerfProbe -c Release -- stress --visible --gpu --demo --warmup 3 --seconds 12 --cycle-ms 250 --app-interval-ms 500 --out artifacts\perf-probe\stress-gpu
+# 外部目标 + WGC（无 AWAM 适配器也能测 Argus；值以 -- 开头时用 --args=...）
+dotnet run --project tools\Awam.PerfProbe -c Release -- external --exe F:\gitlab\argus-benchmark\target\native-validation\argus-source-final\argus.exe "--args=--identifier dev.argus.taskmanager.test.pair --width 1280 --height 840 --stop-after 60" --warmup 3 --seconds 12 --out artifacts\perf-probe\external-argus
 # 多轮交替 A/B（两个带探针适配器的 AWAM exe）
 dotnet run --project tools\Awam.PerfProbe -c Release -- ab --base artifacts\base\Awam.exe --candidate artifacts\candidate\Awam.exe --pairs 5 --seconds 30 --demo --out artifacts\perf-probe\ab
-
-# 查看参数
-dotnet run --project tools\Awam.PerfProbe -c Release -- --help
 ```
 
-同一 A/B 组应保持 OS/DPI、采样间隔、数据源、渲染后端和功能开关相同。报告记录机器负载、每样本窗口状态、可执行文件 SHA-256、原始数据与 median/P95/峰值/末次值；A/B 给出逐对差值与中位差值，但单机噪声范围内不作统计显著性结论。**仍缺测**：外部 WGC/截屏抓帧（帧指标来自 AWAM 进程内 AwAUI UIHost.FrameCompleted；隐藏窗口 0 渲染帧）、GPU 硬件执行级单帧耗时（提供 UI 帧工作耗时与逐进程 GPU Engine 利用率，无 GPU timestamp query）、Argus 同场景外部配对（无共同自动化协议/外部抓帧）。应用快照 `gpuPercent` 是 AWAM 自身采样值，不等于探针的逐进程 GPU 计数器或帧率。详见 [docs/PERF_PROBE_STRESS_REVIEW.md](docs/PERF_PROBE_STRESS_REVIEW.md)。
+同一 A/B 组应保持 OS/DPI、采样间隔、数据源、渲染后端与功能开关一致；`external` 跨应用对比还需对齐窗口尺寸/主题/语言/实时页面与交互脚本。报告记录系统/进程负载、窗口可见/前台样本、可执行文件 SHA-256、内部帧与 WGC 交付/内容变化指标、逐对差值；单机短跑与 A/B 只作方向性证据，不宣称统计显著或全面胜出。**仍明确缺测**：GPU 硬件执行级单帧耗时（无 GPU timestamp query，仅提供 UI 帧工作耗时、WGC 外部节拍与逐进程 GPU Engine 利用率）；WGC 每帧像素差分无法归因 CPU/GPU 或捕获亚刷新瞬态，且 staging 拷贝会增加探针自身负载；单次 12–15s 外部配对不覆盖 Argus 页面导航/fixture，也不构成小时级泄漏结论。`--visible`/`external` 会短暂置顶并抢焦点，请勿在正在使用的桌面运行。详见 [docs/PERF_PROBE_STRESS_REVIEW.md](docs/PERF_PROBE_STRESS_REVIEW.md)。
 
 > 若在自动化脚本里通过 `dotnet run` 管道读取 stderr，本机 .NET 主机偶尔会输出与业务无关的噪声；直接运行构建产物 exe 可得到干净的退出码 0。GitHub Actions（`.github/workflows/ci.yml`）在 `windows-latest` 上执行同样的构建/测试/门禁/截图，并独立发布 NativeAOT `Awam.exe` artifact；多平台工作流 `.github/workflows/platforms.yml` 在 Windows / Ubuntu / macOS runner 上构建 `Awam.exe`、`Awam-linux-x64.tar.gz` 与 macOS `.app` 压缩包。
 

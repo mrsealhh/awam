@@ -22,6 +22,7 @@ internal sealed class StressPlan
 
 internal static class Program
 {
+    [STAThread]
     static int Main(string[] args)
     {
         try
@@ -35,6 +36,7 @@ internal static class Program
                 "collect" => Collect(options),
                 "ab" => Compare(options),
                 "stress" => Stress(options),
+                "external" => External(options),
                 _ => throw new ArgumentException($"Unknown command '{args[0]}'. Use --help."),
             };
         }
@@ -98,6 +100,167 @@ internal static class Program
         WriteAggregateReport(outDir, [run], "stress");
         Console.WriteLine($"Stress complete: {run.StressCommandsSent} navigation commands sent, {run.StressAcks} acknowledged, {run.Samples.Count} app samples. Report: {Path.Combine(outDir, "report.html")}");
         return 0;
+    }
+
+    static int External(Options options)
+    {
+        string exe = Path.GetFullPath(options.Required("--exe"));
+        string args = options.Get("--args", "");
+        string label = options.Get("--label", Path.GetFileNameWithoutExtension(exe));
+        string outDir = Path.GetFullPath(options.Get("--out", Path.Combine("artifacts", "perf-probe", "external-" + DateTime.Now.ToString("yyyy-MM-dd-HHmmss", CultureInfo.InvariantCulture))));
+        var run = RunExternalScenario(exe, args, label, outDir,
+            options.Number("--seconds", 12, 1, 3600), (int)options.Number("--warmup", 3, 0, 300),
+            (int)options.Number("--interval-ms", 1000, 250, 10000), options.Flag("--isolate-profile"));
+        WriteAggregateReport(outDir, [run], "external");
+        Console.WriteLine($"External captured {run.WgcFrames.Count} WGC frames; reason: {run.WgcReason}. Report: {Path.Combine(outDir, "report.html")}");
+        return 0;
+    }
+
+    static RunResult RunExternalScenario(string exe, string args, string label, string outDir, double seconds, int warmup, int intervalMs, bool isolateProfile)
+    {
+        if (!File.Exists(exe)) throw new FileNotFoundException("External executable not found.", exe);
+        Directory.CreateDirectory(outDir);
+        string? profile = null;
+        if (isolateProfile)
+        {
+            profile = Path.Combine(outDir, "profile");
+            Directory.CreateDirectory(profile);
+        }
+        var psi = new ProcessStartInfo(exe, args)
+        {
+            WorkingDirectory = Path.GetDirectoryName(exe)!,
+            UseShellExecute = false,
+            CreateNoWindow = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        };
+        if (profile is not null)
+        {
+            psi.Environment["LOCALAPPDATA"] = profile;
+            psi.Environment["APPDATA"] = profile;
+        }
+        var launchUtc = DateTimeOffset.UtcNow;
+        var swStart = Stopwatch.StartNew();
+        using var process = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start external executable.");
+        Task<string> stdout = process.StandardOutput.ReadToEndAsync();
+        Task<string> stderr = process.StandardError.ReadToEndAsync();
+        DateTimeOffset? visibleAt = null;
+        long hwnd = 0;
+        string windowTitle = "";
+        var waitUntil = DateTimeOffset.UtcNow.AddSeconds(45);
+        while (DateTimeOffset.UtcNow < waitUntil && !process.HasExited)
+        {
+            var w = WindowMetrics.Read(process.Id);
+            if (w.Visible && w.Width >= 200 && w.Height >= 160)
+            {
+                visibleAt = DateTimeOffset.UtcNow;
+                hwnd = w.Handle;
+                windowTitle = w.Title;
+                break;
+            }
+            Thread.Sleep(50);
+        }
+        if (visibleAt is null)
+        {
+            bool exited = process.HasExited;
+            int? code = exited ? process.ExitCode : null;
+            string err = "";
+            if (exited) { try { err = stderr.GetAwaiter().GetResult(); } catch { } }
+            if (!exited) { try { process.Kill(true); } catch { } }
+            throw new TimeoutException($"External target did not show a visible top-level window within 45s (args='{args}', exited={exited}, exitCode={code}, stderr={err.Replace("\r", " ").Replace("\n", " ")})");
+        }
+        double startupMs = (visibleAt.Value - launchUtc).TotalMilliseconds;
+        WindowMetrics.BringToForeground(hwnd);
+        Thread.Sleep(250);
+        var settledWindow = WindowMetrics.Read(process.Id);
+        if (settledWindow.Visible && settledWindow.Handle != 0)
+        {
+            hwnd = settledWindow.Handle;
+            windowTitle = settledWindow.Title;
+        }
+        using var tree = new ProcessTreeSampler(process.Id);
+        using var gpuSampler = new PdhGpuSampler();
+        using var wgc = new WgcWindowCapture(hwnd);
+        var gpuByPid = new Dictionary<int, double>();
+        var run = new RunResult
+        {
+            Label = label,
+            Executable = exe,
+            ExecutableSha256 = Sha256(exe),
+            ProcessId = process.Id,
+            StartedAtUtc = visibleAt.Value,
+            StartupMs = startupMs,
+            VisibleRequested = true,
+            External = true,
+            GpuRequested = true,
+            IntervalMs = intervalMs,
+            DurationSeconds = seconds,
+            WarmupSeconds = warmup,
+            GpuCountersAvailable = gpuSampler.IsAvailable,
+            GpuCountersReason = gpuSampler.Reason,
+            WgcAvailable = wgc.IsAvailable,
+            WgcReason = wgc.Reason,
+            WindowTitleAtStart = windowTitle,
+        };
+        SystemMetrics.Reset();
+        var deadline = visibleAt.Value.AddSeconds(warmup + seconds);
+        var nextTree = DateTimeOffset.MinValue;
+        while (DateTimeOffset.UtcNow < deadline && !process.HasExited)
+        {
+            if (DateTimeOffset.UtcNow >= nextTree)
+            {
+                var processes = tree.Sample();
+                if (gpuSampler.IsAvailable) _ = gpuSampler.Sample(gpuByPid, out _);
+                foreach (var proc in processes) proc.GpuPercent = gpuByPid.TryGetValue(proc.ProcessId, out double gpuValue) ? gpuValue : 0;
+                run.Metrics = processes;
+                var system = SystemMetrics.Read();
+                var window = WindowMetrics.Read(process.Id);
+                system.WindowVisible = window.Visible;
+                system.WindowForeground = window.Foreground;
+                system.WindowMinimized = window.Minimized;
+                system.WindowWidth = window.Width;
+                system.WindowHeight = window.Height;
+                system.WindowHandle = window.Handle;
+                system.WindowTitle = window.Title;
+                system.ProcessTree = processes;
+                system.ProcessCount = processes.Length;
+                system.ThreadCount = processes.Sum(x => x.ThreadCount);
+                system.HandleCount = processes.Sum(x => Math.Max(0, x.HandleCount));
+                run.SystemSamples.Add(system);
+                nextTree = DateTimeOffset.UtcNow.AddMilliseconds(intervalMs);
+            }
+            Thread.Sleep(100);
+        }
+        run.EndedAtUtc = DateTimeOffset.UtcNow;
+        run.Metrics = tree.Sample();
+        try
+        {
+            if (!process.HasExited)
+            {
+                process.CloseMainWindow();
+                if (!process.WaitForExit(2500))
+                {
+                    process.Kill(true);
+                    process.WaitForExit(3000);
+                }
+            }
+        }
+        catch { try { if (!process.HasExited) process.Kill(true); } catch { } }
+        run.ExitCode = process.HasExited ? process.ExitCode : null;
+        run.StandardOutput = stdout.GetAwaiter().GetResult();
+        run.StandardError = stderr.GetAwaiter().GetResult();
+        var warmupEnd = visibleAt.Value.AddSeconds(warmup);
+        var allWgcFrames = wgc.GetFrames();
+        run.WgcFrames = allWgcFrames.Where(f => f.TimestampUtc >= warmupEnd).OrderBy(f => f.RelativeMs).ToList();
+        run.WgcDiffAvailable = run.WgcFrames.Any(f => f.DiffAvailable);
+        run.WgcDiffError = wgc.DiffError;
+        if (run.WgcFrames.Count > 0)
+            run.WgcFirstFrameMs = (run.WgcFrames[0].TimestampUtc - visibleAt.Value).TotalMilliseconds;
+        run.WgcReason = wgc.IsAvailable
+            ? wgc.Reason + $" firstFrameFromVisible={(run.WgcFrames.Count > 0 ? run.WgcFirstFrameMs.ToString("0.0", CultureInfo.InvariantCulture) : "n/a")}ms contentDiff={(run.WgcDiffAvailable ? "available" : "unavailable")}{(run.WgcDiffError.Length > 0 ? " (" + run.WgcDiffError + ")" : "")}"
+            : wgc.Reason;
+        File.WriteAllText(Path.Combine(outDir, "run.json"), JsonSerializer.Serialize(run, JsonOptions.Indented), new UTF8Encoding(false));
+        return run;
     }
 
     static RunResult RunScenario(string exe, string label, string outDir, double seconds, int warmup, int intervalMs, bool demo, bool gpu, bool visible, StressPlan? stress = null)
@@ -223,6 +386,9 @@ internal static class Program
         var nextNavigate = DateTimeOffset.UtcNow.AddSeconds(warmup);
         int pageIndex = 0;
         long navId = 0;
+        WgcWindowCapture? wgc = null;
+        bool wgcAttempted = false;
+        string wgcReason = "";
         if (stress is not null)
         {
             run.StressAppIntervalMs = stress.AppIntervalMs;
@@ -230,6 +396,17 @@ internal static class Program
         }
         while (DateTimeOffset.UtcNow < deadline && !process.HasExited)
         {
+            if (wgc is null && !wgcAttempted)
+            {
+                var wnow = WindowMetrics.Read(process.Id);
+                if (wnow.Visible && wnow.Handle != 0)
+                {
+                    wgcAttempted = true;
+                    var capture = new WgcWindowCapture(wnow.Handle);
+                    wgcReason = capture.Reason;
+                    if (capture.IsAvailable) wgc = capture; else capture.Dispose();
+                }
+            }
             if (DateTimeOffset.UtcNow >= nextTree)
             {
                 var processes = tree.Sample();
@@ -243,6 +420,8 @@ internal static class Program
                 system.WindowMinimized = window.Minimized;
                 system.WindowWidth = window.Width;
                 system.WindowHeight = window.Height;
+                system.WindowHandle = window.Handle;
+                system.WindowTitle = window.Title;
                 system.ProcessTree = processes;
                 system.ProcessCount = processes.Length;
                 system.ThreadCount = processes.Sum(x => x.ThreadCount);
@@ -295,6 +474,17 @@ internal static class Program
         run.Samples = allSamples.Where(s => s.TimestampUtc >= warmupEnd).OrderBy(s => s.Sequence).ToList();
         run.Frames = allFrames.Where(f => f.TimestampUtc >= warmupEnd).OrderBy(f => f.Number).ToList();
         run.NavigationAcks = allNavAcks.ToList();
+        var wgcFrames = wgc?.GetFrames() ?? [];
+        run.WgcAvailable = wgc?.IsAvailable == true;
+        run.WgcFrames = wgcFrames.Where(f => f.TimestampUtc >= warmupEnd).OrderBy(f => f.RelativeMs).ToList();
+        run.WgcDiffAvailable = run.WgcFrames.Any(f => f.DiffAvailable);
+        run.WgcDiffError = wgc?.DiffError ?? "";
+        if (run.WgcFrames.Count > 0)
+            run.WgcFirstFrameMs = (run.WgcFrames[0].TimestampUtc - run.StartedAtUtc).TotalMilliseconds;
+        run.WgcReason = wgc is not null
+            ? wgc.Reason + $" firstFrameFromReady={(run.WgcFrames.Count > 0 ? run.WgcFirstFrameMs.ToString("0.0", CultureInfo.InvariantCulture) : "n/a")}ms contentDiff={(run.WgcDiffAvailable ? "available" : "unavailable")}{(run.WgcDiffError.Length > 0 ? " (" + run.WgcDiffError + ")" : "")}"
+            : (wgcReason.Length > 0 ? wgcReason : (visible ? "WGC not started: no visible top-level target window observed." : "Hidden-window mode: no visible target window; WGC not started."));
+        wgc?.Dispose();
         File.WriteAllLines(Path.Combine(outDir, "samples.jsonl"), allSamples.OrderBy(s => s.Sequence).Select(s => JsonSerializer.Serialize(s)), new UTF8Encoding(false));
         File.WriteAllText(Path.Combine(outDir, "run.json"), JsonSerializer.Serialize(run, JsonOptions.Indented), new UTF8Encoding(false));
         return run;
@@ -371,9 +561,13 @@ internal static class Program
         string gpuReason = runs.FirstOrDefault(r => r.GpuCountersAvailable)?.GpuCountersReason is { Length: > 0 } okReason
             ? okReason
             : (runs.FirstOrDefault(r => r.GpuCountersReason.Length > 0)?.GpuCountersReason ?? "GPU engine counters unavailable.");
+        bool wgcAvailable = runs.Any(r => r.WgcAvailable && r.WgcFrames.Count > 0);
+        string wgcReason = wgcAvailable
+            ? "Windows.Graphics.Capture Direct3D11CaptureFramePool.CreateFreeThreaded + Direct3D11CaptureFrame.SystemRelativeTime（交付帧/合成器节拍）+ staging texture 全帧像素哈希差分（内容变化节拍）；不修改目标进程；隐藏/无可见窗口运行不产生 WGC 帧。"
+            : (runs.FirstOrDefault(r => r.WgcReason.Length > 0)?.WgcReason ?? "No WGC capture was available for these runs.");
         var report = new AggregateReport
         {
-            ProbeVersion = "0.2.0",
+            ProbeVersion = "0.3.0",
             Mode = mode,
             GeneratedAtUtc = DateTimeOffset.UtcNow,
             Machine = Environment.MachineName,
@@ -381,7 +575,7 @@ internal static class Program
             OsArchitecture = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture.ToString(),
             ProcessorCount = Environment.ProcessorCount,
             Runs = runs,
-            Wgc = new MissingMetric { Available = false, Reason = "未接入外部 WGC/截屏抓帧；可见窗口的 FPS / Frame P95 来自 AWAM 进程内 AwAUI UIHost.FrameCompleted 帧遥测（--visible）。隐藏窗口不产生渲染帧。" },
+            Wgc = new MissingMetric { Available = wgcAvailable, Reason = wgcReason },
             GpuCounters = new MissingMetric { Available = gpuAvailable, Reason = gpuReason },
             GpuFrameCost = new MissingMetric { Available = false, Reason = "GPU 硬件执行级单帧耗时未测（AwAUI 未暴露 GPU timestamp query）；报告提供 UI 帧工作耗时（Build/Paint/Layout/Raster/Total）与逐进程 GPU Engine 利用率。" },
         };
@@ -408,6 +602,11 @@ internal static class Program
             foreach (var n in run.NavigationAcks)
                 navCsv.Add(string.Join(',', ProbeCsv.Escape(run.Label), run.Pair?.ToString(CultureInfo.InvariantCulture) ?? "", ProbeCsv.Escape(run.Side ?? ""), n.Id.ToString(CultureInfo.InvariantCulture), ProbeCsv.Escape(n.Page), n.TimestampUtc.ToString("O", CultureInfo.InvariantCulture), n.DispatchMs.ToString("0.###", CultureInfo.InvariantCulture), n.RenderMs.ToString("0.###", CultureInfo.InvariantCulture), n.TotalMs.ToString("0.###", CultureInfo.InvariantCulture), n.Rendered ? "1" : "0", n.TimedOut ? "1" : "0"));
         File.WriteAllLines(Path.Combine(outDir, "navigation.csv"), navCsv, new UTF8Encoding(false));
+        var wgcCsv = new List<string> { "run,pair,side,timestamp_utc,relative_ms,width,height,diff_available,changed,content_hash,nonzero_pixels" };
+        foreach (var run in runs)
+            foreach (var f in run.WgcFrames)
+                wgcCsv.Add(string.Join(',', ProbeCsv.Escape(run.Label), run.Pair?.ToString(CultureInfo.InvariantCulture) ?? "", ProbeCsv.Escape(run.Side ?? ""), f.TimestampUtc.ToString("O", CultureInfo.InvariantCulture), f.RelativeMs.ToString("0.###", CultureInfo.InvariantCulture), f.Width.ToString(CultureInfo.InvariantCulture), f.Height.ToString(CultureInfo.InvariantCulture), f.DiffAvailable ? "1" : "0", f.Changed ? "1" : "0", f.ContentHash.ToString(CultureInfo.InvariantCulture), f.NonZeroPixels.ToString(CultureInfo.InvariantCulture)));
+        File.WriteAllLines(Path.Combine(outDir, "wgc_frames.csv"), wgcCsv, new UTF8Encoding(false));
     }
 
     static string FindAwamExe()
@@ -425,16 +624,19 @@ internal static class Program
     static void PrintHelp()
     {
         Console.WriteLine("""
-            Awam.PerfProbe 0.2.0 (MIT)
+            Awam.PerfProbe 0.3.0 (MIT)
               collect [--exe PATH] [--out DIR] [--seconds N] [--warmup N] [--interval-ms N] [--demo] [--gpu] [--visible]
               stress  [--exe PATH] [--out DIR] [--seconds N] [--warmup N] [--cycle-ms N] [--app-interval-ms N] [--demo] [--gpu] [--visible]
               ab --base EXE --candidate EXE [--pairs N] [--seconds N] [--warmup N] [--out DIR] [--demo] [--gpu] [--visible]
+              external --exe EXE [--args "..."] [--out DIR] [--seconds N] [--warmup N] [--interval-ms N] [--isolate-profile]
             Collects startup wall time, AWAM app snapshot stream (opt-in named-pipe adapter),
             target process-tree CPU/GPU/private bytes/working set/threads/handles, and system CPU/memory.
             --visible shows the test window and records AwAUI host frame metrics (FPS, frame interval P95,
             Build/Paint/Raster/Total ms) plus navigation dispatch/render latency; default hidden mode takes no focus.
+            External WGC (Windows.Graphics.Capture) observes any visible target HWND frames/timing without injection;
+            external runs launch arbitrary EXE (e.g. Argus) with process-tree/GPU/window/WGC metrics.
             'stress' cycles page navigation and sets AWAM sampling interval (500/1000/2000/5000 ms).
-            External WGC capture and GPU-hardware-only frame execution time remain unimplemented; they are marked missing.
+            GPU hardware execution-only frame cost remains unavailable (no GPU timestamp queries); marked missing.
             """);
     }
 }
