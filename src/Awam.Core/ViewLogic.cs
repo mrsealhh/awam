@@ -181,6 +181,98 @@ public static class ProcessViewLogic
         return rows;
     }
 
+    /// <summary>
+    /// Builds the My Favorites page rows: one aggregate row per favorited executable that is currently running
+    /// (grouping all of its instances), sorted by the active column on the aggregate values. Multi-instance
+    /// groups default to collapsed; expanding lists the remaining instances as depth-1 child rows.
+    /// </summary>
+    public static List<ProcessRow> BuildFavoriteRows(
+        MonitorSnapshot snapshot,
+        IReadOnlyList<string> favoriteKeys,
+        ProcessSortColumn column,
+        bool descending,
+        Func<string, bool> isCollapsed,
+        Func<ProcessInfo, LeakFinding?>? leakLookup = null)
+    {
+        List<ProcessRow> rows = [with(capacity: Math.Max(4, favoriteKeys.Count * 2))];
+        if (snapshot.Processes.Length == 0 || favoriteKeys.Count == 0) return rows;
+
+        var wanted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < favoriteKeys.Count; i++)
+        {
+            string key = ProcessRule.NormalizeImage(favoriteKeys[i]);
+            if (key.Length > 0) wanted.Add(key);
+        }
+        if (wanted.Count == 0) return rows;
+
+        var grouped = new Dictionary<string, List<ProcessInfo>>(wanted.Count, StringComparer.OrdinalIgnoreCase);
+        var processes = snapshot.Processes;
+        for (int i = 0; i < processes.Length; i++)
+        {
+            ref readonly var p = ref processes[i];
+            string key = ProcessRule.ImageKey(p);
+            if (!wanted.Contains(key)) continue;
+            if (!grouped.TryGetValue(key, out var list)) grouped[key] = list = new List<ProcessInfo>(4);
+            list.Add(p);
+        }
+        if (grouped.Count == 0) return rows;
+
+        List<AppCluster> clusters = [with(capacity: grouped.Count)];
+        foreach (var pair in grouped)
+        {
+            var members = pair.Value.ToArray();
+            Array.Sort(members, static (a, b) => a.Pid.CompareTo(b.Pid));
+            clusters.Add(new AppCluster
+            {
+                Root = members[0],
+                Members = members,
+                Shown = members,
+                Aggregate = Aggregate(members),
+                Leak = FindFirstLeak(members, leakLookup),
+            });
+        }
+        clusters.Sort(new AppClusterComparer(column, descending));
+        for (int c = 0; c < clusters.Count; c++)
+        {
+            var cluster = clusters[c];
+            string imageKey = ProcessRule.ImageKey(cluster.Root);
+            string rowKey = "fav:" + imageKey;
+            bool collapsed = cluster.Members.Length > 1 && isCollapsed(rowKey);
+            rows.Add(MakeApplicationRow(cluster.Root, cluster.Members, cluster.Aggregate, rowKey, collapsed, snapshot.MemoryTotalBytes, cluster.Leak));
+            if (collapsed) continue;
+            for (int i = 0; i < cluster.Members.Length; i++)
+            {
+                var member = cluster.Members[i];
+                if (member.Pid == cluster.Root.Pid) continue;
+                rows.Add(MakeProcessRow(member, 1, snapshot.MemoryTotalBytes, leakLookup));
+            }
+        }
+        return rows;
+    }
+
+    /// <summary>Favorite executable keys that have no process in the current snapshot, preserving favorite order.</summary>
+    public static List<string> MissingFavoriteKeys(MonitorSnapshot snapshot, IReadOnlyList<string> favoriteKeys)
+    {
+        List<string> missing = [with(capacity: Math.Min(8, favoriteKeys.Count))];
+        if (favoriteKeys.Count == 0) return missing;
+        var running = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < snapshot.Processes.Length; i++)
+        {
+            string key = ProcessRule.ImageKey(snapshot.Processes[i]);
+            if (key.Length > 0) running.Add(key);
+        }
+        for (int i = 0; i < favoriteKeys.Count; i++)
+        {
+            string key = ProcessRule.NormalizeImage(favoriteKeys[i]);
+            if (key.Length == 0 || running.Contains(key)) continue;
+            bool seen = false;
+            for (int j = 0; j < missing.Count; j++)
+                if (string.Equals(missing[j], key, StringComparison.OrdinalIgnoreCase)) { seen = true; break; }
+            if (!seen) missing.Add(key);
+        }
+        return missing;
+    }
+
     sealed class NodeComparer : IComparer<ProcessInfo>
     {
         readonly ProcessInfoComparer _inner;

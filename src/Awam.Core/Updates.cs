@@ -30,6 +30,8 @@ public sealed class UserPreferences
     public double GlassBlur { get; set; } = 22;
     public double BackgroundDim { get; set; } = 0.12;
     public List<ProcessRule> Rules { get; } = new();
+    /// <summary>Normalized executable image keys (e.g. <c>chrome.exe</c>) watched on the My Favorites page.</summary>
+    public List<string> Favorites { get; } = new();
 
     UserPreferences(string path) => FilePath = path;
 
@@ -79,6 +81,11 @@ public sealed class UserPreferences
                             prefs.Rules.RemoveAll(r => string.Equals(r.ImageName, rule.ImageName, StringComparison.OrdinalIgnoreCase));
                             prefs.Rules.Add(rule);
                             break;
+                        case "favorite":
+                            string favoriteKey = ProcessRule.NormalizeImage(value);
+                            if (favoriteKey.Length > 0 && !prefs.Favorites.Exists(f => string.Equals(f, favoriteKey, StringComparison.OrdinalIgnoreCase)))
+                                prefs.Favorites.Add(favoriteKey);
+                            break;
                     }
                 }
             }
@@ -118,6 +125,11 @@ public sealed class UserPreferences
                 "closeToTray=" + (CloseToTray ? "true" : "false"),
             };
             for (int i = 0; i < Rules.Count; i++) lines.Add("rule=" + Rules[i].Serialize());
+            for (int i = 0; i < Favorites.Count; i++)
+            {
+                string favoriteKey = ProcessRule.NormalizeImage(Favorites[i]);
+                if (favoriteKey.Length > 0) lines.Add("favorite=" + favoriteKey);
+            }
             File.WriteAllLines(FilePath, lines);
         }
         catch

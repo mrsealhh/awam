@@ -51,6 +51,12 @@ public static class Program
         if (Option("--lang") is { } langText && Localizer.TryParseLanguage(langText, out var language))
             Loc.Set(language);
         var store = AwamStore.CreateDefault(demo: !live, primeDemoSnapshot: !live);
+        if (Option("--favorites") is { } favoritesText)
+        {
+            foreach (string name in favoritesText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                store.SetFavoriteImage(name, true);
+            store.NoticeText.Value = null;
+        }
         if (Has("--update"))
         {
             store.AvailableUpdate.Value = new UpdateRelease(

@@ -71,6 +71,11 @@ public sealed partial class AwamApp : Component
             AwamPage.Connections => new ConnectionsPage(),
             AwamPage.History => new HistoryPage(),
             AwamPage.Files => new FilesPage(),
+            AwamPage.Favorites => new Div
+            {
+                Class = (AwAUI.UI.ClassValue)"content-page",
+                Children = [new ProcessPage()],
+            },
             AwamPage.Settings => new SettingsPage(),
             _ => new AboutPage(),
         };
@@ -236,9 +241,12 @@ public sealed partial class NavView : Component
     protected override Node Build()
     {
         var store = Use<AwamStore>();
+        _ = store.FavoritesVersion.Value;
         var current = store.Page.Value;
         var openMenu = store.OpenMenu.Value;
         bool hasUpdate = store.AvailableUpdate.Value is not null;
+        int favoriteCount = store.Favorites.Count;
+        bool onFavorites = current == AwamPage.Favorites;
 
         var tabs = new NodeList(s_tabs.Length + 1);
         foreach (var tab in s_tabs)
@@ -275,6 +283,28 @@ public sealed partial class NavView : Component
             children.Add(Ui.IconButton("nav-hardware", UiIcons.Monitor, Loc.T("本机硬件信息"), _ => store.ToggleHardwarePanel(),
                 store.ShowHardwarePanel.Value ? "nav-icon is-active" : "nav-icon", size: "15px"));
         }
+        string favLabel = favoriteCount > 0 ? Loc.F("我的关注（{0}）", favoriteCount) : Loc.T("我的关注");
+        var favChildren = new NodeList { new Icon(favoriteCount > 0 ? UiIcons.StarFilled : UiIcons.Star) { Size = "15px" } };
+        if (favoriteCount > 0)
+        {
+            favChildren.Add(new Div
+            {
+                Class = (AwAUI.UI.ClassValue)"nav-count",
+                Children = [new Text(favoriteCount > 99 ? "99+" : favoriteCount.ToString(System.Globalization.CultureInfo.InvariantCulture))],
+            });
+        }
+        var favButton = new AwAUI.UI.Button
+        {
+            Id = "nav-favorites",
+            Class = (AwAUI.UI.ClassValue)("nav-icon nav-favorites" + (onFavorites ? " is-active" : "") + (favoriteCount > 0 ? " has-favs" : "")),
+            OnClick = _ => store.Navigate(AwamPage.Favorites),
+            Children = favChildren,
+        };
+        favButton.Attributes["aria-label"] = favLabel;
+        favButton.Attributes["title"] = favLabel;
+        favButton.Attributes["data-favorite-count"] = favoriteCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (onFavorites) favButton.Attributes["aria-current"] = "page";
+        children.Add(favButton);
         children.Add(Ui.IconButton("more-menu", UiIcons.Ellipsis, hasUpdate ? Loc.T("更多 · 有可用更新") : Loc.T("更多"), _ => store.ToggleMenu(AwamStore.MoreMenuId),
             (openMenu == AwamStore.MoreMenuId ? "nav-icon is-active" : "nav-icon") + (hasUpdate ? " has-badge" : ""), size: "16px"));
 

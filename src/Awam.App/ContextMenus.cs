@@ -51,12 +51,14 @@ public sealed partial class ContextMenuOverlay : Component
         bool multi = row.Members.Length > 1;
         var viewport = Root?.ViewportSize ?? new Size(1340, 800);
         bool hasChildren = row.IsGroup || (row.IsApplicationRoot && row.HasChildren) || row.HasChildren;
+        _ = store.FavoritesVersion.Value;
+        ProcessInfo[] members = isGroup ? [] : row.Members.Length > 0 ? row.Members : [row.Process];
         bool anyUnprotected = false;
-        if (!isGroup)
+        bool allFavorite = !isGroup && members.Length > 0;
+        for (int i = 0; i < members.Length; i++)
         {
-            var members = row.Members.Length > 0 ? row.Members : [row.Process];
-            for (int i = 0; i < members.Length; i++)
-                if (!ProcessActions.IsProtected(members[i].Pid)) { anyUnprotected = true; break; }
+            if (!ProcessActions.IsProtected(members[i].Pid)) anyUnprotected = true;
+            if (allFavorite && !store.IsFavorite(members[i])) allFavorite = false;
         }
 
         double width = Math.Clamp(viewport.Width - ViewportMargin * 2, 240, MaxMenuWidth);
@@ -126,6 +128,14 @@ public sealed partial class ContextMenuOverlay : Component
                 UiIcons.Leaf,
                 () => { store.RequestEfficiencyRow(row, !ecoEnabled); store.CloseRowContextMenu(); },
                 disabled: !ecoSupported || !anyUnprotected));
+            actions.Add(Item("ctx-favorite",
+                allFavorite ? Loc.T("从我的关注移除") : Loc.T("添加到我的关注"),
+                allFavorite ? UiIcons.StarFilled : UiIcons.Star,
+                () =>
+                {
+                    store.SetFavoriteGroup(members, !allFavorite);
+                    store.CloseRowContextMenu();
+                }));
 
             var priorityNodes = new NodeList
             {
@@ -276,7 +286,7 @@ public sealed partial class ContextMenuOverlay : Component
         if (hasChildren) totalRows += 1; // collapse/expand
         if (!isGroup)
         {
-            int actions = 1; // eco
+            int actions = 2; // eco + favorite
             if (hasChildren) actions++;
             if (!row.IsApplicationRoot || row.MemberCount <= 1) actions += 2;
             totalRows += (actions + columns - 1) / columns;

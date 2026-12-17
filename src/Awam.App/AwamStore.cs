@@ -55,6 +55,8 @@ public sealed class AwamStore : IDisposable
     readonly HashSet<int> _selectedPids = [with(capacity: 16)];
     int _selectionAnchorPid;
     readonly List<ProcessRule> _rules = [with(capacity: 4)];
+    readonly List<string> _favorites = [with(capacity: 4)];
+    readonly HashSet<string> _favoriteExpanded = [with(StringComparer.OrdinalIgnoreCase)];
     readonly HashSet<(int Pid, long CreateTime)> _ruleApplied = [with(capacity: 64)];
     readonly object _engineGate = new();
     readonly LeakTracker _leakTracker = new();
@@ -404,6 +406,8 @@ public sealed class AwamStore : IDisposable
     int _detailRequestVersion;
     public State<int> RulesVersion { get; } = new(0);
     public IReadOnlyList<ProcessRule> Rules => _rules;
+    public State<int> FavoritesVersion { get; } = new(0);
+    public IReadOnlyList<string> Favorites => _favorites;
     public int SelectedCount => _selectedPids.Count;
     public bool IsProcessSelected(int pid) => _selectedPids.Contains(pid);
     public State<int> LayoutVersion { get; } = new(0);
@@ -438,7 +442,7 @@ public sealed class AwamStore : IDisposable
     public State<ContextMenuRequest?> ContextMenu { get; } = new((ContextMenuRequest?)null);
     public State<bool> ContextPriorityOpen { get; } = new(false);
     public State<bool> ContextRulePriorityOpen { get; } = new(false);
-    public const string AppVersion = "0.14.1";
+    public const string AppVersion = "0.15.0";
     public State<bool> IsMaximized { get; } = new(false);
     public State<bool> IsTopmost { get; } = new(false);
 
@@ -659,6 +663,14 @@ public sealed class AwamStore : IDisposable
         _rules.AddRange(preferences.Rules);
         _ruleApplied.Clear();
         RulesVersion.Value = RulesVersion.Peek() + 1;
+        _favorites.Clear();
+        _favoriteExpanded.Clear();
+        for (int i = 0; i < preferences.Favorites.Count; i++)
+        {
+            string key = ProcessRule.NormalizeImage(preferences.Favorites[i]);
+            if (key.Length > 0 && IndexOfFavorite(key) < 0) _favorites.Add(key);
+        }
+        FavoritesVersion.Value = FavoritesVersion.Peek() + 1;
     }
 
     void SavePreferences()
@@ -681,6 +693,8 @@ public sealed class AwamStore : IDisposable
         _preferences.BackgroundLowPower = BackgroundLowPower.Peek();
         _preferences.Rules.Clear();
         _preferences.Rules.AddRange(_rules);
+        _preferences.Favorites.Clear();
+        _preferences.Favorites.AddRange(_favorites);
         _preferences.Save();
     }
 
@@ -1228,9 +1242,18 @@ public sealed class AwamStore : IDisposable
 
     public bool IsCollapsed(string groupKey) => _collapsedGroups.Contains(groupKey);
 
+    public bool IsFavoriteGroupExpanded(string groupKey) => _favoriteExpanded.Contains(groupKey);
+
     public void ToggleGroup(string groupKey)
     {
-        if (!_collapsedGroups.Remove(groupKey)) _collapsedGroups.Add(groupKey);
+        if (groupKey.StartsWith("fav:", StringComparison.Ordinal))
+        {
+            if (!_favoriteExpanded.Remove(groupKey)) _favoriteExpanded.Add(groupKey);
+        }
+        else if (!_collapsedGroups.Remove(groupKey))
+        {
+            _collapsedGroups.Add(groupKey);
+        }
         LayoutVersion.Value = LayoutVersion.Peek() + 1;
     }
 
@@ -1434,6 +1457,101 @@ public sealed class AwamStore : IDisposable
         SaveRules();
         Notify(Loc.F("已移除 {0} 的启动规则。", image), NoticeKind.Info);
     }
+
+    // ---- My Favorites (watchlist) -------------------------------------------------------------------------
+    // Favorites are stored by normalized executable image key (e.g. chrome.exe) so they follow the program
+    // across restarts and cover every running instance without depending on volatile PIDs.
+
+    int IndexOfFavorite(string key)
+    {
+        for (int i = 0; i < _favorites.Count; i++)
+            if (string.Equals(_favorites[i], key, StringComparison.OrdinalIgnoreCase)) return i;
+        return -1;
+    }
+
+    public bool IsFavoriteImage(string? imageName)
+    {
+        string key = ProcessRule.NormalizeImage(imageName);
+        return key.Length > 0 && IndexOfFavorite(key) >= 0;
+    }
+
+    public bool IsFavorite(ProcessInfo process) => IsFavoriteImage(ProcessRule.ImageKey(process));
+
+    bool ApplyFavoriteChange(IReadOnlyList<string> imageKeys, bool favorite)
+    {
+        bool changed = false;
+        for (int i = 0; i < imageKeys.Count; i++)
+        {
+            string key = ProcessRule.NormalizeImage(imageKeys[i]);
+            if (key.Length == 0) continue;
+            int index = IndexOfFavorite(key);
+            if (favorite)
+            {
+                if (index >= 0) continue;
+                _favorites.Add(key);
+                changed = true;
+            }
+            else
+            {
+                if (index < 0) continue;
+                _favorites.RemoveAt(index);
+                _favoriteExpanded.Remove("fav:" + key);
+                changed = true;
+            }
+        }
+        if (!changed) return false;
+        FavoritesVersion.Value = FavoritesVersion.Peek() + 1;
+        SavePreferences();
+        return true;
+    }
+
+    /// <summary>Adds or removes one executable from My Favorites; returns true when the list changed.</summary>
+    public bool SetFavoriteImage(string? imageName, bool favorite)
+    {
+        string key = ProcessRule.NormalizeImage(imageName);
+        if (key.Length == 0 || !ApplyFavoriteChange([key], favorite)) return false;
+        string label = Formatting.ExeLabel(key);
+        Notify(favorite ? Loc.F("已关注 {0}，可在“我的关注”中查看。", label) : Loc.F("已取消关注 {0}。", label),
+            favorite ? NoticeKind.Success : NoticeKind.Info);
+        return true;
+    }
+
+    /// <summary>Toggles the executable behind a process in My Favorites; returns the resulting favorite state.</summary>
+    public bool ToggleFavorite(ProcessInfo process)
+    {
+        string key = ProcessRule.ImageKey(process);
+        if (key.Length == 0) return false;
+        bool favorite = !IsFavoriteImage(key);
+        SetFavoriteImage(key, favorite);
+        return favorite;
+    }
+
+    /// <summary>Adds every distinct executable in a row/group to My Favorites, or removes them all when already present.</summary>
+    public void SetFavoriteGroup(IReadOnlyList<ProcessInfo> members, bool favorite)
+    {
+        if (members.Count == 0) return;
+        List<string> keys = [with(capacity: members.Count)];
+        for (int i = 0; i < members.Count; i++)
+        {
+            string key = ProcessRule.ImageKey(members[i]);
+            if (key.Length == 0) continue;
+            bool exists = false;
+            for (int j = 0; j < keys.Count; j++)
+                if (string.Equals(keys[j], key, StringComparison.OrdinalIgnoreCase)) { exists = true; break; }
+            if (!exists) keys.Add(key);
+        }
+        if (keys.Count == 0 || !ApplyFavoriteChange(keys, favorite)) return;
+        if (favorite)
+            Notify(keys.Count == 1
+                ? Loc.F("已关注 {0}，可在“我的关注”中查看。", Formatting.ExeLabel(keys[0]))
+                : Loc.F("已关注 {0} 个程序，可在“我的关注”中查看。", keys.Count), NoticeKind.Success);
+        else
+            Notify(keys.Count == 1
+                ? Loc.F("已取消关注 {0}。", Formatting.ExeLabel(keys[0]))
+                : Loc.F("已取消关注 {0} 个程序。", keys.Count), NoticeKind.Info);
+    }
+
+    public void RemoveFavorite(string imageName) => SetFavoriteImage(imageName, false);
 
     void ApplyProcessRules(MonitorSnapshot snapshot)
     {

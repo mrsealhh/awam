@@ -934,5 +934,28 @@ public static partial class Localizer
         Add("当前平台没有提供原生文件选择器，请手动输入背景图片路径。", "No native file picker is available; enter the background image path manually.", "이 플랫폼에서는 기본 파일 선택기가 없습니다. 배경 이미지 경로를 직접 입력하세요.");
         Add("选择背景图片", "Choose background image", "배경 이미지 선택");
         Add("打开图片选择器失败：{0}", "Failed to open image picker: {0}", "이미지 선택기를 여는 데 실패했습니다: {0}");
+        Add("我的关注", "My Favorites", "내 즐겨찾기");
+        Add("我的关注（{0}）", "My Favorites ({0})", "내 즐겨찾기({0})");
+        Add("添加到我的关注", "Add to My Favorites", "내 즐겨찾기에 추가");
+        Add("从我的关注移除", "Remove from My Favorites", "내 즐겨찾기에서 제거");
+        Add("我的关注 · {0} 个程序", "My Favorites · {0} programs", "내 즐겨찾기 · 프로그램 {0}개");
+        Add("{0} 个运行中", "{0} running", "{0}개 실행 중");
+        Add("还没有关注的进程", "No favorite processes yet", "아직 즐겨찾기한 프로세스가 없습니다");
+        Add("在进程表中点击进程名称右侧的星标，或右键进程选择“添加到我的关注”，即可把常用程序收藏到这里。关注按程序名保存，重启后仍然有效。",
+            "Click the star beside a process name in the process table, or right-click a process and choose “Add to My Favorites” to keep frequently used programs here. Favorites are saved by program name and persist across restarts.",
+            "프로세스 표에서 프로세스 이름 오른쪽의 별표를 클릭하거나 프로세스를 마우스 오른쪽 버튼으로 클릭해 “내 즐겨찾기에 추가”를 선택하면 자주 쓰는 프로그램을 여기에 모아 둘 수 있습니다. 즐겨찾기는 프로그램 이름으로 저장되어 재시작 후에도 유지됩니다.");
+        Add("前往进程页", "Go to Processes", "프로세스 페이지로 이동");
+        Add("关注的进程当前未运行", "Favorite processes are not running", "즐겨찾기한 프로세스가 현재 실행 중이 아닙니다");
+        Add("已关注 {0} 个程序，但当前没有匹配的进程。它们启动后会自动出现在这里。",
+            "{0} programs are favorited, but none are running right now. They will appear here automatically once started.",
+            "프로그램 {0}개를 즐겨찾기했지만 현재 실행 중인 프로세스가 없습니다. 시작되면 여기에 자동으로 표시됩니다.");
+        Add("移除关注 {0}", "Remove {0} from favorites", "즐겨찾기에서 {0} 제거");
+        Add("未运行（{0}）", "Not running ({0})", "실행 중 아님({0})");
+        Add("关注", "Favorite", "즐겨찾기");
+        Add("已关注", "Favorited", "즐겨찾기됨");
+        Add("已关注 {0}，可在“我的关注”中查看。", "Added {0} to My Favorites.", "{0}을(를) 즐겨찾기에 추가했습니다.");
+        Add("已取消关注 {0}。", "Removed {0} from My Favorites.", "{0}을(를) 즐겨찾기에서 제거했습니다.");
+        Add("已关注 {0} 个程序，可在“我的关注”中查看。", "Added {0} programs to My Favorites.", "프로그램 {0}개를 즐겨찾기에 추가했습니다.");
+        Add("已取消关注 {0} 个程序。", "Removed {0} programs from My Favorites.", "프로그램 {0}개를 즐겨찾기에서 제거했습니다.");
     }
 }

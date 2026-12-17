@@ -191,6 +191,8 @@ public static class AppStyles
         .btn.ghost { border-color: transparent; background-color: transparent; }
         .btn.ghost:hover { border-color: transparent; background-color: var(--card-2); }
         .btn.active { background-color: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); font-weight: 600; }
+        .btn.fav-action { gap: 4px; }
+        .btn.fav-action.is-active, .btn.fav-action.is-active:hover { color: var(--accent); border-color: var(--accent-border); background-color: var(--accent-soft); }
         .btn.sm { height: 25px; padding: 0 8px; font-size: 10.5px; border-radius: 6px; }
         .btn.disabled { color: var(--muted); cursor: default; }
         .btn.disabled:hover { background-color: var(--card); border-color: var(--border); color: var(--muted); }
@@ -321,6 +323,33 @@ public static class AppStyles
         .tcell.num { display: flex; align-items: center; justify-content: flex-end; }
         .tcell.name { display: flex; align-items: center; gap: 1px; color: var(--text); padding-left: 0; }
         .pname-wrap { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; padding-left: 5px; }
+        .row-fav {
+            width: 22px; height: 22px; padding: 0; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+            border: none; border-radius: 6px; background-color: transparent; color: var(--muted); opacity: 0.55; cursor: pointer;
+        }
+        .trow:hover .row-fav, .trow.is-selected .row-fav, .row-fav.is-fav { opacity: 1; }
+        .row-fav:hover { background-color: var(--card-3); color: var(--text); }
+        .row-fav.is-fav { color: var(--accent); }
+        .row-fav.is-fav:hover { color: var(--accent-hover); }
+        .fav-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 9px; }
+        .fav-title-icon { color: var(--accent); flex-shrink: 0; }
+        .fav-empty-icon { color: var(--muted); opacity: 0.72; }
+        .fav-missing {
+            flex-shrink: 0; min-height: 34px; display: flex; align-items: center; gap: 7px; padding: 5px 10px;
+            border: 1px solid var(--border-soft); border-radius: 9px; background-color: var(--card); overflow: hidden;
+        }
+        .fav-missing-icon { color: var(--muted); flex-shrink: 0; }
+        .fav-missing-label { color: var(--text-2); font-size: 11px; font-weight: 600; white-space: nowrap; flex-shrink: 0; }
+        .fav-missing-chips { display: flex; align-items: center; gap: 5px; min-width: 0; overflow-x: auto; flex: 1; }
+        .fav-missing-chip {
+            height: 22px; padding: 0 3px 0 8px; flex-shrink: 0; display: flex; align-items: center; gap: 4px;
+            border: 1px solid var(--border-soft); border-radius: 999px; background-color: var(--card-2); color: var(--text-2); font-size: 10.5px; white-space: nowrap;
+        }
+        .fav-chip-x {
+            width: 17px; height: 17px; padding: 0; border: none; border-radius: 999px; display: flex; align-items: center; justify-content: center;
+            background-color: transparent; color: var(--muted); cursor: pointer;
+        }
+        .fav-chip-x:hover { background-color: var(--card-3); color: var(--text); }
         .pindent-1 { padding-left: 23px; }
         .pindent-2 { padding-left: 40px; }
         .pindent-3 { padding-left: 57px; }
@@ -744,6 +773,13 @@ public static class AppStyles
         .nav-icon:hover { color: var(--text); background-color: var(--card-2); }
         .nav-icon.is-active { color: var(--accent); background-color: var(--accent-soft); border-color: transparent; }
         .nav-icon.has-badge { color: var(--accent); border-color: var(--accent-border); }
+        .nav-favorites { position: relative; }
+        .nav-favorites.has-favs { color: var(--accent); border-color: var(--accent-border); }
+        .nav-count {
+            position: absolute; top: -5px; right: -6px; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 999px;
+            display: flex; align-items: center; justify-content: center;
+            background-color: var(--accent); color: var(--accent-ink); font-size: 9px; font-weight: 700; line-height: 1;
+        }
         .header-menu { gap: 1px; }
         .ctx-hint.new { color: var(--danger); }
 

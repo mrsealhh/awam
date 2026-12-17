@@ -31,6 +31,9 @@ public static class UiIcons
     public static SvgDocument Check => LucideIcons.Check;
     public static SvgDocument Ellipsis => LucideIcons.Ellipsis;
 
+    public static SvgDocument Star { get; } = Stroke("<path d=\"M12 3l2.72 5.51 6.08.88-4.4 4.29 1.04 6.06L12 17.08 6.56 19.94 7.6 13.88 3.2 9.59l6.08-.88L12 3z\"/>");
+    public static SvgDocument StarFilled { get; } = Fill("<path d=\"M12 3l2.72 5.51 6.08.88-4.4 4.29 1.04 6.06L12 17.08 6.56 19.94 7.6 13.88 3.2 9.59l6.08-.88L12 3z\"/>");
+
     public static SvgDocument ArrowUpDown { get; } = Stroke("<path d=\"M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4\"/>");
     public static SvgDocument Image { get; } = Stroke("<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><circle cx=\"8.5\" cy=\"9.5\" r=\"1.5\"/><path d=\"M21 15l-5-5L5 20\"/>");
     public static SvgDocument Layers { get; } = Stroke("<path d=\"M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5M3 18l9 5 9-5\"/>");

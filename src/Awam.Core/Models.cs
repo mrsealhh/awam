@@ -14,6 +14,7 @@ public enum AwamPage
     Files,
     Settings,
     About,
+    Favorites,
 }
 
 public enum ProcessViewMode

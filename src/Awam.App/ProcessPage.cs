@@ -14,9 +14,11 @@ public sealed partial class ProcessPage : Component
     protected override Node Build()
     {
         var store = Use<AwamStore>();
+        bool favoritesOnly = store.Page.Value == AwamPage.Favorites;
+        _ = store.FavoritesVersion.Value;
         var snap = store.Snapshot.Value;
-        var mode = store.ViewMode.Value;
-        string query = store.Query.Value;
+        var mode = favoritesOnly ? ProcessViewMode.List : store.ViewMode.Value;
+        string query = favoritesOnly ? string.Empty : store.Query.Value;
         var column = store.SortColumn.Value;
         bool descending = store.SortDescending.Value;
         int selectedPid = store.SelectedPid.Value;
@@ -28,39 +30,50 @@ public sealed partial class ProcessPage : Component
         _ = store.SelectionVersion.Value;
         int selectedCount = store.SelectedCount;
 
-        var rows = ProcessViewLogic.BuildRows(snap, mode, query, column, descending, store.IsCollapsed, store.GetLeak);
+        var rows = favoritesOnly
+            ? ProcessViewLogic.BuildFavoriteRows(snap, store.Favorites, column, descending, key => !store.IsFavoriteGroupExpanded(key), store.GetLeak)
+            : ProcessViewLogic.BuildRows(snap, mode, query, column, descending, store.IsCollapsed, store.GetLeak);
+        List<string> missingFavorites = favoritesOnly ? ProcessViewLogic.MissingFavoriteKeys(snap, store.Favorites) : [];
         ProcessInfo? selected = selectedPid != 0 ? snap.FindProcess(selectedPid) : null;
 
-        var leaks = store.LeakFindings;
         Node? leakPill = null;
-        if (leaks.Length > 0)
+        if (!favoritesOnly)
         {
-            var names = new List<string>();
-            for (int i = 0; i < leaks.Length && i < 4; i++)
-                names.Add(Loc.F("{0}（{1}）", leaks[i].Name, leaks[i].Kind == LeakKind.Memory ? Loc.T("提交内存") : Loc.T("句柄")));
-            var pill = new Div
+            var leaks = store.LeakFindings;
+            if (leaks.Length > 0)
             {
-                Class = (AwAUI.UI.ClassValue)"pill warn leak-header-pill",
-                Children =
-                [
-                    new Icon(UiIcons.Alert) { Size = "11px" },
-                    new Text(leaks.Length.ToString(CultureInfo.InvariantCulture)),
-                ],
-            };
-            pill.Attributes["title"] = Loc.F("已发现疑似资源泄漏：{0}{1}", string.Join(Loc.T("、"), names), leaks.Length > 4 ? Loc.T(" 等") : "");
-            leakPill = pill;
+                var names = new List<string>();
+                for (int i = 0; i < leaks.Length && i < 4; i++)
+                    names.Add(Loc.F("{0}（{1}）", leaks[i].Name, leaks[i].Kind == LeakKind.Memory ? Loc.T("提交内存") : Loc.T("句柄")));
+                var pill = new Div
+                {
+                    Class = (AwAUI.UI.ClassValue)"pill warn leak-header-pill",
+                    Children =
+                    [
+                        new Icon(UiIcons.Alert) { Size = "11px" },
+                        new Text(leaks.Length.ToString(CultureInfo.InvariantCulture)),
+                    ],
+                };
+                pill.Attributes["title"] = Loc.F("已发现疑似资源泄漏：{0}{1}", string.Join(Loc.T("、"), names), leaks.Length > 4 ? Loc.T(" 等") : "");
+                leakPill = pill;
+            }
         }
-        var titleRow = new Div
+        var titleRow = new Div { Class = (AwAUI.UI.ClassValue)"table-title" };
+        if (favoritesOnly)
         {
-            Class = (AwAUI.UI.ClassValue)"table-title",
-            Children =
-            [
-                new Text(Loc.F("{0} 个进程", snap.TotalProcesses)) { Class = (AwAUI.UI.ClassValue)"table-count" },
-                leakPill,
-            ],
-        };
-        if (!string.IsNullOrWhiteSpace(query))
-            titleRow.Children.Add(new Text(Loc.F("筛选「{0}」", query.Trim())) { Class = (AwAUI.UI.ClassValue)"table-filter" });
+            int runningFavorites = store.Favorites.Count - missingFavorites.Count;
+            titleRow.Children.Add(new Icon(UiIcons.StarFilled) { Size = "13px", Class = (AwAUI.UI.ClassValue)"fav-title-icon" });
+            titleRow.Children.Add(new Text(store.Favorites.Count == 0 ? Loc.T("我的关注") : Loc.F("我的关注 · {0} 个程序", store.Favorites.Count)) { Class = (AwAUI.UI.ClassValue)"table-count" });
+            if (store.Favorites.Count > 0)
+                titleRow.Children.Add(new Text(Loc.F("{0} 个运行中", runningFavorites)) { Class = (AwAUI.UI.ClassValue)"table-filter" });
+        }
+        else
+        {
+            titleRow.Children.Add(new Text(Loc.F("{0} 个进程", snap.TotalProcesses)) { Class = (AwAUI.UI.ClassValue)"table-count" });
+            if (leakPill is not null) titleRow.Children.Add(leakPill);
+            if (!string.IsNullOrWhiteSpace(query))
+                titleRow.Children.Add(new Text(Loc.F("筛选「{0}」", query.Trim())) { Class = (AwAUI.UI.ClassValue)"table-filter" });
+        }
 
         Node tableBody;
         if (snap.IsEmpty)
@@ -75,18 +88,50 @@ public sealed partial class ProcessPage : Component
                 ],
             };
         }
-        else if (rows.Count == 0)
+        else if (favoritesOnly && store.Favorites.Count == 0)
         {
             tableBody = new Div
             {
+                Id = "favorites-empty",
                 Class = (AwAUI.UI.ClassValue)"empty-inline",
                 Children =
                 [
-                    new Text(Loc.T("没有匹配的进程")) { Class = (AwAUI.UI.ClassValue)"empty-title" },
-                    new Text(Loc.F("没有名称或 PID 包含「{0}」的进程。清除搜索条件即可查看全部进程。", query.Trim())) { Class = (AwAUI.UI.ClassValue)"empty-text" },
-                    Ui.IconTextButton("clear-search-empty", UiIcons.Close, Loc.T("清除筛选"), _ => store.SetQuery(string.Empty), "btn"),
+                    new Icon(UiIcons.Star) { Size = "24px", Class = (AwAUI.UI.ClassValue)"fav-empty-icon" },
+                    new Text(Loc.T("还没有关注的进程")) { Class = (AwAUI.UI.ClassValue)"empty-title" },
+                    new Text(Loc.T("在进程表中点击进程名称右侧的星标，或右键进程选择“添加到我的关注”，即可把常用程序收藏到这里。关注按程序名保存，重启后仍然有效。")) { Class = (AwAUI.UI.ClassValue)"empty-text" },
+                    Ui.Button("favorites-empty-go", Loc.T("前往进程页"), _ => store.Navigate(AwamPage.Processes), "btn primary sm"),
                 ],
             };
+        }
+        else if (rows.Count == 0)
+        {
+            if (favoritesOnly)
+            {
+                tableBody = new Div
+                {
+                    Id = "favorites-empty",
+                    Class = (AwAUI.UI.ClassValue)"empty-inline",
+                    Children =
+                    [
+                        new Text(Loc.T("关注的进程当前未运行")) { Class = (AwAUI.UI.ClassValue)"empty-title" },
+                        new Text(Loc.F("已关注 {0} 个程序，但当前没有匹配的进程。它们启动后会自动出现在这里。", store.Favorites.Count)) { Class = (AwAUI.UI.ClassValue)"empty-text" },
+                        Ui.Button("favorites-empty-go", Loc.T("前往进程页"), _ => store.Navigate(AwamPage.Processes), "btn sm"),
+                    ],
+                };
+            }
+            else
+            {
+                tableBody = new Div
+                {
+                    Class = (AwAUI.UI.ClassValue)"empty-inline",
+                    Children =
+                    [
+                        new Text(Loc.T("没有匹配的进程")) { Class = (AwAUI.UI.ClassValue)"empty-title" },
+                        new Text(Loc.F("没有名称或 PID 包含「{0}」的进程。清除搜索条件即可查看全部进程。", query.Trim())) { Class = (AwAUI.UI.ClassValue)"empty-text" },
+                        Ui.IconTextButton("clear-search-empty", UiIcons.Close, Loc.T("清除筛选"), _ => store.SetQuery(string.Empty), "btn"),
+                    ],
+                };
+            }
         }
         else
         {
@@ -142,10 +187,50 @@ public sealed partial class ProcessPage : Component
         Node? side = selected is not null && selectedCount <= 1
             ? new ProcessDetailPanel()
             : hardwareVisible ? new HardwarePanel() : null;
+
+        Node mainChildren = tableCard;
+        if (favoritesOnly)
+        {
+            var favChildren = new NodeList();
+            if (store.Favorites.Count > 0 && missingFavorites.Count > 0)
+            {
+                var chips = new NodeList();
+                for (int i = 0; i < missingFavorites.Count; i++)
+                {
+                    string key = missingFavorites[i];
+                    string label = Formatting.ExeLabel(key);
+                    chips.Add(new Div
+                    {
+                        Class = (AwAUI.UI.ClassValue)"fav-missing-chip",
+                        Children =
+                        [
+                            new Text(label),
+                            Ui.IconButton("favorites-missing-remove-" + i.ToString(CultureInfo.InvariantCulture), UiIcons.Close, Loc.F("移除关注 {0}", label),
+                                _ => store.RemoveFavorite(key), "fav-chip-x", size: "10px"),
+                        ],
+                    });
+                }
+                favChildren.Add(new Div
+                {
+                    Id = "favorites-missing",
+                    Class = (AwAUI.UI.ClassValue)"fav-missing",
+                    Children =
+                    [
+                        new Icon(UiIcons.Star) { Size = "12px", Class = (AwAUI.UI.ClassValue)"fav-missing-icon" },
+                        new Text(Loc.F("未运行（{0}）", missingFavorites.Count)) { Class = (AwAUI.UI.ClassValue)"fav-missing-label" },
+                        new Div { Class = (AwAUI.UI.ClassValue)"fav-missing-chips", Children = chips },
+                    ],
+                });
+            }
+            favChildren.Add(tableCard);
+            mainChildren = new Div { Class = (AwAUI.UI.ClassValue)"fav-main", Children = favChildren };
+        }
+        var pageChildren = new NodeList { mainChildren };
+        if (side is not null) pageChildren.Add(side);
         return new Div
         {
             Class = (AwAUI.UI.ClassValue)"page",
-            Children = [tableCard, side],
+            Children = pageChildren,
         };
     }
 
@@ -564,10 +649,32 @@ public sealed partial class ProcessPage : Component
         if (row.Leak is { } leak)
             nameChildren.Add(BuildLeakTag(leak));
 
+        bool favorite = store.IsFavorite(p);
+        var favoriteLabel = favorite ? Loc.T("从我的关注移除") : Loc.T("添加到我的关注");
+        var favoriteToggle = new AwAUI.UI.Button
+        {
+            Id = "fav-toggle-" + p.Pid.ToString(CultureInfo.InvariantCulture),
+            Class = (AwAUI.UI.ClassValue)(favorite ? "row-fav is-fav" : "row-fav"),
+            OnClick = e =>
+            {
+                e.StopPropagation();
+                store.ToggleFavorite(p);
+            },
+            Children = [new Icon(favorite ? UiIcons.StarFilled : UiIcons.Star) { Size = "13px" }],
+        };
+        favoriteToggle.Attributes["aria-label"] = favoriteLabel;
+        favoriteToggle.Attributes["title"] = favoriteLabel;
+        favoriteToggle.Attributes["aria-pressed"] = favorite ? "true" : "false";
+
         return new Div
         {
             Class = (AwAUI.UI.ClassValue)"tcell name",
-            Children = [chevron, new Div { Class = (AwAUI.UI.ClassValue)"spacer pname-fill", Children = nameChildren }],
+            Children =
+            [
+                chevron,
+                new Div { Class = (AwAUI.UI.ClassValue)"spacer pname-fill", Children = nameChildren },
+                favoriteToggle,
+            ],
         };
     }
 
@@ -651,12 +758,14 @@ public sealed partial class ProcessDetailPanel : Component
     protected override Node Build()
     {
         var store = Use<AwamStore>();
+        _ = store.FavoritesVersion.Value;
         var snap = store.Snapshot.Value;
         int pid = store.SelectedPid.Value;
         var found = snap.FindProcess(pid);
         if (found is not { } p) return new Div();
 
         bool macLive = OperatingSystem.IsMacOS() && !snap.IsDemo;
+        bool isFavorite = store.IsFavorite(p);
         string? path = ProcessActions.TryGetPath(p.Pid);
         string parentName = p.ParentPid == 0 ? Loc.T("系统根") : snap.FindProcess(p.ParentPid)?.FriendlyName ?? $"PID {p.ParentPid}";
         bool isProtected = ProcessActions.IsProtected(p.Pid);
@@ -777,6 +886,9 @@ public sealed partial class ProcessDetailPanel : Component
             [
                 Ui.IconTextButton("detail-open-location", UiIcons.Folder, OperatingSystem.IsMacOS() ? Loc.T("在访达中显示") : Loc.T("打开位置"),
                     _ => store.RequestOpenFileLocation(row), "btn", disabled: string.IsNullOrEmpty(path)),
+                Ui.IconTextButton("detail-favorite", isFavorite ? UiIcons.StarFilled : UiIcons.Star, isFavorite ? Loc.T("已关注") : Loc.T("关注"),
+                    _ => store.ToggleFavorite(p), isFavorite ? "btn sm fav-action is-active" : "btn sm fav-action",
+                    tooltip: isFavorite ? Loc.T("从我的关注移除") : Loc.T("添加到我的关注"), iconSize: "13px"),
                 Ui.Button("detail-kill", Loc.T("结束任务"), _ => store.RequestKill(p, false), "btn danger-solid side-kill", disabled: isProtected,
                     tooltip: isProtected ? Loc.T("受保护的进程") : null),
             ],
