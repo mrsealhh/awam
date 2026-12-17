@@ -248,6 +248,7 @@ public static class PluginPetStyles
             --pet-pink: #d25f8a;
             --pet-shadow: 0 12px 30px rgba(40, 75, 120, 0.18);
         }
+        :root { background-color: transparent; }
         .plugin-pet-preview-stage { background-image: linear-gradient(135deg, #0b1220 0%, #16304d 55%, #2b1a3d 100%); }
         .plugin-pet-preview-stage.theme-light { background-image: linear-gradient(135deg, #dbeafe 0%, #eef2ff 50%, #fce7f3 100%); }
         .plugin-pet-view { background-color: transparent; }
@@ -257,7 +258,10 @@ public static class PluginPetStyles
             display: flex; flex-direction: column; align-items: center; gap: 4px;
             border: none; background-color: transparent; box-shadow: none;
         }
-        .plugin-pet-bubble-wrap { position: relative; width: 100%; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; }
+        .plugin-pet-bubble-wrap {
+            position: relative; width: 100%; flex-shrink: 0; display: flex; flex-direction: column; align-items: center;
+            animation: pet-bubble-in 0.24s ease-out;
+        }
         .plugin-pet-bubble {
             width: 100%; height: 80px; flex-shrink: 0; box-sizing: border-box; padding: 8px 12px 7px 12px;
             display: flex; flex-direction: column; justify-content: space-between; gap: 4px;
@@ -286,9 +290,28 @@ public static class PluginPetStyles
             position: relative; flex: 1; min-height: 0; width: 100%;
             display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
         }
-        .plugin-pet-avatar { width: 190px; height: 194px; display: flex; align-items: center; justify-content: center; }
-        .plugin-pet-view.is-playing .plugin-pet-avatar { transform: rotate(-4deg) translateY(-3px); }
-        .plugin-pet-view.is-poked .plugin-pet-avatar { transform: translateY(-8px) rotate(4deg); }
+        .plugin-pet-avatar {
+            position: relative; width: 190px; height: 194px; display: flex; align-items: center; justify-content: center;
+            transition: transform 0.18s ease-out;
+        }
+        .plugin-pet-view.lean-left .plugin-pet-avatar { transform: translateX(-6px) rotate(-2.5deg); }
+        .plugin-pet-view.lean-right .plugin-pet-avatar { transform: translateX(6px) rotate(2.5deg); }
+        .plugin-pet-art { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+        .plugin-pet-art.is-mirrored { transform: scaleX(-1); }
+        .plugin-pet-sprite { display: block; }
+        .plugin-pet-view.is-idle .plugin-pet-sprite { animation: pet-breathe 2.8s ease-in-out infinite; }
+        .plugin-pet-view.is-walking .plugin-pet-sprite { animation: pet-walk 0.48s ease-in-out infinite; }
+        .plugin-pet-view.is-playing .plugin-pet-sprite { animation: pet-hop 0.36s ease-in-out infinite; }
+        .plugin-pet-view.is-poked .plugin-pet-sprite { animation: pet-poke 0.55s ease-in-out 2; }
+        .plugin-pet-badge {
+            position: absolute; right: -4px; top: 4px; height: 28px; padding: 0 10px; gap: 5px;
+            display: inline-flex; align-items: center;
+            border: 1px solid var(--pet-gold); border-radius: 999px;
+            background-color: var(--pet-card-2); color: var(--pet-gold);
+            font-size: 10.5px; font-weight: 600; white-space: nowrap; cursor: pointer;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+            animation: pet-badge-pulse 1.8s ease-in-out infinite;
+        }
         .plugin-pet-status {
             height: 22px; padding: 0 9px; display: inline-flex; align-items: center; gap: 5px;
             border: 1px solid var(--pet-border); border-radius: 999px; background-color: var(--pet-card);
@@ -330,6 +353,36 @@ public static class PluginPetStyles
         .plugin-pet-menu-item:hover { background-color: var(--pet-card-2); border-color: var(--pet-border); }
         .plugin-pet-menu-item.danger { color: var(--pet-pink); }
         .plugin-pet-menu-sep { height: 1px; margin: 3px 5px; background-color: var(--pet-border); }
+        @keyframes pet-breathe {
+            0%, 100% { transform: translateY(0px) scale(1, 1); }
+            50% { transform: translateY(-2px) scale(1.012, 0.988); }
+        }
+        @keyframes pet-walk {
+            0% { transform: translateY(0px) rotate(-3deg); }
+            25% { transform: translateY(-4px) rotate(0deg); }
+            50% { transform: translateY(0px) rotate(3deg); }
+            75% { transform: translateY(-4px) rotate(0deg); }
+            100% { transform: translateY(0px) rotate(-3deg); }
+        }
+        @keyframes pet-hop {
+            0% { transform: translateY(0px) rotate(-4deg) scale(1, 1); }
+            45% { transform: translateY(-12px) rotate(3deg) scale(1.03, 0.97); }
+            100% { transform: translateY(0px) rotate(-4deg) scale(1, 1); }
+        }
+        @keyframes pet-poke {
+            0% { transform: translateY(0px) rotate(0deg) scale(1, 1); }
+            35% { transform: translateY(-12px) rotate(-5deg) scale(1.05, 0.95); }
+            65% { transform: translateY(-4px) rotate(4deg) scale(0.98, 1.02); }
+            100% { transform: translateY(0px) rotate(0deg) scale(1, 1); }
+        }
+        @keyframes pet-bubble-in {
+            0% { opacity: 0; transform: translateY(8px) scale(0.94); }
+            100% { opacity: 1; transform: translateY(0px) scale(1); }
+        }
+        @keyframes pet-badge-pulse {
+            0%, 100% { transform: translateY(0px) scale(1); }
+            50% { transform: translateY(-3px) scale(1.05); }
+        }
         """;
 }
 
@@ -341,12 +394,18 @@ public sealed class PluginPetHost : IPluginPetHost
     const uint SpiGetWorkArea = 0x0030;
     const int SmCxScreen = 0;
     const int SmCyScreen = 1;
-    const int RoamPeriodMs = 40;
+    const int RoamPeriodMs = 16;
 
     [StructLayout(LayoutKind.Sequential)]
     struct NativeRect
     {
         public int Left, Top, Right, Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct NativePoint
+    {
+        public int X, Y;
     }
 
     [DllImport("user32.dll")]
@@ -355,6 +414,8 @@ public sealed class PluginPetHost : IPluginPetHost
     static extern bool SystemParametersInfoW(uint uiAction, uint uiParam, out NativeRect pvParam, uint fWinIni);
     [DllImport("user32.dll")]
     static extern int GetSystemMetrics(int nIndex);
+    [DllImport("user32.dll")]
+    static extern bool GetCursorPos(out NativePoint point);
 
     readonly AwamStore _store;
     Window? _window;
@@ -368,6 +429,9 @@ public sealed class PluginPetHost : IPluginPetHost
     bool _shown;
     bool _closed;
     bool _lastPlaying;
+    double _renderX;
+    double _renderY;
+    int _lastLean;
 
     public PluginPetHost(AwamStore store) => _store = store;
 
@@ -391,6 +455,10 @@ public sealed class PluginPetHost : IPluginPetHost
             var point = ResolvePosition();
             window.Position = point;
             _roamer = new DesktopPetRoamer(GetWorkArea(), GetDpiScale(), PetWidth, PetHeight, point.X, point.Y);
+            _renderX = point.X;
+            _renderY = point.Y;
+            _lastLean = 0;
+            _store.SetPluginPetLean(0);
             _lastTickMs = Environment.TickCount64;
             _resumeAtMs = _lastTickMs + 350;
             _boundsTicks = 0;
@@ -420,6 +488,9 @@ public sealed class PluginPetHost : IPluginPetHost
         {
             var point = ResolvePosition();
             _roamer = new DesktopPetRoamer(GetWorkArea(), GetDpiScale(), PetWidth, PetHeight, point.X, point.Y);
+            _renderX = point.X;
+            _renderY = point.Y;
+            _lastLean = 0;
             window.Position = point;
             window.Show();
             _shown = true;
@@ -443,6 +514,8 @@ public sealed class PluginPetHost : IPluginPetHost
         _userDragging = false;
         if (_window is { IsClosed: false, IsVisible: true } window) window.Hide();
         _shown = false;
+        _lastLean = 0;
+        _store.SetPluginPetLean(0);
         _store.SetPluginPetMotion(PluginPetViewKind.Front, false);
     }
 
@@ -474,6 +547,8 @@ public sealed class PluginPetHost : IPluginPetHost
         _window = null;
         _roamer = null;
         _shown = false;
+        _lastLean = 0;
+        _store.SetPluginPetLean(0);
         _store.SetPluginPetMotion(PluginPetViewKind.Front, false);
     }
 
@@ -522,11 +597,52 @@ public sealed class PluginPetHost : IPluginPetHost
         if ((++_boundsTicks % 60) == 0)
             roamer.SetBounds(GetWorkArea(), GetDpiScale(), PetWidth, PetHeight);
         roamer.Step(dt);
-        try { window.Position = new Point((float)roamer.X, (float)roamer.Y); } catch { }
+        // Ease the rendered window toward the logical roamer position so bounces and mood changes
+        // stay fluid instead of snapping frame-to-frame at the 16 ms timer cadence.
+        double follow = 1.0 - Math.Exp(-dt * 22.0);
+        if (Math.Abs(roamer.X - _renderX) + Math.Abs(roamer.Y - _renderY) > 400)
+        {
+            _renderX = roamer.X;
+            _renderY = roamer.Y;
+        }
+        else
+        {
+            _renderX += (roamer.X - _renderX) * follow;
+            _renderY += (roamer.Y - _renderY) * follow;
+        }
+        try { window.Position = new Point((float)_renderX, (float)_renderY); } catch { }
+        UpdateCursorLean(roamer);
         bool playing = roamer.Mood == PluginPetMood.Playful;
-        _store.SetPluginPetMotion(roamer.View, playing);
+        _store.SetPluginPetMotion(roamer.View, playing, roamer.Mood);
         if (playing && !_lastPlaying) _store.OnPluginPetAntic();
         _lastPlaying = playing;
+    }
+
+    void UpdateCursorLean(DesktopPetRoamer roamer)
+    {
+        int lean = 0;
+        try
+        {
+            if (GetCursorPos(out var cursor))
+            {
+                double scale = GetDpiScale();
+                if (!(scale > 0)) scale = 1.0;
+                double cx = roamer.X + PetWidth * 0.5;
+                double cy = roamer.Y + PetHeight * 0.55;
+                double dx = cursor.X / scale - cx;
+                double dy = cursor.Y / scale - cy;
+                double distance = Math.Sqrt(dx * dx + dy * dy);
+                if (distance > 48 && distance < 480)
+                {
+                    if (dx < -36) lean = -1;
+                    else if (dx > 36) lean = 1;
+                }
+            }
+        }
+        catch { lean = 0; }
+        if (lean == _lastLean) return;
+        _lastLean = lean;
+        _store.SetPluginPetLean(lean);
     }
 
     internal void BeginUserPointer()
@@ -542,6 +658,10 @@ public sealed class PluginPetHost : IPluginPetHost
         _lastTickMs = now;
         if (moved)
         {
+            _renderX = position.X;
+            _renderY = position.Y;
+            _lastLean = 0;
+            _store.SetPluginPetLean(0);
             if (_roamer is { } roamer)
             {
                 roamer.PlaceAt(position.X, position.Y);
@@ -633,16 +753,23 @@ public sealed partial class PluginPetView : Component
         bool unread = _store.PluginPetUnread.Value;
         bool playing = _store.PluginPetPlaying.Value;
         var pose = _store.PluginPetPose.Value;
+        var mood = _store.PluginPetMoodState.Value;
+        int lean = _store.PluginPetLean.Value;
         bool menuOpen = _store.PluginPetMenuOpen.Value;
+        bool showBubble = _store.PluginPetBubbleVisible.Value;
         string? reaction = _store.PluginPetReaction.Value;
         bool poked = reaction is not null;
         string speech = _store.PluginPetSpeech.Value ?? Loc.T("主人好～我会在桌面自由游动，点我就能打开主页面，点气泡查看分析报告哦～");
-        string status = busy ? Loc.T("后台分析中…") : unread ? Loc.T("有新的分析报告") : playing ? Loc.T("咕噜咕噜～打闹中") : Loc.T("大肥鱼待命中");
-        string statusClass = busy ? "busy" : unread ? "unread" : playing ? "playful" : "idle";
+        string busyText = Loc.T("后台分析中…");
         string bubbleHint = busy ? Loc.T("后台静默分析中") : unread ? Loc.T("NEW · 点击查看分析") : Loc.T("点击气泡打开插件页");
         var displayedPose = poked ? PluginPetViewKind.Front : pose;
         var artSource = PluginPetAssets.For(displayedPose);
         var artSize = PluginPetAssets.DisplaySize(displayedPose);
+        bool mirrored = PluginPetAssets.IsMirrored(displayedPose);
+        bool walking = !poked && !playing && mood == PluginPetMood.Swim;
+        string motionClass = poked ? " is-poked" : playing ? " is-playing" : walking ? " is-walking" : " is-idle";
+        bool showUnreadBadge = unread && !showBubble;
+        bool showBusyPill = busy && !showBubble && !unread;
 
         var bubble = new Div
         {
@@ -685,13 +812,50 @@ public sealed partial class PluginPetView : Component
             ],
         };
 
+        var avatarContent = new NodeList
+        {
+            new Div
+            {
+                Class = (ClassValue)("plugin-pet-art" + (mirrored ? " is-mirrored" : "")),
+                Children =
+                [
+                    new Image
+                    {
+                        Class = (ClassValue)"plugin-pet-sprite",
+                        Source = artSource,
+                        Width = artSize.Width,
+                        Height = artSize.Height,
+                        Alt = Loc.T("Awam 大肥鱼看板娘"),
+                    },
+                ],
+            },
+        };
+        if (showUnreadBadge)
+        {
+            avatarContent.Add(new Div
+            {
+                Id = "plugin-pet-unread-badge",
+                Class = (ClassValue)"plugin-pet-badge",
+                OnPointerDown = e => e.StopPropagation(),
+                OnClick = e =>
+                {
+                    e.StopPropagation();
+                    _store.OpenPluginAnalysis();
+                },
+                Children =
+                [
+                    new Icon(UiIcons.Sparkles) { Size = "13px" },
+                    new Text(Loc.T("有新的分析报告")) { Class = (ClassValue)"plugin-pet-badge-text" },
+                ],
+            });
+        }
         var avatarChildren = new NodeList
         {
             new Div
             {
                 Id = "plugin-pet-avatar",
                 Class = (ClassValue)"plugin-pet-avatar",
-                Children = [new Image { Source = artSource, Width = artSize.Width, Height = artSize.Height, Alt = Loc.T("Awam 大肥鱼看板娘") }],
+                Children = avatarContent,
             },
         };
         if (playing && !poked)
@@ -724,30 +888,28 @@ public sealed partial class PluginPetView : Component
                 ],
             });
         }
-        if (busy || unread || playing)
+        if (showBusyPill)
         {
             avatarChildren.Add(new Div
             {
                 Id = "plugin-pet-status",
-                Class = (ClassValue)("plugin-pet-status " + statusClass),
+                Class = (ClassValue)"plugin-pet-status busy",
                 Children =
                 [
                     new Div { Class = (ClassValue)"plugin-pet-status-dot" },
-                    new Text(status) { Class = (ClassValue)"plugin-pet-status-text" },
+                    new Text(busyText) { Class = (ClassValue)"plugin-pet-status-text" },
                 ],
             });
         }
 
-        var stageChildren = new NodeList
+        var stageChildren = new NodeList();
+        if (showBubble) stageChildren.Add(bubbleWrap);
+        stageChildren.Add(new Div
         {
-            bubbleWrap,
-            new Div
-            {
-                Id = "plugin-pet-avatar-wrap",
-                Class = (ClassValue)"plugin-pet-avatar-wrap",
-                Children = avatarChildren,
-            },
-        };
+            Id = "plugin-pet-avatar-wrap",
+            Class = (ClassValue)"plugin-pet-avatar-wrap",
+            Children = avatarChildren,
+        });
         if (menuOpen)
         {
             stageChildren.Add(new Div
@@ -770,7 +932,11 @@ public sealed partial class PluginPetView : Component
         return Provide(_store, new Div
         {
             Id = "plugin-pet-view",
-            Class = (ClassValue)("plugin-pet-view" + (light ? " theme-light" : "") + (playing ? " is-playing" : "") + (poked ? " is-poked" : "")),
+            Class = (ClassValue)("plugin-pet-view" + (light ? " theme-light" : "") + motionClass
+                + (displayedPose == PluginPetViewKind.Back ? " is-back" : "")
+                + (lean < 0 ? " lean-left" : lean > 0 ? " lean-right" : "")),
+            OnPointerEnter = _ => _store.SetPluginPetHovered(true),
+            OnPointerLeave = _ => _store.SetPluginPetHovered(false),
             OnPointerDown = e =>
             {
                 if (e.Button == PointerButtons.Right)

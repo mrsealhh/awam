@@ -8,8 +8,10 @@ Files adapted:
 - sprites/正面_306.png -> front.png (renamed, unmodified)
 - sprites/侧面_306.png -> side_left.png (renamed, unmodified)
 - sprites/背面_306.png -> back.png (renamed, unmodified)
-- 侧面_306.png was horizontally mirrored to generate side_right.png for right-facing movement.
 
-Modifications: renaming, one mirrored derivative, and runtime scaling/placement inside Awam's plugin mode.
-The original character is a community fan creation ("蓝色大肥鱼" / DeepSeek whale-girl style); attribution
-and license are retained as required by the source repository.
+Modifications: renaming and runtime scaling / placement inside Awam's plugin mode.
+Right-facing movement mirrors side_left.png at render time (CSS scaleX(-1)) so the
+source alpha channel is preserved without generating a re-encoded sprite.
+
+The original character is a community fan creation ("蓝色大肥鱼" / DeepSeek whale-girl style);
+attribution and license are retained as required by the source repository.

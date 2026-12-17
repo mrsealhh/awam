@@ -549,8 +549,9 @@ public class V017PluginTests
             using var session = HeadlessSession.Start(store, AwamPage.Processes, light, frames: 5, pluginPet: true);
             Assert.Equal(0, session.ErrorCount);
             Assert.NotNull(session.FindById("plugin-pet-view"));
-            Assert.NotNull(session.FindById("plugin-pet-bubble"));
-            Assert.NotNull(session.FindById("plugin-pet-status"));
+            var bubble = session.FindById("plugin-pet-bubble");
+            Assert.NotNull(bubble);
+            Assert.Contains("has-unread", bubble!.GetAttribute("class") ?? "");
             Assert.NotNull(session.Window.Framebuffer);
             if (light)
             {
@@ -565,6 +566,50 @@ public class V017PluginTests
                 Assert.Null(session.FindById("plugin-pet-effect"));
             }
         }
+    }
+
+    [Fact]
+    public void PetSpeechBubble_HidesOnDemand_RetainsLatestTextAndHoverRevealsIt()
+    {
+        using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
+        store.SetPluginModeEnabled(true);
+        store.SetPluginPetEnabled(true);
+        Assert.True(store.PluginPetBubbleVisible.Peek());
+        store.ShowPluginPetSpeech("hello bubble", 120);
+        Assert.Equal("hello bubble", store.PluginPetSpeech.Peek());
+        Assert.True(store.PluginPetBubbleVisible.Peek());
+        store.HidePluginPetBubble();
+        Assert.False(store.PluginPetBubbleVisible.Peek());
+        Assert.Equal("hello bubble", store.PluginPetSpeech.Peek());
+        store.SetPluginPetHovered(true);
+        Assert.True(store.PluginPetBubbleVisible.Peek());
+        store.SetPluginPetHovered(false);
+        store.HidePluginPetBubble();
+        Assert.False(store.PluginPetBubbleVisible.Peek());
+    }
+
+    [Fact]
+    public void PetHiddenBubble_ShowsUnreadBadge_AndBadgeOpensReport()
+    {
+        using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
+        store.PluginModeEnabled.Value = true;
+        store.PluginPetEnabled.Value = true;
+        store.PluginLatestAnalysis.Value = new PluginAnalysisRecord("建议检查高占用进程。", Loc.T("CPU 91.2%（阈值 85%）"), "gpt-4o-mini", DateTimeOffset.Now, true);
+        store.PluginPetUnread.Value = true;
+        store.HidePluginPetBubble();
+        store.SetPluginPetMotion(PluginPetViewKind.Left, playing: false, PluginPetMood.Swim);
+        using var session = HeadlessSession.Start(store, AwamPage.Processes, light: true, frames: 4, pluginPet: true);
+        Assert.Equal(0, session.ErrorCount);
+        Assert.Null(session.FindById("plugin-pet-bubble"));
+        var badge = session.FindById("plugin-pet-unread-badge");
+        Assert.NotNull(badge);
+        Assert.Contains("is-walking", session.FindById("plugin-pet-view")!.GetAttribute("class") ?? "");
+        session.Click(badge!);
+        session.Settle(2);
+        Assert.True(store.PluginAnalysisOpen.Peek());
+        Assert.False(store.PluginPetUnread.Peek());
+        Assert.Null(session.FindById("plugin-pet-unread-badge"));
+        Assert.Equal(0, session.ErrorCount);
     }
 
     [Fact]

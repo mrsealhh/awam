@@ -14,8 +14,8 @@ public enum PluginPetViewKind
 
 /// <summary>
 /// Embedded sprites for the desktop pet. Artwork comes from the open-source MIT-licensed
-/// 1190fasheqi/dafeiyu-pet project (front / side / back three-view sprites); side_right.png is a
-/// horizontally mirrored derivative of side_left.png generated for right-facing movement.
+/// 1190fasheqi/dafeiyu-pet project (front / side / back three-view sprites). Right-facing movement
+/// mirrors side_left.png at render time so the original alpha channel is preserved byte-for-byte.
 /// See Assets/Pet/LICENSE.txt and Assets/Pet/NOTICE.txt.
 /// </summary>
 public static class PluginPetAssets
@@ -26,16 +26,16 @@ public static class PluginPetAssets
 
     static readonly Lazy<ImageSource> s_front = new(() => Load("Awam.App.Assets.Pet.front.png", "awam-pet-front"), isThreadSafe: true);
     static readonly Lazy<ImageSource> s_left = new(() => Load("Awam.App.Assets.Pet.side_left.png", "awam-pet-side-left"), isThreadSafe: true);
-    static readonly Lazy<ImageSource> s_right = new(() => Load("Awam.App.Assets.Pet.side_right.png", "awam-pet-side-right"), isThreadSafe: true);
     static readonly Lazy<ImageSource> s_back = new(() => Load("Awam.App.Assets.Pet.back.png", "awam-pet-back"), isThreadSafe: true);
 
     public static ImageSource For(PluginPetViewKind view) => view switch
     {
-        PluginPetViewKind.Left => s_left.Value,
-        PluginPetViewKind.Right => s_right.Value,
+        PluginPetViewKind.Left or PluginPetViewKind.Right => s_left.Value,
         PluginPetViewKind.Back => s_back.Value,
         _ => s_front.Value,
     };
+
+    public static bool IsMirrored(PluginPetViewKind view) => view == PluginPetViewKind.Right;
 
     public static (float Width, float Height) DisplaySize(PluginPetViewKind view, float height = 186f)
     {

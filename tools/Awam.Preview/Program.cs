@@ -117,6 +117,18 @@ public static class Program
                 store.PluginPetSpeech.Value = Loc.T("咕噜咕噜～主人点到我啦！");
             }
             if (Has("--plugin-pet-menu")) store.PluginPetMenuOpen.Value = true;
+            if (Option("--plugin-pet-pose") is { } poseText && Enum.TryParse<PluginPetViewKind>(poseText, ignoreCase: true, out var petPose))
+            {
+                store.PluginPetPose.Value = petPose;
+                store.PluginPetMoodState.Value = petPose == PluginPetViewKind.Front ? PluginPetMood.Idle : PluginPetMood.Swim;
+                store.PluginPetMenuOpen.Value = false;
+            }
+            if (Has("--plugin-pet-quiet")) store.PluginPetBubbleVisible.Value = false;
+            if (Has("--plugin-pet-unread-badge"))
+            {
+                store.PluginPetUnread.Value = true;
+                store.PluginPetBubbleVisible.Value = false;
+            }
         }
 
         Application application = pluginPet
