@@ -111,7 +111,7 @@ internal static class Program
         string pref = "language=en\nlight=false\nreduceMotion=" + (visible ? "false" : "true") + "\nautoUpdate=false\nallowPrerelease=false\nbackgroundLowPower=false\nstartHidden=false\ncloseToTray=false\n";
         File.WriteAllText(Path.Combine(profile, "preferences.txt"), pref, new UTF8Encoding(false));
         using var pipe = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
-        string args = $"--perf-probe-pipe {Quote(pipeName)} --perf-probe-id {Quote(id)} --perf-probe-profile {Quote(profile)} {(demo ? "--perf-probe-demo" : "")}{(visible ? " --perf-probe-visible" : "")} --no-history --software{(gpu ? " --gpu" : "")}";
+        string args = $"--perf-probe-pipe {Quote(pipeName)} --perf-probe-id {Quote(id)} --perf-probe-profile {Quote(profile)} {(demo ? "--perf-probe-demo" : "")}{(visible ? " --perf-probe-visible" : "")} --no-history {(gpu ? "--gpu" : "--software")}";
         var psi = new ProcessStartInfo(exe, args)
         {
             WorkingDirectory = Path.GetDirectoryName(exe)!,
@@ -220,7 +220,7 @@ internal static class Program
         SystemMetrics.Reset();
         var deadline = DateTimeOffset.UtcNow.AddSeconds(warmup + seconds);
         var nextTree = DateTimeOffset.MinValue;
-        var nextNavigate = DateTimeOffset.UtcNow;
+        var nextNavigate = DateTimeOffset.UtcNow.AddSeconds(warmup);
         int pageIndex = 0;
         long navId = 0;
         if (stress is not null)
@@ -237,6 +237,12 @@ internal static class Program
                 foreach (var proc in processes) proc.GpuPercent = gpuByPid.TryGetValue(proc.ProcessId, out double gpuValue) ? gpuValue : 0;
                 run.Metrics = processes;
                 var system = SystemMetrics.Read();
+                var window = WindowMetrics.Read(process.Id);
+                system.WindowVisible = window.Visible;
+                system.WindowForeground = window.Foreground;
+                system.WindowMinimized = window.Minimized;
+                system.WindowWidth = window.Width;
+                system.WindowHeight = window.Height;
                 system.ProcessTree = processes;
                 system.ProcessCount = processes.Length;
                 system.ThreadCount = processes.Sum(x => x.ThreadCount);

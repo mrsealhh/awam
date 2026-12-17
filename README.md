@@ -28,7 +28,7 @@ tar -xzf Awam-linux-x64.tar.gz
 ./Awam --no-history
 ```
 
-Linux 实时采样由 `LinuxSystemSampler` 直接读取 `/proc`（进程、CPU 总/分核、内存、磁盘、网络；不提供 GPU 与温度）。服务、启动项、连接与文件占用页面在 Linux 上只读显示不支持。构建：`dotnet publish src/Awam.App -c Release -r linux-x64 -p:PublishAot=true -p:SelfContained=true`。
+Linux 实时采样由 `LinuxSystemSampler` 直接读取 `/proc`（进程、CPU 总/分核、内存、磁盘、网络；不提供 GPU 与温度）。服务、启动项、连接与文件占用页面在 Linux 上只读显示不支持。构建：`dotnet publish src/Awam.App -c Release -r linux-x64 -p:AwamNativeAot=true`。
 
 ### 数据流与组件
 
@@ -45,10 +45,10 @@ Linux 实时采样由 `LinuxSystemSampler` 直接读取 `/proc`（进程、CPU �
 
 - 名称：**Awam**（Awa Task Manager 的短名，读作 “A-wam”）
 - 许可证：[MIT](LICENSE)
-- 界面框架：AwAUI 0.2.19 + Arc 0.1.9 · 纯 C# code-first · 无 XAML / 无 `.awaui` 标记 · NuGet 版本由 `Directory.Packages.props` 集中管理
+- 界面框架：AwAUI 0.2.22（源码子模块） + Arc 0.1.9 · 纯 C# code-first · 无 XAML / 无 `.awaui` 标记
 - 运行环境：Windows 10 22H2+ / Windows 11 · macOS 12+（Apple Silicon / Intel）· Linux x64（X11/Wayland + OpenGL ES 3）· .NET 11 SDK 构建 C# 15（目标框架 `net10.0-windows` / `net10.0`）· 支持 NativeAOT 发布
 - 仓库：<https://github.com/mrsealhh/awam>
-- 当前版本：**v0.13.0** —— **深色主题滚动条**改为细窄、随主题配色的滑块与微弱轨道；进程表新增 **I/O 与网络** 列（I/O 为读+写+其他字节速率，网络由独立 ETW 内核网络会话按 PID 归因收/发字节）以及可选的**句柄**列；**性能页侧栏按物理磁盘与网络适配器分组**，每个设备拥有独立 sparkline 与详情图表；**启动项页**补齐启动文件夹快捷方式与打包应用启动任务（本机 13 Run + 1 启动文件夹 + 3 应用包 = 17 项），使用真实应用图标、发行者/友好名称、准确位置与缺失目标提示；保留 v0.12.1 的性能页底部统计与分块历史/视图优化、v0.12.0 的**按需进程句柄与文件指纹检查器**、v0.11.0 的 **macOS 原生监控 UI、Linux x64 支持与多平台发行**，以及开机自启、托盘趋势卡、全局热键和 Atom 自动更新
+- 当前版本：**v0.14.0** —— **卡片矩阵右键菜单与托盘卡片菜单**（动态视口钳制/自动上翻，不再被底部裁剪）；恢复**本机硬件信息面板**（CPU/内存/显卡/磁盘/网络/操作系统）并由导航图标切换；新增 **6 款磨砂玻璃主题**（极光、霜白、曜石、玫瑰、深海、薄荷）与背景设置（主题/流光/网格/纯色/本地图片、背景色、不透明度、模糊、压暗，持久化到 preferences.txt）；界面框架升级为固定提交的 **AwAUI 0.2.22 源码子模块**；可见窗口轮切压测中位导航渲染耗时约 32ms → 14ms、FPS 提升且 p99 帧间隔下降；保留 v0.13.0 的 I/O 与网络列、句柄列、性能页设备分组、启动项覆盖，以及 v0.12.x 的性能页底部统计、分块历史/视图优化、按需进程句柄与文件指纹检查器、macOS 原生监控 UI、Linux x64 支持、开机自启、托盘趋势卡、全局热键和 Atom 自动更新
 
 ![Awam 进程页（默认浅色主题 · I/O 与网络列）](https://github.com/mrsealhh/awam/releases/download/v0.13.0/processes-light.png)
 
@@ -620,7 +620,7 @@ dotnet run --project src\Awam.App -c Release -- --no-history
 ### 构建、测试、基准
 
 ```powershell
-dotnet build Awam.slnx -c Release
+dotnet build src\Awam.App\Awam.App.csproj -c Release
 dotnet test tests\Awam.Tests\Awam.Tests.csproj -c Release
 
 # 核心微基准（历史/视图逻辑/演示采样）
@@ -631,7 +631,7 @@ dotnet run --project tools\Awam.Bench -c Release -- live
 dotnet run --project tools\Awam.Bench -c Release -- profile
 
 # NativeAOT 发布
-dotnet publish src\Awam.App -c Release -r win-x64 -p:PublishAot=true -p:SelfContained=true -o artifacts\publish-aot
+dotnet publish src\Awam.App -c Release -r win-x64 -p:AwamNativeAot=true -o artifacts\publish-aot
 
 # 一键验证：Release 构建 → 115 测试 → 分配预算门禁 → 23 张无头截图（含三语、更新中心与托盘卡片）
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\verify.ps1
@@ -642,15 +642,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\perf-gate.ps1 -Confi
 
 ### Windows 客户端性能探针与压测
 
-开源探针位于 `tools\Awam.PerfProbe`（MIT，与主项目相同；不包含 Argus 源码）。它通过 AWAM 内置的可选命名管道适配器启动隔离测试实例（独立单实例标识、偏好副本、`--no-history`、默认软件渲染），采集启动 wall time、AWAM 应用快照、目标进程树 CPU/Private Bytes/工作集/线程/句柄、系统 CPU/内存；输出原始 JSONL/CSV、`results.json` 与内嵌柱状图 HTML 到 `artifacts\perf-probe\`。测试实例默认以隐藏窗口运行，不抢桌面焦点；隐藏窗口场景不代表可见窗口渲染帧率。
+开源探针位于 `tools\Awam.PerfProbe`（MIT，与主项目相同；不包含 Argus 源码）。它通过 AWAM 内置的可选命名管道适配器启动隔离测试实例（独立单实例标识、偏好副本、`--no-history`），采集启动 wall time、AWAM 应用快照、目标进程树 CPU / GPU Engine / Private Bytes / 工作集 / 线程 / 句柄、系统 CPU / 内存和外部窗口可见/前台状态；输出 JSONL/CSV（含 `frames.csv`、`navigation.csv`）、`results.json` 与近黑柱状图 HTML 到 `artifacts\perf-probe\`。默认隐藏窗口不抢焦点；加 `--visible` 会置前测试窗口并额外采集 AwAUI 进程内帧遥测（FPS、帧间隔 P50/P95/P99、Build/Paint/Layout/Raster/Total 耗时、DroppedFrames）与导航→首帧延迟；`--gpu` 使用 D3D11 渲染路径（与 `--software` 互斥）。
 
 ```powershell
 # 基础采集（默认演示数据、隐藏窗口）；直接运行构建产物 exe 退出码更干净
-dotnet build Awam.slnx -c Release
+dotnet build src\Awam.App\Awam.App.csproj -c Release
 dotnet run --project tools\Awam.PerfProbe -c Release -- collect --exe src\Awam.App\bin\Release\net10.0-windows\Awam.exe --demo --seconds 30 --out artifacts\perf-probe\baseline
 
-# 隐藏窗口页面轮切压测：500ms 应用采样 + 周期导航，验证采样流不中断/退出码 0
-dotnet run --project tools\Awam.PerfProbe -c Release -- stress --exe src\Awam.App\bin\Release\net10.0-windows\Awam.exe --demo --seconds 30 --cycle-ms 250 --app-interval-ms 500 --out artifacts\perf-probe\stress
+# 可见窗口帧遥测 / 页面轮切压测（12–15s 足够冒烟；请勿在正在使用的桌面运行）
+dotnet run --project tools\Awam.PerfProbe -c Release -- collect --exe src\Awam.App\bin\Release\net10.0-windows\Awam.exe --demo --visible --seconds 12 --out artifacts\perf-probe\visible
+dotnet run --project tools\Awam.PerfProbe -c Release -- stress --exe src\Awam.App\bin\Release\net10.0-windows\Awam.exe --demo --visible --gpu --warmup 3 --seconds 12 --cycle-ms 250 --app-interval-ms 500 --out artifacts\perf-probe\stress
 
 # 多轮交替 A/B（两个带探针适配器的 AWAM exe）
 dotnet run --project tools\Awam.PerfProbe -c Release -- ab --base artifacts\base\Awam.exe --candidate artifacts\candidate\Awam.exe --pairs 5 --seconds 30 --demo --out artifacts\perf-probe\ab
@@ -659,7 +660,7 @@ dotnet run --project tools\Awam.PerfProbe -c Release -- ab --base artifacts\base
 dotnet run --project tools\Awam.PerfProbe -c Release -- --help
 ```
 
-同一 A/B 组应保持 OS/DPI、采样间隔、数据源、渲染后端和功能开关相同。报告记录机器负载、进程数、可执行文件 SHA-256、每轮原始数据与 median/P95/峰值/末次值；A/B 给出逐对差值与中位差值，但单机噪声范围内不作统计显著性结论。v1 明确缺测：WGC/FPS/Frame P95/GPU 帧成本、逐进程 GPU 引擎计数器、可见窗口交互/渲染耗时；应用快照中的 `gpuPercent` 是 AWAM 自身采样值，不等于帧率。Argus 需在相同场景/数据源下另行采集，不能用 AWAM 进程采样与 Argus UI 场景直接排名。详见 [docs/PERF_PROBE_STRESS_REVIEW.md](docs/PERF_PROBE_STRESS_REVIEW.md)。
+同一 A/B 组应保持 OS/DPI、采样间隔、数据源、渲染后端和功能开关相同。报告记录机器负载、每样本窗口状态、可执行文件 SHA-256、原始数据与 median/P95/峰值/末次值；A/B 给出逐对差值与中位差值，但单机噪声范围内不作统计显著性结论。**仍缺测**：外部 WGC/截屏抓帧（帧指标来自 AWAM 进程内 AwAUI UIHost.FrameCompleted；隐藏窗口 0 渲染帧）、GPU 硬件执行级单帧耗时（提供 UI 帧工作耗时与逐进程 GPU Engine 利用率，无 GPU timestamp query）、Argus 同场景外部配对（无共同自动化协议/外部抓帧）。应用快照 `gpuPercent` 是 AWAM 自身采样值，不等于探针的逐进程 GPU 计数器或帧率。详见 [docs/PERF_PROBE_STRESS_REVIEW.md](docs/PERF_PROBE_STRESS_REVIEW.md)。
 
 > 若在自动化脚本里通过 `dotnet run` 管道读取 stderr，本机 .NET 主机偶尔会输出与业务无关的噪声；直接运行构建产物 exe 可得到干净的退出码 0。GitHub Actions（`.github/workflows/ci.yml`）在 `windows-latest` 上执行同样的构建/测试/门禁/截图，并独立发布 NativeAOT `Awam.exe` artifact；多平台工作流 `.github/workflows/platforms.yml` 在 Windows / Ubuntu / macOS runner 上构建 `Awam.exe`、`Awam-linux-x64.tar.gz` 与 macOS `.app` 压缩包。
 

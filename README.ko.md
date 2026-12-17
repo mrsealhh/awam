@@ -10,8 +10,9 @@
 
 **Awam(Awa Task Manager)**은 [Argus](https://github.com/Ray-lea/Argus)의 독립적인 **C# / AwAUI 복제 검증 프로젝트**입니다. Argus 공식 제품이 아니며 Argus 또는 AwAUI 팀과 제휴하거나 보증받지 않았습니다. **MIT** 라이선스로 배포됩니다. Argus의 Rust 소스 코드, 아이콘, 이미지 리소스를 복사하지 않았습니다. 앱 아이콘은 프로젝트에서 제공한 독창적인 그린 펄스 PNG를 사용하고, UI 아이콘은 `AwAUI.Icons.Lucide`와 프로젝트 자체 SVG를 사용하며, 실시간 프로세스 아이콘은 Windows Shell / 네이티브 API를 통해 로컬 실행 파일에서 추출합니다.
 
-현재 버전: **v0.13.0**
+현재 버전: **v0.14.0**
 
+- **v0.14.0 카드 메뉴·글래스 테마·빠른 탭 전환**: 프로세스 및 트레이 우클릭 메뉴를 카드 매트릭스로 재설계하고 뷰포트 안으로 동적으로 클램프/자동 플립합니다. 로컬 하드웨어 정보 패널(CPU/RAM/GPU/디스크/네트워크/OS)을 프로세스 사이드바에 복원하고 상단 아이콘으로 토글합니다. 6가지 프로스트 글래스 테마(오로라, 서리, 옵시디언, 로즈, 오션, 민트)와 배경 스타일(테마/메시/그리드/단색/로컬 이미지)·색상·불투명도·흐림·어둡게 설정을 추가하고 `preferences.txt`에 저장합니다. AwAUI를 고정된 0.2.22 소스 서브모듈로 빌드하며, 가시 창 탐색 스트레스에서 탭 전환 렌더 중앙값이 약 32ms에서 약 14ms로 줄고 FPS가 상승하며 p99 프레임 간격이 감소했습니다.
 - **v0.13.0 열·장치·시작 항목**: 어두운 테마 스크롤바를 얇고 테마 색상에 맞춘 트랙/썸으로 변경했습니다. 프로세스 표에 **I/O**(읽기+쓰기+기타 바이트/초)와 **네트워크**(비공개 ETW 커널 네트워크 세션으로 PID별 수신/송신 귀속) 열, 선택적 **핸들** 열을 추가했습니다. 성능 페이지 사이드바는 실제 물리 디스크와 네트워크 어댑터별로 묶여 각각 미니 차트와 상세 차트/정보를 제공합니다. 시작 항목 페이지는 Run 레지스트리, 시작 폴더 바로 가기, 패키지 앱 시작 작업(테스트 PC 17개)을 실제 아이콘·친화적 이름·게시자·정확한 위치·대상 누락 경고와 함께 표시합니다.
 - **v0.12.1 UI 수정 및 성능**: 성능 페이지 하단 통계가 카드 전체 폭을 채우도록 개선했습니다. CPU 페이지에는 디스크(읽기/쓰기)와 네트워크(수신/송신) 섹션이 각각 추가되고, 메모리/디스크/네트워크/GPU 통계는 잘림 없이 전체 폭으로 표시됩니다. 왼쪽 장치 목록 라벨은 디스크/네트워크로 단순화했습니다. History chunk 쿼리, 저할당 ProcessViewLogic 애플리케이션 행, 더 작아진 NativeAOT 패키지(~14.9MB → ~13.2MB)를 포함합니다.
 - **v0.12.0 프로세스 검사기**: 프로세스 상세 패널에 핸들(Handles)과 지문(Fingerprint) 탭을 추가했습니다. 핸들 열거는 객체 유형과 안전한 이름을 요청 시에만 확인하고, 지문은 SHA-256과 Authenticode 메타데이터를 64개 항목의 유한 캐시와 함께 계산합니다. 두 경로 모두 주기적 샘플링과 무관하며 테스트와 `Awam.Bench` 검사기 벤치마크를 포함합니다.
@@ -102,12 +103,12 @@ tar -xzf Awam-linux-x64.tar.gz
 ./Awam --no-history
 ```
 
-Linux 실시간 샘플링은 `/proc`를 직접 읽습니다(프로세스, 전체/코어별 CPU, 메모리, 디스크, 네트워크; GPU와 온도 센서 없음). 서비스·시작 프로그램·연결·파일 페이지는 Linux에서 지원되지 않음 안내를 표시합니다. 빌드: `dotnet publish src/Awam.App -c Release -r linux-x64 -p:PublishAot=true -p:SelfContained=true`.
+Linux 실시간 샘플링은 `/proc`를 직접 읽습니다(프로세스, 전체/코어별 CPU, 메모리, 디스크, 네트워크; GPU와 온도 센서 없음). 서비스·시작 프로그램·연결·파일 페이지는 Linux에서 지원되지 않음 안내를 표시합니다. 빌드: `dotnet publish src/Awam.App -c Release -r linux-x64 -p:AwamNativeAot=true`.
 
 ### 빌드, 테스트, 검증
 
 ```powershell
-dotnet build Awam.slnx -c Release
+dotnet build src/Awam.App/Awam.App.csproj -c Release
 
 # Release 테스트(132개)
 dotnet test tests/Awam.Tests/Awam.Tests.csproj -c Release
@@ -116,7 +117,7 @@ dotnet test tests/Awam.Tests/Awam.Tests.csproj -c Release
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify.ps1
 
 # NativeAOT 단일 파일 배포(win-x64)
-dotnet publish src/Awam.App/Awam.App.csproj -c Release -r win-x64 -p:PublishAot=true -p:SelfContained=true -o artifacts/publish-aot
+dotnet publish src/Awam.App/Awam.App.csproj -c Release -r win-x64 -p:AwamNativeAot=true -o artifacts/publish-aot
 ```
 
 성능 게이트 예산: PDH 샘플당 ≤ 12 ms / 512 B, 네이티브 샘플러 프로세스당 ≤ 60 ms / 200 B(할당이 주 게이트이며 시간 예산은 CI 변동을 허용하기 위해 여유 있게 설정).

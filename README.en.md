@@ -10,8 +10,9 @@
 
 **Awam (Awa Task Manager)** is an independent **C# / AwAUI replica-validation project** of [Argus](https://github.com/Ray-lea/Argus). It is not Argus, and is not affiliated with or endorsed by Argus or the AwAUI team. Awam is released under the **MIT** license. It does not copy Argus source code, icons, or image assets: the app icon comes from the project's original green pulse PNG, UI icons come from `AwAUI.Icons.Lucide` and project-drawn SVG, and live process icons are extracted from local executable files through the Windows Shell / native APIs.
 
-Current version: **v0.13.0**
+Current version: **v0.14.0**
 
+- **v0.14.0 card menus, glass themes & frozen tab switching**: process and tray right-click menus are now compact card matrices with dynamic viewport clamping and auto-flip above the cursor; the local machine hardware panel (CPU/RAM/GPU/disks/network/OS) is restored in the process sidebar and toggled by the nav icon; 6 frosted glass themes (Aurora, Frost, Obsidian, Rose, Ocean, Mint) add configurable background style (theme/mesh/grid/solid/local image), color, opacity, blur and dim controls persisted in `preferences.txt`; AwAUI is now built from the pinned 0.2.22 source submodule; visible-window navigation stress shows tab-switch render median reduced from ~32 ms to ~14 ms with FPS up and p99 frame interval down.
 - **v0.13.0 columns, devices & startup coverage**: dark-theme scrollbars now use thin theme-colored thumb/track styling; the process table adds **I/O** (read + write + other bytes/s) and **Network** (per-PID receive/send via a private ETW kernel-network session) columns plus an optional **Handles** column; the Performance sidebar groups individual physical disks and network adapters (each with its own sparkline and focused chart/detail view); Startup now lists Run keys, Startup-folder shortcuts and packaged app startup tasks (17 entries on the test machine) with real icons, friendly names, publishers, accurate locations and missing-target warnings.
 - **v0.12.1 UI fix & performance**: the Performance page bottom stats now fill the card — the CPU page adds separate Disk (read/write) and Network (receive/send) sections, and Memory/Disk/Network/GPU stats span the full width without clipping; the device rail labels are simplified to Disk/Network. Includes chunk-wise History queries, much lower-allocation ProcessViewLogic application rows, and a smaller NativeAOT package (~14.9 MB to ~13.2 MB).
 - **v0.12.0 process inspector**: new Handles and Fingerprint tabs in the process detail pane; handle enumeration resolves object types and safe names on demand, fingerprints compute SHA-256 and Authenticode metadata with a bounded 64-entry cache, and neither path touches periodic sampling; adds tests and an `Awam.Bench` inspector benchmark.
@@ -112,12 +113,12 @@ tar -xzf Awam-linux-x64.tar.gz
 ./Awam --no-history
 ```
 
-Linux live sampling reads `/proc` directly (processes, total and per-core CPU, memory, disk, network; no GPU or temperature sensors). Services, Startup, Connections and Files pages show an unsupported notice on Linux. Build with `dotnet publish src/Awam.App -c Release -r linux-x64 -p:PublishAot=true -p:SelfContained=true`.
+Linux live sampling reads `/proc` directly (processes, total and per-core CPU, memory, disk, network; no GPU or temperature sensors). Services, Startup, Connections and Files pages show an unsupported notice on Linux. Build with `dotnet publish src/Awam.App -c Release -r linux-x64 -p:AwamNativeAot=true`.
 
 ### Build, test, and verify
 
 ```powershell
-dotnet build Awam.slnx -c Release
+dotnet build src/Awam.App/Awam.App.csproj -c Release
 
 # Release tests (132 cases)
 dotnet test tests/Awam.Tests/Awam.Tests.csproj -c Release
@@ -126,22 +127,23 @@ dotnet test tests/Awam.Tests/Awam.Tests.csproj -c Release
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify.ps1
 
 # NativeAOT single-file publish (win-x64)
-dotnet publish src/Awam.App/Awam.App.csproj -c Release -r win-x64 -p:PublishAot=true -p:SelfContained=true -o artifacts/publish-aot
+dotnet publish src/Awam.App/Awam.App.csproj -c Release -r win-x64 -p:AwamNativeAot=true -o artifacts/publish-aot
 ```
 
 Performance gate budgets: PDH ≤ 12 ms / 512 B per sample; native sampler ≤ 60 ms / 200 B per process (allocations are the primary gate; time budgets are generous to tolerate CI noise).
 
 ### Windows client performance probe and stress runner
 
-The open-source probe lives in `tools/Awam.PerfProbe` (MIT, same as the project; no Argus code). It launches an isolated hidden-window AWAM test instance (separate single-instance identifier, preference copy, `--no-history`, software rendering by default) through AWAM's opt-in named-pipe adapter, and collects startup wall time, AWAM app snapshots, target process-tree CPU/private bytes/working set/threads/handles, and system CPU/memory. Raw JSONL/CSV, `results.json` and an inline bar-chart HTML report are written under `artifacts/perf-probe/`. Hidden-window runs do not take desktop focus and do not represent visible-window frame rate.
+The open-source probe lives in `tools/Awam.PerfProbe` (MIT, same as the project; no Argus code). It launches an isolated AWAM test instance (separate single-instance identifier, preference copy, `--no-history`) through AWAM's opt-in named-pipe adapter, and collects startup wall time, AWAM app snapshots, target process-tree CPU / GPU Engine / private bytes / working set / threads / handles, system CPU/memory and external window visibility/foreground state. Raw JSONL/CSV (including `frames.csv`, `navigation.csv`), `results.json` and an inline bar-chart HTML report are written under `artifacts/perf-probe/`. Default hidden mode does not take focus. `--visible` raises the test window and additionally records in-process AwAUI frame telemetry (observed FPS, frame interval P50/P95/P99, Build/Paint/Layout/Raster/Total ms, dropped frames) and navigation→first-rendered-frame latency; `--gpu` selects the D3D11 renderer (mutually exclusive with `--software`).
 
 ```powershell
 # Baseline collection (demo data, hidden window); running the built exe directly gives cleaner exit codes
-dotnet build Awam.slnx -c Release
+dotnet build src/Awam.App/Awam.App.csproj -c Release
 dotnet run --project tools\Awam.PerfProbe -c Release -- collect --exe src\Awam.App\bin\Release\net10.0-windows\Awam.exe --demo --seconds 30 --out artifacts\perf-probe\baseline
 
-# Hidden-window navigation stress: 500 ms app sampling + cyclic page navigation
-dotnet run --project tools\Awam.PerfProbe -c Release -- stress --exe src\Awam.App\bin\Release\net10.0-windows\Awam.exe --demo --seconds 30 --cycle-ms 250 --app-interval-ms 500 --out artifacts\perf-probe\stress
+# Visible-window frame telemetry / navigation stress (12-15 s smoke; do not run while the desktop is in active use)
+dotnet run --project tools\Awam.PerfProbe -c Release -- collect --exe src\Awam.App\bin\Release\net10.0-windows\Awam.exe --demo --visible --seconds 12 --out artifacts\perf-probe\visible
+dotnet run --project tools\Awam.PerfProbe -c Release -- stress --exe src\Awam.App\bin\Release\net10.0-windows\Awam.exe --demo --visible --gpu --warmup 3 --seconds 12 --cycle-ms 250 --app-interval-ms 500 --out artifacts\perf-probe\stress
 
 # Alternating multi-pair A/B between two AWAM executables containing the probe adapter
 dotnet run --project tools\Awam.PerfProbe -c Release -- ab --base artifacts\base\Awam.exe --candidate artifacts\candidate\Awam.exe --pairs 5 --seconds 30 --demo --out artifacts\perf-probe\ab
@@ -150,7 +152,7 @@ dotnet run --project tools\Awam.PerfProbe -c Release -- ab --base artifacts\base
 dotnet run --project tools\Awam.PerfProbe -c Release -- --help
 ```
 
-Keep OS, DPI, sampling interval, data source, renderer, and feature flags identical within an A/B set. Reports record system load, process count, executable SHA-256, raw runs, median/P95/peak/last and paired deltas for A/B; single-machine noise bars are not statistical-significance claims. Missing in v1: WGC/FPS/frame P95/GPU frame cost, per-process GPU engine counters, visible-window interaction/render latency; app snapshot `gpuPercent` is AWAM's sampler value, not frame rate. Argus must be collected under matching scenarios/data sources; comparing AWAM process sampling with Argus UI scenarios is not a valid ranking. See [docs/PERF_PROBE_STRESS_REVIEW.md](docs/PERF_PROBE_STRESS_REVIEW.md).
+Keep OS, DPI, sampling interval, data source, renderer, and feature flags identical within an A/B set. Reports record system load, per-sample window state, executable SHA-256, raw runs, median/P95/peak/last and paired deltas for A/B; single-machine noise bars are not statistical-significance claims. **Still missing**: external WGC/framebuffer capture (frame metrics come from AWAM's in-process AwAUI `UIHost.FrameCompleted`; hidden runs produce 0 rendered frames), GPU hardware execution-only frame cost (reports provide UI frame work and per-process GPU Engine utilization without GPU timestamp queries), and Argus same-scenario external pairing (no shared automation protocol/external capture). App snapshot `gpuPercent` is AWAM's sampler value, neither the probe's per-process GPU counter nor frame rate. See [docs/PERF_PROBE_STRESS_REVIEW.md](docs/PERF_PROBE_STRESS_REVIEW.md).
 
 ## Architecture and data flow
 

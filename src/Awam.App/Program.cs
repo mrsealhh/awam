@@ -318,23 +318,21 @@ internal sealed class AwamPerfProbeBridge : IDisposable
                             }
                             else
                             {
-                                void ApplyPage()
+                                // AwamStore state updates are thread-safe (the monitor engine already publishes
+                                // snapshots from a background thread). Apply the navigation directly so a hidden or
+                                // background window cannot starve posted work and skew navigation latency.
+                                try
                                 {
-                                    try
-                                    {
-                                        nav.Visible = store.HostWindow?.IsVisible == true;
-                                        nav.AppliedTicks = Stopwatch.GetTimestamp();
-                                        store.Navigate(page);
-                                        WriteScenario("page:" + page);
-                                    }
-                                    catch
-                                    {
-                                        nav.Visible = false;
-                                        nav.AppliedTicks = Stopwatch.GetTimestamp();
-                                    }
+                                    nav.Visible = store.HostWindow?.IsVisible == true;
+                                    nav.AppliedTicks = Stopwatch.GetTimestamp();
+                                    store.Navigate(page);
+                                    WriteScenario("page:" + page);
                                 }
-                                if (store.Dispatcher is { } dispatcher && !dispatcher.CheckAccess()) dispatcher.Post(ApplyPage);
-                                else ApplyPage();
+                                catch
+                                {
+                                    nav.Visible = false;
+                                    nav.AppliedTicks = Stopwatch.GetTimestamp();
+                                }
                             }
                         }
                     }
@@ -515,6 +513,7 @@ public sealed class AwamDesktopApplication : Application
     readonly bool _probeStartHidden;
     readonly bool _probeVisible;
     TrayCardHost? _cardHost;
+    TrayMenuHost? _trayMenuHost;
 
     public AwamDesktopApplication(AwamStore store, bool autoStart = true, bool probeStartHidden = false, bool probeVisible = false)
     {
@@ -548,10 +547,12 @@ public sealed class AwamDesktopApplication : Application
                 if (_probeStartHidden)
                     window.Opened += w => { try { w.Hide(); } catch { } };
                 else if (_probeVisible)
-                    window.Opened += w => { try { w.Activate(); w.BringToFront(); } catch { } };
+                    window.Opened += w => { try { w.Topmost = true; w.Activate(); w.BringToFront(); } catch { } };
                 window.Topmost = _store.IsTopmost.Peek();
                 _cardHost = new TrayCardHost(_store);
                 _store.AttachTrayCardHost(_cardHost);
+                _trayMenuHost = new TrayMenuHost(_store);
+                _store.AttachTrayMenuHost(_trayMenuHost);
                 _store.IsMaximized.Value = window.WindowState == WindowState.Maximized;
                 window.Opened += w => MacWindowCorners.Apply(w, MacWindowCorners.MainWindowRadius);
                 window.StateChanged += w =>
@@ -578,6 +579,7 @@ public sealed class AwamDesktopApplication : Application
                     }
                     _store.HideTrayCard();
                     _cardHost?.CloseWindow();
+                    _trayMenuHost?.CloseWindow();
                 };
                 window.Closed += _ =>
                 {
@@ -599,6 +601,11 @@ public sealed class AwamDesktopApplication : Application
         {
             _store.DetachTrayCardHost(_cardHost);
             _cardHost.CloseWindow();
+        }
+        if (_trayMenuHost is not null)
+        {
+            _store.DetachTrayMenuHost(_trayMenuHost);
+            _trayMenuHost.CloseWindow();
         }
         _store.Dispose();
         base.OnExit(exitCode);

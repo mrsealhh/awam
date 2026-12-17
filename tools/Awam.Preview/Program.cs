@@ -27,11 +27,23 @@ public static class Program
         string output = Option("--out") ?? @"artifacts\awam.png";
         string pageText = Option("--page") ?? "processes";
         bool live = Has("--live");
-        bool dark = Has("--dark") || Option("--theme") == "dark";
-        bool light = !dark;
+        string? themeOption = Option("--theme");
+        bool dark = Has("--dark") || themeOption is "dark" or "classic-dark";
+        AppTheme initialTheme;
+        if (themeOption is null)
+            initialTheme = dark ? AppTheme.ClassicDark : AppTheme.ClassicLight;
+        else if (themeOption is "dark" or "classic-dark")
+            initialTheme = AppTheme.ClassicDark;
+        else if (themeOption is "light" or "classic-light")
+            initialTheme = AppTheme.ClassicLight;
+        else if (ThemeCatalog.TryParseTheme(themeOption, out var parsedTheme))
+            initialTheme = parsedTheme;
+        else
+            initialTheme = dark ? AppTheme.ClassicDark : AppTheme.ClassicLight;
         bool trayCard = Has("--tray-card");
-        int width = Option("--width") is null && trayCard ? 448 : Dimension("--width", 1600);
-        int height = Option("--height") is null && trayCard ? 384 : Dimension("--height", 1000);
+        bool trayMenu = Has("--tray-menu");
+        int width = Option("--width") is null && trayCard ? 448 : Option("--width") is null && trayMenu ? 460 : Dimension("--width", 1600);
+        int height = Option("--height") is null && trayCard ? 384 : Option("--height") is null && trayMenu ? 600 : Dimension("--height", 1000);
         double scale = 1.0;
         int frames = Dimension("--frames", 6);
 
@@ -42,21 +54,40 @@ public static class Program
         if (Has("--update"))
         {
             store.AvailableUpdate.Value = new UpdateRelease(
-                "v0.13.0", "Awam v0.13.0",
-                "- Dark-theme scrollbars now use thin theme-colored tracks\n- Process table adds I/O and Network columns (per-process ETW network accounting) plus optional Handles\n- Performance sidebar groups individual physical disks and network adapters with focused detail charts\n- Startup page covers Run keys, Startup folders and packaged startup tasks with real icons, friendly names/publishers and accurate locations\n- Performance page bottom stats fill the card; History queries and NativeAOT package size optimizations retained",
-                "https://github.com/mrsealhh/awam/releases/tag/v0.13.0", "2026-12-17T00:00:00Z",
-                "https://github.com/mrsealhh/awam/releases/download/v0.13.0/Awam.exe", "Awam.exe", 13450752);
+                "v0.14.0", "Awam v0.14.0",
+                "- Card matrix process context menu and tray right-click menu with dynamic viewport clamping and auto-flip\n- Restored local machine hardware info panel with a navigation-bar toggle\n- Six frosted glass themes plus background style, color, image, opacity, blur and dim settings\n- AwAUI 0.2.22 source submodule with frame/layout performance improvements; faster tab switching\n- Retains v0.13.0 I/O, network, handles columns, grouped performance devices and full startup coverage",
+                "https://github.com/mrsealhh/awam/releases/tag/v0.14.0", "2026-12-17T00:00:00Z",
+                "https://github.com/mrsealhh/awam/releases/download/v0.14.0/Awam.exe", "Awam.exe", 13787648);
             store.OpenUpdateDialog();
         }
         store.Page.Value = page;
-        store.IsLight.Value = light;
+        store.Theme.Value = initialTheme;
+        store.IsLight.Value = initialTheme.IsLightTheme();
+        if (Option("--bg-style") is { } bgStyleText && ThemeCatalog.TryParseBackgroundStyle(bgStyleText, out var parsedBgStyle))
+            store.BackgroundStyle.Value = parsedBgStyle;
+        if (Option("--bg-color") is { } bgColorText)
+            store.BackgroundColor.Value = ThemeCatalog.TryNormalizeHexColor(bgColorText, out var hexColor) ? hexColor : "";
+        if (Option("--bg-image") is { } bgImageText)
+        {
+            store.BackgroundImagePath.Value = bgImageText;
+            if (store.BackgroundStyle.Value == AppBackgroundStyle.Auto) store.BackgroundStyle.Value = AppBackgroundStyle.Image;
+        }
+        if (Option("--glass-opacity") is { } opacityText && double.TryParse(opacityText, NumberStyles.Float, CultureInfo.InvariantCulture, out var opacityValue))
+            store.GlassOpacity.Value = Math.Clamp(opacityValue, 0.25, 0.92);
+        if (Option("--glass-blur") is { } blurText && double.TryParse(blurText, NumberStyles.Float, CultureInfo.InvariantCulture, out var blurValue))
+            store.GlassBlur.Value = Math.Clamp(blurValue, 0, 48);
+        if (Option("--bg-dim") is { } dimText && double.TryParse(dimText, NumberStyles.Float, CultureInfo.InvariantCulture, out var dimValue))
+            store.BackgroundDim.Value = Math.Clamp(dimValue, 0, 0.85);
         if (Option("--select") is { } selectText && int.TryParse(selectText, out int pid)) store.SelectedPid.Value = pid;
         if (Option("--perf") is { } perfText && int.TryParse(perfText, out int device)) store.PerformanceDevice.Value = device;
 
         Application application = trayCard
             ? new AwamTrayCardPreviewApplication(store)
-            : new AwamDesktopApplication(store, autoStart: false);
+            : trayMenu
+                ? new AwamTrayMenuPreviewApplication(store)
+                : new AwamDesktopApplication(store, autoStart: false);
         var platform = new HeadlessPlatform { DefaultScale = scale };
+        if (trayMenu) store.AttachPlatform(platform);
         var window = (HeadlessWindow)platform.CreateWindow(new WindowOptions
         {
             Title = "Awam · Awa Task Manager",
@@ -85,14 +116,17 @@ public static class Program
 
         using var session = lifetime.Attach(application, args);
 
-        // Optional deterministic context-menu preview: open the real row menu at a fixed anchor.
+        // Optional deterministic context-menu preview: open the real row menu at a fixed (or given) anchor.
         if (Option("--menu") is { } menuText && int.TryParse(menuText, out int menuPid))
         {
             var menuSnap = store.Snapshot.Peek();
             var menuRows = ProcessViewLogic.BuildRows(menuSnap, store.ViewMode.Peek(), store.Query.Peek(),
                 store.SortColumn.Peek(), store.SortDescending.Peek(), store.IsCollapsed, store.GetLeak);
             var target = menuRows.FirstOrDefault(r => !r.IsGroup && r.Process.Pid == menuPid);
-            if (target is not null) store.OpenRowContextMenu(target, 420, 230);
+            double menuX = 420, menuY = 230;
+            if (Option("--menu-x") is { } mx && double.TryParse(mx, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedX)) menuX = parsedX;
+            if (Option("--menu-y") is { } my && double.TryParse(my, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedY)) menuY = parsedY;
+            if (target is not null) store.OpenRowContextMenu(target, menuX, menuY);
         }
 
         for (int i = 0; i < frames; i++)
@@ -110,7 +144,7 @@ public static class Program
             File.WriteAllText(Path.ChangeExtension(fullOutput, ".missing.txt"), string.Join("\n", Localizer.MissingKeys.OrderBy(k => k)));
         Directory.CreateDirectory(Path.GetDirectoryName(fullOutput)!);
         PngCodec.Save(framebuffer, fullOutput);
-        Console.WriteLine($"Wrote {fullOutput} ({framebuffer.Width}x{framebuffer.Height}, page={page}, live={live}, light={light}, lang={Loc.Current}, warnings={warningCount}, errors={errorCount})");
+        Console.WriteLine($"Wrote {fullOutput} ({framebuffer.Width}x{framebuffer.Height}, page={page}, live={live}, theme={initialTheme.Key()}, lang={Loc.Current}, warnings={warningCount}, errors={errorCount})");
         return errorCount == 0 ? 0 : 1;
 
         bool Has(string flag) => Array.IndexOf(args, flag) >= 0;

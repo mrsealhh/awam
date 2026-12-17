@@ -31,6 +31,16 @@ public static class UiIcons
     public static SvgDocument Check => LucideIcons.Check;
     public static SvgDocument Ellipsis => LucideIcons.Ellipsis;
 
+    public static SvgDocument ArrowUpDown { get; } = Stroke("<path d=\"M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4\"/>");
+    public static SvgDocument Image { get; } = Stroke("<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><circle cx=\"8.5\" cy=\"9.5\" r=\"1.5\"/><path d=\"M21 15l-5-5L5 20\"/>");
+    public static SvgDocument Layers { get; } = Stroke("<path d=\"M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5M3 18l9 5 9-5\"/>");
+    public static SvgDocument Droplets { get; } = Stroke("<path d=\"M7 18a4 4 0 0 1-4-4c0-3 4-8 4-8s4 5 4 8a4 4 0 0 1-4 4zM17 22a4 4 0 0 1-4-4c0-3 4-8 4-8s4 5 4 8a4 4 0 0 1-4 4z\"/>");
+    public static SvgDocument Cpu { get; } = Stroke("<rect x=\"6\" y=\"6\" width=\"12\" height=\"12\" rx=\"2\"/><rect x=\"9.5\" y=\"9.5\" width=\"5\" height=\"5\" rx=\"0.5\"/><path d=\"M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3\"/>");
+    public static SvgDocument Memory { get; } = Stroke("<rect x=\"3\" y=\"6\" width=\"18\" height=\"11\" rx=\"2\"/><path d=\"M7 17v3M12 17v3M17 17v3M7 10v3M11 10v3M15 10v3\"/>");
+    public static SvgDocument HardDrive { get; } = Stroke("<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><path d=\"M7 15h.01M3 12h18\"/>");
+    public static SvgDocument Wifi { get; } = Stroke("<path d=\"M2 8.5a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8.5 15.5a6 6 0 0 1 7 0M12 19h.01\"/>");
+    public static SvgDocument Sparkles { get; } = Stroke("<path d=\"M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3zM19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16z\"/>");
+
     public static SvgDocument Pause { get; } = Stroke("<path d=\"M9 5v14M15 5v14\"/>");
     public static SvgDocument Play { get; } = Fill("<path d=\"M7 4l13 8-13 8z\"/>");
     public static SvgDocument Leaf { get; } = Stroke("<path d=\"M20 4c-8 0-16 4-16 12 0 2 2 4 4 4 8 0 12-8 12-16zM4 20l8-8\"/>");

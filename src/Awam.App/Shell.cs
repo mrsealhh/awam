@@ -53,7 +53,7 @@ public sealed partial class AwamApp : Component
         _transitionPage ??= page;
         bool pageChanged = _transitionPage != page;
         _transitionPage = page;
-        bool light = _store.IsLight.Value;
+        string themeClass = ThemeRuntime.ThemeClass(_store);
         bool animate = !_store.ReduceMotion.Value && AwA.Arc.ArcThemeManager.MotionLevel == AwA.Arc.ArcMotionLevel.Full;
         bool hasModal = _store.Pending.Value is not null;
         bool hasNotice = _store.NoticeText.Value is not null;
@@ -80,18 +80,26 @@ public sealed partial class AwamApp : Component
 
         var rootChildren = new NodeList
         {
-            new TitleBarView(),
-            new NavView(),
-            new Div { Key = page.ToString(), Class = (ClassValue)(animate && pageChanged ? "main page-enter" : "main"), Children = [body] },
-            new FooterView(),
-            ResizeEdge(_store, "re-n", WindowResizeEdge.North),
-            ResizeEdge(_store, "re-s", WindowResizeEdge.South),
-            ResizeEdge(_store, "re-w", WindowResizeEdge.West),
-            ResizeEdge(_store, "re-e", WindowResizeEdge.East),
-            ResizeEdge(_store, "re-nw", WindowResizeEdge.NorthWest),
-            ResizeEdge(_store, "re-ne", WindowResizeEdge.NorthEast),
-            ResizeEdge(_store, "re-sw", WindowResizeEdge.SouthWest),
-            ResizeEdge(_store, "re-se", WindowResizeEdge.SouthEast),
+            new AppBackgroundView(),
+            new Div
+            {
+                Class = (ClassValue)"app-content",
+                Children =
+                [
+                    new TitleBarView(),
+                    new NavView(),
+                    new Div { Key = page.ToString(), Class = (ClassValue)(animate && pageChanged ? "main page-enter" : "main"), Children = [body] },
+                    new FooterView(),
+                    ResizeEdge(_store, "re-n", WindowResizeEdge.North),
+                    ResizeEdge(_store, "re-s", WindowResizeEdge.South),
+                    ResizeEdge(_store, "re-w", WindowResizeEdge.West),
+                    ResizeEdge(_store, "re-e", WindowResizeEdge.East),
+                    ResizeEdge(_store, "re-nw", WindowResizeEdge.NorthWest),
+                    ResizeEdge(_store, "re-ne", WindowResizeEdge.NorthEast),
+                    ResizeEdge(_store, "re-sw", WindowResizeEdge.SouthWest),
+                    ResizeEdge(_store, "re-se", WindowResizeEdge.SouthEast),
+                ],
+            },
         };
         if (hasContextMenu)
             rootChildren.Add(new Portal { Children = [new ContextMenuOverlay()] });
@@ -104,8 +112,10 @@ public sealed partial class AwamApp : Component
         if (hasNotice)
             rootChildren.Add(new Portal { Children = [new ToastView()] });
 
+        string appClass = "app" + (string.IsNullOrEmpty(themeClass) ? "" : " " + themeClass) + (animate ? " motion" : "");
         return Provide(_store, new Div
         {
+            Id = "app-root",
             Ref = _rootRef,
             TabIndex = 0,
             OnKeyDown = OnRootKeyDown,
@@ -121,7 +131,8 @@ public sealed partial class AwamApp : Component
                 _store.EndColumnResize();
                 _store.EndDataTableInteractions();
             },
-            Class = (AwAUI.UI.ClassValue)((light ? "app theme-light" : "app") + (animate ? " motion" : "")),
+            Class = (ClassValue)appClass,
+            Style = ThemeRuntime.RootStyle(_store),
             Children = rootChildren,
         });
     }
@@ -264,6 +275,8 @@ public sealed partial class NavView : Component
             });
             children.Add(Ui.IconButton("open-columns", UiIcons.Window, Loc.T("选择显示的列"), _ => store.ToggleMenu(AwamStore.ColumnsMenuId),
                 openMenu == AwamStore.ColumnsMenuId ? "nav-icon is-active" : "nav-icon", size: "15px"));
+            children.Add(Ui.IconButton("nav-hardware", UiIcons.Monitor, Loc.T("本机硬件信息"), _ => store.ToggleHardwarePanel(),
+                store.ShowHardwarePanel.Value ? "nav-icon is-active" : "nav-icon", size: "15px"));
         }
         children.Add(Ui.IconButton("more-menu", UiIcons.Ellipsis, hasUpdate ? Loc.T("更多 · 有可用更新") : Loc.T("更多"), _ => store.ToggleMenu(AwamStore.MoreMenuId),
             (openMenu == AwamStore.MoreMenuId ? "nav-icon is-active" : "nav-icon") + (hasUpdate ? " has-badge" : ""), size: "16px"));
@@ -429,7 +442,6 @@ public sealed partial class HeaderMenuOverlay : Component
         var store = Use<AwamStore>();
         string? menu = store.OpenMenu.Value;
         if (menu is null) return new Div();
-        bool light = store.IsLight.Value;
         var items = new NodeList();
         string style;
 
@@ -475,7 +487,8 @@ public sealed partial class HeaderMenuOverlay : Component
         return new Div
         {
             Id = "header-menu-backdrop",
-            Class = (ClassValue)(light ? "ctx-backdrop app-scope theme-light" : "ctx-backdrop app-scope"),
+            Class = (ClassValue)ThemeRuntime.ScopeClass(store, "ctx-backdrop app-scope"),
+            Style = ThemeRuntime.RootStyle(store),
             OnPointerDown = e =>
             {
                 if (e.Button == PointerButtons.Left)
@@ -702,11 +715,11 @@ public sealed partial class ModalView : Component
         var store = Use<AwamStore>();
         var pending = store.Pending.Value;
         if (pending is null) return new Div();
-        bool light = store.IsLight.Value;
 
         return new Div
         {
-            Class = (AwAUI.UI.ClassValue)(light ? "overlay-backdrop app-scope theme-light" : "overlay-backdrop app-scope"),
+            Class = (AwAUI.UI.ClassValue)ThemeRuntime.ScopeClass(store, "overlay-backdrop app-scope"),
+            Style = ThemeRuntime.RootStyle(store),
             Children =
             [
                 new Div
@@ -745,10 +758,10 @@ public sealed partial class ToastView : Component
             NoticeKind.Error => "toast error",
             _ => "toast info",
         };
-        bool light = store.IsLight.Value;
         return new Div
         {
-            Class = (ClassValue)ArcDesign.Enter(light ? kindClass + " app-scope theme-light" : kindClass + " app-scope"),
+            Class = (ClassValue)ArcDesign.Enter(ThemeRuntime.ScopeClass(store, kindClass + " app-scope")),
+            Style = ThemeRuntime.RootStyle(store),
             Children =
             [
                 new Div { Class = (AwAUI.UI.ClassValue)"toast-mark" },

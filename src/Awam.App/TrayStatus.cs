@@ -155,18 +155,18 @@ public sealed class TrayStatus : IDisposable
         string toolTip;
         var items = new List<TrayMenuItemModel>(11)
         {
-            new(Loc.T("显示主窗口"), true, false, () => _store.ShowMainWindow()),
+            new(Loc.T("显示主窗口"), true, false, () => _store.ShowMainWindow(), Icon: "window"),
             new("", false, true),
         };
         if (OperatingSystem.IsMacOS())
-            items.Insert(0, new(Loc.T("显示趋势图"), true, false, () => _store.ShowTrayCard(default)));
+            items.Insert(0, new(Loc.T("显示趋势图"), true, false, () => _store.ShowTrayCard(default), Icon: "chart"));
         if (empty)
         {
             toolTip = _paused ? Loc.T("Awam · 采样已暂停") : Loc.T("Awam · 正在等待采样数据…");
-            items.Add(new(Loc.T("正在等待采样数据…"), false));
-            items.Add(new(Loc.T("内存 —"), false));
-            items.Add(new(Loc.T("磁盘 —"), false));
-            items.Add(new(Loc.T("网络 —"), false));
+            items.Add(new(Loc.T("正在等待采样数据…"), false, Icon: "wait"));
+            items.Add(new(Loc.T("内存 —"), false, Icon: "memory"));
+            items.Add(new(Loc.T("磁盘 —"), false, Icon: "disk"));
+            items.Add(new(Loc.T("网络 —"), false, Icon: "network"));
         }
         else
         {
@@ -180,16 +180,16 @@ public sealed class TrayStatus : IDisposable
                 Formatting.Rate(s.DiskWriteBytesPerSec),
                 Formatting.Rate(s.NetRecvBytesPerSec),
                 Formatting.Rate(s.NetSendBytesPerSec));
-            items.Add(new(Loc.F("CPU {0}  ·  GPU {1}", Formatting.PercentWhole(cpu), gpu), false));
-            items.Add(new(Loc.F("内存 {0} ({1} / {2})", Formatting.PercentWhole(mem), Formatting.Bytes(s.MemoryUsedBytes), Formatting.Bytes(s.MemoryTotalBytes)), false));
-            items.Add(new(Loc.F("磁盘  读取 {0} · 写入 {1}", Formatting.Rate(s.DiskReadBytesPerSec), Formatting.Rate(s.DiskWriteBytesPerSec)), false));
-            items.Add(new(Loc.F("网络  ↓ {0} · ↑ {1}", Formatting.Rate(s.NetRecvBytesPerSec), Formatting.Rate(s.NetSendBytesPerSec)), false));
+            items.Add(new(Loc.F("CPU {0}  ·  GPU {1}", Formatting.PercentWhole(cpu), gpu), false, Icon: "cpu"));
+            items.Add(new(Loc.F("内存 {0} ({1} / {2})", Formatting.PercentWhole(mem), Formatting.Bytes(s.MemoryUsedBytes), Formatting.Bytes(s.MemoryTotalBytes)), false, Icon: "memory"));
+            items.Add(new(Loc.F("磁盘  读取 {0} · 写入 {1}", Formatting.Rate(s.DiskReadBytesPerSec), Formatting.Rate(s.DiskWriteBytesPerSec)), false, Icon: "disk"));
+            items.Add(new(Loc.F("网络  ↓ {0} · ↑ {1}", Formatting.Rate(s.NetRecvBytesPerSec), Formatting.Rate(s.NetSendBytesPerSec)), false, Icon: "network"));
         }
         items.Add(new("", false, true));
-        items.Add(new(_paused ? Loc.T("继续采样") : Loc.T("暂停采样"), true, false, () => _store.SetPaused(!_store.Paused.Peek())));
-        items.Add(new(Loc.T("设置..."), true, false, () => _store.ShowSettingsFromTray()));
+        items.Add(new(_paused ? Loc.T("继续采样") : Loc.T("暂停采样"), true, false, () => _store.SetPaused(!_store.Paused.Peek()), Icon: _paused ? "play" : "pause"));
+        items.Add(new(Loc.T("设置..."), true, false, () => _store.ShowSettingsFromTray(), Icon: "settings"));
         items.Add(new("", false, true));
-        items.Add(new(Loc.T("退出 Awam"), true, false, () => _store.ExitFromTray()));
+        items.Add(new(Loc.T("退出 Awam"), true, false, () => _store.ExitFromTray(), IsDanger: true, Icon: "power"));
 
         if (!_toolTipSet || !string.Equals(toolTip, _lastToolTip, StringComparison.Ordinal))
         {
@@ -202,6 +202,7 @@ public sealed class TrayStatus : IDisposable
         {
             _lastMenuKey = menuKey;
             _menuItems = items;
+            _store.TrayMenuItems.Value = items;
             _surface.SetMenu(items);
         }
 

@@ -104,7 +104,9 @@ public sealed class AwamStore : IDisposable
             bool isWin32 = OperatingSystem.IsWindows() && platform.GetType().Name.Contains("Win32", StringComparison.OrdinalIgnoreCase);
             if (isWin32)
             {
-                surface = new WindowsTraySurface();
+                var winTray = new WindowsTraySurface();
+                winTray.MenuRequested = (x, y) => ShowTrayMenuAt(x, y);
+                surface = winTray;
             }
             else if (platform.GetService<TrayIconProvider>() is { } provider)
             {
@@ -147,6 +149,63 @@ public sealed class AwamStore : IDisposable
     public void DetachTrayCardHost(ITrayCardHost host)
     {
         if (ReferenceEquals(_trayCardHost, host)) _trayCardHost = null;
+    }
+
+    // ---- Modern card-style tray right-click menu ------------------------------------------------------------
+    public State<IReadOnlyList<TrayMenuItemModel>> TrayMenuItems { get; } = new(Array.Empty<TrayMenuItemModel>());
+    public State<bool> TrayMenuOpen { get; } = new(false);
+    ITrayMenuHost? _trayMenuHost;
+
+    public void AttachTrayMenuHost(ITrayMenuHost host) => _trayMenuHost = host;
+    public void DetachTrayMenuHost(ITrayMenuHost host)
+    {
+        if (ReferenceEquals(_trayMenuHost, host)) _trayMenuHost = null;
+    }
+
+    public void ShowTrayMenuAt(int screenX, int screenY)
+    {
+        if (_disposed) return;
+        if (_dispatcher is not null && !_dispatcher.CheckAccess())
+        {
+            _dispatcher.Post(() => ShowTrayMenuAt(screenX, screenY));
+            return;
+        }
+        if (TrayMenuItems.Peek().Count == 0) return;
+        TrayMenuOpen.Value = true;
+        try { _trayMenuHost?.ShowAt(screenX, screenY); }
+        catch { HideTrayMenu(); }
+    }
+
+    public void CloseTrayMenu() => HideTrayMenu();
+
+    public void HideTrayMenu()
+    {
+        if (_disposed) return;
+        if (_dispatcher is not null && !_dispatcher.CheckAccess())
+        {
+            _dispatcher.Post(HideTrayMenu);
+            return;
+        }
+        if (!TrayMenuOpen.Peek()) return;
+        TrayMenuOpen.Value = false;
+        try { _trayMenuHost?.Hide(); }
+        catch { }
+    }
+
+    public void ActivateTrayMenuItem(int index)
+    {
+        if (_disposed) return;
+        if (_dispatcher is not null && !_dispatcher.CheckAccess())
+        {
+            _dispatcher.Post(() => ActivateTrayMenuItem(index));
+            return;
+        }
+        var items = TrayMenuItems.Peek();
+        if (index < 0 || index >= items.Count) return;
+        var item = items[index];
+        if (item.IsSeparator || !item.IsEnabled || item.Action is not { } action) return;
+        CloseTrayMenu();
+        action();
     }
 
     public void ShowTrayCard(TrayAnchor anchor)
@@ -221,6 +280,7 @@ public sealed class AwamStore : IDisposable
             return;
         }
         if (TrayCardVisible.Peek()) HideTrayCard();
+        if (TrayMenuOpen.Peek()) HideTrayMenu();
         ShowWindowRequests++;
         try
         {
@@ -358,8 +418,17 @@ public sealed class AwamStore : IDisposable
     });
     /// <summary>CPU device page: per-core small multiples (true) or the single total-utilisation chart (false).</summary>
     public State<bool> PerformanceShowCores { get; } = new(true);
+    public State<bool> ShowHardwarePanel { get; } = new(true);
+    public void ToggleHardwarePanel() => ShowHardwarePanel.Value = !ShowHardwarePanel.Peek();
     public State<bool> ReduceMotion { get; } = new(false);
     public State<bool> IsLight { get; } = new(true);
+    public State<AppTheme> Theme { get; } = new(AppTheme.ClassicLight);
+    public State<AppBackgroundStyle> BackgroundStyle { get; } = new(AppBackgroundStyle.Auto);
+    public State<string> BackgroundColor { get; } = new(string.Empty);
+    public State<string> BackgroundImagePath { get; } = new(string.Empty);
+    public State<double> GlassOpacity { get; } = new(0.58);
+    public State<double> GlassBlur { get; } = new(22);
+    public State<double> BackgroundDim { get; } = new(0.12);
     public State<bool> Paused { get; } = new(false);
     public State<int> IntervalMs { get; } = new(1000);
     public State<bool> IsDemo { get; }
@@ -369,7 +438,7 @@ public sealed class AwamStore : IDisposable
     public State<ContextMenuRequest?> ContextMenu { get; } = new((ContextMenuRequest?)null);
     public State<bool> ContextPriorityOpen { get; } = new(false);
     public State<bool> ContextRulePriorityOpen { get; } = new(false);
-    public const string AppVersion = "0.13.0";
+    public const string AppVersion = "0.14.0";
     public State<bool> IsMaximized { get; } = new(false);
     public State<bool> IsTopmost { get; } = new(false);
 
@@ -556,11 +625,28 @@ public sealed class AwamStore : IDisposable
     public ChartPalette Palette => IsLight.Value ? ChartPalette.Light : ChartPalette.Dark;
     public AppLanguage Language => Loc.Current;
 
+    /// <summary>Theme currently rendered. Honors direct IsLight changes (tests/legacy) by flipping brightness within the family.</summary>
+    public AppTheme ActiveTheme
+    {
+        get
+        {
+            var theme = Theme.Value;
+            return theme.IsLightTheme() == IsLight.Value ? theme : ThemeCatalog.ToggleBrightness(theme);
+        }
+    }
+
     public void AttachPreferences(UserPreferences preferences)
     {
         _preferences = preferences;
         Loc.Set(preferences.Language);
-        IsLight.Value = preferences.IsLight;
+        Theme.Value = preferences.Theme;
+        IsLight.Value = preferences.Theme.IsLightTheme();
+        BackgroundStyle.Value = preferences.BackgroundStyle;
+        BackgroundColor.Value = preferences.BackgroundColor;
+        BackgroundImagePath.Value = preferences.BackgroundImagePath;
+        GlassOpacity.Value = preferences.GlassOpacity;
+        GlassBlur.Value = preferences.GlassBlur;
+        BackgroundDim.Value = preferences.BackgroundDim;
         ReduceMotion.Value = preferences.ReduceMotion;
         UpdateAutoUpdate.Value = preferences.AutoUpdate;
         UpdateAllowPrerelease.Value = preferences.AllowPrerelease;
@@ -579,7 +665,14 @@ public sealed class AwamStore : IDisposable
     {
         if (_preferences is null) return;
         _preferences.Language = Loc.Current;
+        _preferences.Theme = ActiveTheme;
         _preferences.IsLight = IsLight.Peek();
+        _preferences.BackgroundStyle = BackgroundStyle.Peek();
+        _preferences.BackgroundColor = BackgroundColor.Peek();
+        _preferences.BackgroundImagePath = BackgroundImagePath.Peek();
+        _preferences.GlassOpacity = GlassOpacity.Peek();
+        _preferences.GlassBlur = GlassBlur.Peek();
+        _preferences.BackgroundDim = BackgroundDim.Peek();
         _preferences.ReduceMotion = ReduceMotion.Peek();
         _preferences.AutoUpdate = UpdateAutoUpdate.Peek();
         _preferences.AllowPrerelease = UpdateAllowPrerelease.Peek();
@@ -921,8 +1014,97 @@ public sealed class AwamStore : IDisposable
 
     public void ToggleTheme()
     {
-        IsLight.Value = !IsLight.Peek();
+        var next = ThemeCatalog.ToggleBrightness(ActiveTheme);
+        Reactive.Batch(() =>
+        {
+            Theme.Value = next;
+            IsLight.Value = next.IsLightTheme();
+        });
         ArcDesign.Apply(this);
+        SavePreferences();
+    }
+
+    public void SetTheme(AppTheme theme)
+    {
+        if (!Enum.IsDefined(theme)) return;
+        var active = ActiveTheme;
+        if (active == theme) return;
+        Reactive.Batch(() =>
+        {
+            Theme.Value = theme;
+            IsLight.Value = theme.IsLightTheme();
+        });
+        ArcDesign.Apply(this);
+        SavePreferences();
+    }
+
+    public void CycleTheme()
+    {
+        var all = ThemeCatalog.AllThemes;
+        int index = Array.IndexOf(all, ActiveTheme);
+        SetTheme(all[(index + 1) % all.Length]);
+    }
+
+    public void SetBackgroundStyle(AppBackgroundStyle style)
+    {
+        if (!Enum.IsDefined(style)) return;
+        BackgroundStyle.Value = style;
+        SavePreferences();
+    }
+
+    public void SetBackgroundColor(string? color)
+    {
+        string normalized = ThemeCatalog.TryNormalizeHexColor(color, out var hex) ? hex : string.Empty;
+        if (BackgroundColor.Value == normalized) return;
+        BackgroundColor.Value = normalized;
+        SavePreferences();
+    }
+
+    public void SetBackgroundImagePath(string? path)
+    {
+        string value = (path ?? string.Empty).Trim().Trim('"');
+        if (BackgroundImagePath.Value == value) return;
+        BackgroundImagePath.Value = value;
+        if (value.Length > 0 && BackgroundStyle.Peek() != AppBackgroundStyle.Image)
+            BackgroundStyle.Value = AppBackgroundStyle.Image;
+        SavePreferences();
+    }
+
+    public void SetGlassOpacity(double opacity)
+    {
+        double value = Math.Round(Math.Clamp(opacity, 0.25, 0.92), 2);
+        if (Math.Abs(GlassOpacity.Value - value) < 0.0001) return;
+        GlassOpacity.Value = value;
+        SavePreferences();
+    }
+
+    public void SetGlassBlur(double blur)
+    {
+        double value = Math.Round(Math.Clamp(blur, 0, 48), 1);
+        if (Math.Abs(GlassBlur.Value - value) < 0.0001) return;
+        GlassBlur.Value = value;
+        SavePreferences();
+    }
+
+    public void SetBackgroundDim(double dim)
+    {
+        double value = Math.Round(Math.Clamp(dim, 0, 0.85), 2);
+        if (Math.Abs(BackgroundDim.Value - value) < 0.0001) return;
+        BackgroundDim.Value = value;
+        SavePreferences();
+    }
+
+    public void ResetGlassSettings()
+    {
+        Reactive.Batch(() =>
+        {
+            BackgroundStyle.Value = AppBackgroundStyle.Auto;
+            BackgroundColor.Value = string.Empty;
+            BackgroundImagePath.Value = string.Empty;
+            GlassOpacity.Value = 0.58;
+            GlassBlur.Value = 22;
+            BackgroundDim.Value = 0.12;
+        });
         SavePreferences();
     }
 
@@ -1370,7 +1552,14 @@ public sealed class AwamStore : IDisposable
     public void ResetUiDefaults()
     {
         Loc.Set(AppLanguage.ZhHans);
+        Theme.Value = AppTheme.ClassicLight;
         IsLight.Value = true;
+        BackgroundStyle.Value = AppBackgroundStyle.Auto;
+        BackgroundColor.Value = string.Empty;
+        BackgroundImagePath.Value = string.Empty;
+        GlassOpacity.Value = 0.58;
+        GlassBlur.Value = 22;
+        BackgroundDim.Value = 0.12;
         ReduceMotion.Value = false;
         ArcDesign.Apply(this);
         UpdateAutoUpdate.Value = true;

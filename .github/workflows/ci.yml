@@ -17,6 +17,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: Setup .NET 11 SDK + .NET 10 runtime
         uses: actions/setup-dotnet@v4
         with:
@@ -25,7 +27,18 @@ jobs:
             10.0.x
       - name: Build Release
         shell: pwsh
-        run: dotnet build Awam.slnx -c Release -v minimal
+        run: |
+          # Build root projects directly; the .slnx graph builder builds the pinned AwAUI source ProjectReferences
+          # in Debug configuration even with -c Release (direct project builds propagate Release correctly).
+          foreach ($project in @(
+            'src/Awam.App/Awam.App.csproj',
+            'tests/Awam.Tests/Awam.Tests.csproj',
+            'tools/Awam.Preview/Awam.Preview.csproj',
+            'tools/Awam.Bench/Awam.Bench.csproj',
+            'tools/Awam.PerfProbe/Awam.PerfProbe.csproj')) {
+            dotnet build $project -c Release -v minimal
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - name: Run tests (Release)
         shell: pwsh
         run: dotnet test tests/Awam.Tests/Awam.Tests.csproj -c Release --no-build -v minimal
@@ -51,6 +64,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: Setup .NET 11 SDK + .NET 10 runtime
         uses: actions/setup-dotnet@v4
         with:
@@ -59,7 +74,7 @@ jobs:
             10.0.x
       - name: Publish NativeAOT
         shell: pwsh
-        run: dotnet publish src/Awam.App -c Release -r win-x64 -p:PublishAot=true -p:SelfContained=true -o artifacts/publish-aot -v minimal
+        run: dotnet publish src/Awam.App -c Release -r win-x64 -p:AwamNativeAot=true -o artifacts/publish-aot -v minimal
       - name: Upload Awam.exe
         uses: actions/upload-artifact@v4
         with:

@@ -13,7 +13,7 @@ stage=$(mktemp -d "$out/.package.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 app="$stage/Awam.app"
 mkdir -p "$app/Contents/Resources" "$stage/Awam.iconset"
-dotnet publish src/Awam.App -c Release -r "$rid" --self-contained true -p:PublishAot=true -p:DebugType=None -o "$app/Contents/MacOS"
+dotnet publish src/Awam.App -c Release -r "$rid" -p:AwamNativeAot=true -p:DebugType=None -o "$app/Contents/MacOS"
 for size in 16 32 128 256 512; do
   for scale in 1 2; do
     name="icon_${size}x${size}"

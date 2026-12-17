@@ -447,10 +447,18 @@ public sealed class WindowsTraySurface : ITraySurface, IGlobalHotkeySurface
         return new TrayAnchor(0, 0, 24, 24);
     }
 
+    /// <summary>When set by the desktop app, the tray menu is rendered by the AwAUI card popup instead of TrackPopupMenu.</summary>
+    public Action<int, int>? MenuRequested { get; set; }
+
     void ShowMenu()
     {
         var items = _menuItems;
         if (items.Count == 0) return;
+        if (MenuRequested is { } presenter && GetCursorPos(out Point cursor))
+        {
+            presenter(cursor.X, cursor.Y);
+            return;
+        }
         IntPtr menu = CreatePopupMenu();
         if (menu == IntPtr.Zero) return;
         try

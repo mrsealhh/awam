@@ -28,7 +28,7 @@ public sealed partial class AboutPage : Component
                     [
                         new Text("Awam · Awa Task Manager") { Class = (ClassValue)"about-title" },
                         new Text(Loc.T("Awam 是本机任务管理器，使用 AwAUI 和 Arc 构建。")) { Class = (ClassValue)"about-sub" },
-                        new Div { Class = (ClassValue)"pill success", Children = [new Text("v" + AwamStore.AppVersion + " · AwAUI 0.2.19 · Arc 0.1.9")] },
+                        new Div { Class = (ClassValue)"pill success", Children = [new Text("v" + AwamStore.AppVersion + " · AwAUI 0.2.22 · Arc 0.1.9")] },
                     ],
                 },
             ],
@@ -58,14 +58,14 @@ public sealed partial class AboutPage : Component
                 InfoCard(Loc.T("性能设计"), [
                     Loc.T("• 原生优先：NtQuerySystemInformation 读取进程、每核 CPU、专用工作集偏移 8、完整工作集偏移 144、私有提交偏移 200；PDH 读取磁盘、网络与 GPU；GetExtendedTcpTable 读取连接；SCM 与 Restart Manager 直接调用系统 API。"),
                     Loc.T("• 复用缓冲区与上一采样映射，不逐进程调用 WMI、不启动 sc.exe 或 netstat.exe；稳定进程的名称字符串与元数据对象直接复用。"),
-                    Loc.T("• 体积与依赖：显式引用 AwAUI 0.2.19 UI/Themes/Desktop/Icons 与 AwA.Arc Primitives 0.1.9；更新中心使用 WinHTTP 与内置轻量 JSON 解析器，避免引入 HttpClient/System.Text.Json；NativeAOT 启用 SizeOptimized 后单文件约 13.5 MiB。"),
+                    Loc.T("• 体积与依赖：通过 git 子模块显式引用 AwAUI 0.2.22 源码（UI/Themes/Controls/Desktop/Icons）与 AwA.Arc Primitives 0.1.9；更新中心使用 WinHTTP 与内置轻量 JSON 解析器，避免引入 HttpClient/System.Text.Json；NativeAOT 启用 SizeOptimized 后单文件约 13.8 MiB。"),
                     Loc.T("• PDH 将高频核心计数器与 GPU 通配查询拆分，GPU 查询降频到每 4 个采样点一次；可见窗口枚举每 2 个采样点刷新一次；实例名直接从原生 UTF-16 缓冲区解析，不分配字符串，并按 PID 聚合出逐进程 GPU。"),
                     Loc.T("• 历史样本按 22 字节紧凑格式（Int64 时间戳 + 3 个百分比 ushort + 4 个 Half 速率）存入按需分配的 4096 点分块，30 天 1 Hz 满容量约 57 MB；查询在输出数组上原地累加并使用池化计数数组，半价分配。"),
                     Loc.T("• 曲线由 DrawingSurface 直接录制 DrawingContext；悬停只触发 InvalidatePaint，不修改 State、不重建组件树。"),
                     Loc.T("• 根组件仅订阅页面、主题与弹窗等结构状态；1 Hz 采样不会重建 Shell。"),
                 ]),
                 InfoCard(Loc.T("AwAUI 验证结论"), [
-                    Loc.T("• 纯 C# Component.Build() 在 0.2.19 上可以独立完成完整桌面应用，无需 XAML 或 .awaui 标记文件。"),
+                    Loc.T("• 纯 C# Component.Build() 在 0.2.22 上可以独立完成完整桌面应用，无需 XAML 或 .awaui 标记文件。"),
                     Loc.T("• CSS Flex + Grid 足以复刻 Argus 风格的顶部概览卡、可排序表格、右侧详情栏与底部状态栏。"),
                     Loc.T("• DrawingSurface 原生自绘折线与渐变面积接入成本低，悬停十字线无需每帧 VDOM 重建。"),
                     Loc.T("• 需要留意的点：DrawingSurface 在弹性布局中应使用确定高度；无手写 Props 胶水时优先通过 Context + 纯投影方法拆分组件。"),
@@ -77,7 +77,7 @@ public sealed partial class AboutPage : Component
                     Loc.T("• Awam 不是 Argus 官方项目；“Argus”名称与链接仅用于说明复刻对象与致谢。"),
                 ]),
                 InfoCard(Loc.T("构建信息"), [
-                    Loc.T("• 界面框架：AwAUI 0.2.19 · 纯 C# code-first · 自绘 DrawingSurface"),
+                    Loc.T("• 界面框架：AwAUI 0.2.22（源码子模块） · 纯 C# code-first · 自绘 DrawingSurface"),
                     Loc.T("• 目标框架：.NET 10 · net10.0-windows · C# 最新语言版本"),
                     Loc.T("• 渲染：Apple 芯片 Mac 默认使用 Metal，其他平台默认使用软件渲染。可用 --software 或 --gpu 手动切换。"),
                     Loc.T("• 数据源：Windows 原生采样器 + 可切换的确定性演示采样器（演示泄漏标记会明确标注为模拟）"),

@@ -109,6 +109,11 @@ internal sealed class SystemSample
     public double BusyPercent { get; set; }
     public long AvailableMemoryBytes { get; set; }
     public long TotalMemoryBytes { get; set; }
+    public bool WindowVisible { get; set; }
+    public bool WindowForeground { get; set; }
+    public bool WindowMinimized { get; set; }
+    public int WindowWidth { get; set; }
+    public int WindowHeight { get; set; }
     public ProcessMetric[] ProcessTree { get; set; } = [];
 }
 

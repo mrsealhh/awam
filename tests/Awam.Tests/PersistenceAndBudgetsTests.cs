@@ -163,7 +163,7 @@ public class DiagnosticsAndBudgetTests
         using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
         string report = DiagnosticsReport.Build(store);
         Assert.Contains("Awam (Awa Task Manager) diagnostics", report);
-        Assert.Contains("version=0.13.0", report);
+        Assert.Contains("version=0.14.0", report);
         Assert.Contains("data_source=demo", report);
         Assert.Contains("[hardware]", report);
         Assert.Contains("[last_snapshot]", report);

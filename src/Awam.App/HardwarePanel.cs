@@ -1,0 +1,100 @@
+using System;
+using Awam.Core;
+using AwAUI.UI;
+using ClassValue = AwAUI.UI.ClassValue;
+
+namespace Awam.App;
+
+/// <summary>
+/// Local machine hardware summary shown in the process page side pane when no single process is selected.
+/// Restored from v0.12 and exposed again from the nav bar hardware button.
+/// </summary>
+public sealed partial class HardwarePanel : Component
+{
+    protected override Node Build()
+    {
+        var store = Use<AwamStore>();
+        var hw = store.Hardware;
+        var snap = store.Snapshot.Value;
+        string Hw(string value) => Loc.T(value);
+
+        var scroll = new Div { Class = (ClassValue)"side-scroll" };
+
+        var hardware = new Div { Class = (ClassValue)"side-section" };
+        hardware.Children.Add(new Text(Loc.T("本机硬件")) { Class = (ClassValue)"section-label" });
+        string coreText = hw.PhysicalCores > 0 && hw.PhysicalCores != hw.LogicalCores
+            ? Loc.F("{0} 个物理核心 · {1} 个逻辑处理器", hw.PhysicalCores, hw.LogicalCores)
+            : Loc.F("{0} 个逻辑处理器", hw.LogicalCores);
+        hardware.Children.Add(Ui.HwRow("cpu", "CPU", Loc.T("处理器"), Loc.T(hw.CpuName),
+            hw.CpuBaseMHz <= 0 ? coreText : $"{coreText} · {Loc.F("基准 {0:0.00} GHz", hw.CpuBaseMHz / 1000.0)}"));
+
+        double memPercent = snap.MemoryTotalBytes > 0 ? snap.MemoryUsedBytes * 100.0 / snap.MemoryTotalBytes : 0;
+        hardware.Children.Add(Ui.HwRow("mem", "RAM", Loc.T("内存"), Formatting.Bytes(hw.MemoryTotalBytes),
+            Loc.F("当前已用 {0:0.0}% · {1}", memPercent, Hw(hw.MemoryType))));
+
+        if (!string.IsNullOrWhiteSpace(hw.GpuName) && hw.GpuName != "未检测到 GPU")
+        {
+            string vram = hw.GpuMemoryBytes > 0 ? Loc.F("{0} 显存", Formatting.Bytes(hw.GpuMemoryBytes)) : Loc.T("已启用硬件计数器采样");
+            hardware.Children.Add(Ui.HwRow("gpu", "GPU", Loc.T("显卡"), Loc.T(hw.GpuName), vram));
+        }
+
+        for (int i = 0; i < Math.Min(hw.Disks.Length, 3); i++)
+        {
+            var disk = hw.Disks[i];
+            string title = string.IsNullOrWhiteSpace(disk.Name) ? Loc.T("固定磁盘") : Hw(disk.Name);
+            string detail = string.IsNullOrWhiteSpace(disk.Label) ? Hw(disk.FileSystem) : $"{Hw(disk.Label)} · {Hw(disk.FileSystem)}";
+            hardware.Children.Add(Ui.HwRow("disk", "SSD", title, detail, $"{Formatting.Bytes(disk.TotalBytes)} · {disk.DriveLetter}"));
+        }
+
+        for (int i = 0; i < Math.Min(hw.Adapters.Length, 3); i++)
+        {
+            var net = hw.Adapters[i];
+            hardware.Children.Add(Ui.HwRow("net", "NET", Hw(net.Name), net.Description, $"{Formatting.BitRate(net.LinkSpeedBps)} · {Hw(net.Addresses)}"));
+        }
+        scroll.Children.Add(hardware);
+
+        var osSection = new Div { Class = (ClassValue)"side-section" };
+        osSection.Children.Add(new Text(Loc.T("操作系统")) { Class = (ClassValue)"section-label" });
+        osSection.Children.Add(Ui.KV(Loc.T("版本"), $"{Hw(hw.OsName)} {Hw(hw.OsVersion)}".Trim()));
+        osSection.Children.Add(Ui.KV(Loc.T("架构"), hw.Architecture));
+        osSection.Children.Add(Ui.KV(Loc.T("权限"), hw.IsAdministrator ? Loc.T("管理员") : Loc.T("标准用户")));
+        osSection.Children.Add(Ui.KV(Loc.T("逻辑处理器"), hw.LogicalCores.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        scroll.Children.Add(osSection);
+
+        var tips = new Div { Class = (ClassValue)"side-section" };
+        tips.Children.Add(new Text(Loc.T("操作提示")) { Class = (ClassValue)"section-label" });
+        tips.Children.Add(new Text(Loc.T("单击应用或进程行查看详细信息；右键单击行可打开卡片操作菜单（结束、优先级、效率模式、复制、打开文件位置等）。")) { Class = (ClassValue)"tip-line" });
+        tips.Children.Add(new Text(OperatingSystem.IsMacOS() && !snap.IsDemo
+            ? Loc.T("内存列采用物理内存占用量，无法读取时使用常驻内存。磁盘速率为可见进程的读写合计。")
+            : Loc.T("内存列显示专用工作集（可跨进程合计）；悬停单元格或打开详情可对照提交内存与完整工作集。")) { Class = (ClassValue)"tip-line" });
+        tips.Children.Add(new Text(Loc.T("结束进程、结束进程树与调整优先级前都会请求确认。")) { Class = (ClassValue)"tip-line" });
+        scroll.Children.Add(tips);
+
+        return new Div
+        {
+            Id = "hardware-panel",
+            Class = (ClassValue)"card side-card hardware-panel",
+            Children =
+            [
+                new Div
+                {
+                    Class = (ClassValue)"side-head",
+                    Children =
+                    [
+                        new Div { Class = (ClassValue)"hw-icon cpu", Children = [new Icon(UiIcons.Monitor) { Size = "16px" }] },
+                        new Div
+                        {
+                            Class = (ClassValue)"side-headtext",
+                            Children =
+                            [
+                                new Text(Loc.T("本机配置")) { Class = (ClassValue)"side-title" },
+                                new Text($"{hw.MachineName} · {Hw(hw.UserName)}") { Class = (ClassValue)"side-sub" },
+                            ],
+                        },
+                    ],
+                },
+                scroll,
+            ],
+        };
+    }
+}

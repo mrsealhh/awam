@@ -1,16 +1,110 @@
 using System;
 using System.Threading.Tasks;
 using Awam.Core;
+using AwAUI.Platform;
 using AwAUI.UI;
 
 namespace Awam.App;
 
 public sealed partial class SettingsPage : Component
 {
+    readonly State<string> _bgColorDraft = new(string.Empty);
+    readonly State<string> _bgImageDraft = new(string.Empty);
+    bool _draftsSeeded;
+
+    static Node BgOption(string id, string label, bool active, Action onClick) =>
+        Ui.Button(id, label, _ => onClick(), active ? "chip is-active" : "chip");
+
+    static string ThemeName(AppTheme theme) => theme switch
+    {
+        AppTheme.ClassicLight => Loc.T("经典浅色"),
+        AppTheme.ClassicDark => Loc.T("经典深色"),
+        AppTheme.GlassAurora => Loc.T("极光玻璃"),
+        AppTheme.GlassFrost => Loc.T("霜白玻璃"),
+        AppTheme.GlassObsidian => Loc.T("曜石玻璃"),
+        AppTheme.GlassRose => Loc.T("玫瑰玻璃"),
+        AppTheme.GlassOcean => Loc.T("深海玻璃"),
+        AppTheme.GlassMint => Loc.T("薄荷玻璃"),
+        _ => theme.ToString(),
+    };
+
+    static string ThemeSub(AppTheme theme) => theme switch
+    {
+        AppTheme.ClassicLight => Loc.T("纯色 · 浅色"),
+        AppTheme.ClassicDark => Loc.T("纯色 · 深色"),
+        AppTheme.GlassFrost or AppTheme.GlassRose or AppTheme.GlassMint => Loc.T("磨砂玻璃 · 浅色"),
+        _ => Loc.T("磨砂玻璃 · 深色"),
+    };
+
+    void ApplyBackgroundColor(AwamStore store)
+    {
+        string raw = _bgColorDraft.Value;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            store.SetBackgroundColor(string.Empty);
+            store.Notify(Loc.T("已清除自定义背景颜色。"), NoticeKind.Success);
+            return;
+        }
+        if (!ThemeCatalog.TryNormalizeHexColor(raw, out var hex))
+        {
+            store.Notify(Loc.T("颜色格式无效：请输入 #RRGGBB 或 #RGB。"), NoticeKind.Error);
+            return;
+        }
+        store.SetBackgroundColor(hex);
+        _bgColorDraft.Value = hex;
+        if (store.BackgroundStyle.Peek() != AppBackgroundStyle.Solid)
+            store.SetBackgroundStyle(AppBackgroundStyle.Solid);
+        store.Notify(Loc.F("已应用背景颜色 {0}。", hex), NoticeKind.Success);
+    }
+
+    void ApplyBackgroundImage(AwamStore store)
+    {
+        string path = _bgImageDraft.Value.Trim().Trim('"');
+        if (string.IsNullOrEmpty(path))
+        {
+            store.SetBackgroundImagePath(string.Empty);
+            store.Notify(Loc.T("已清除背景图片。"), NoticeKind.Success);
+            return;
+        }
+        if (!System.IO.File.Exists(path))
+        {
+            store.Notify(Loc.T("找不到指定的背景图片文件，请检查路径。"), NoticeKind.Error);
+            return;
+        }
+        store.SetBackgroundImagePath(path);
+        _bgImageDraft.Value = store.BackgroundImagePath.Value;
+        store.SetBackgroundStyle(AppBackgroundStyle.Image);
+        store.Notify(Loc.T("已应用本地背景图片。"), NoticeKind.Success);
+    }
+
+    void PickBackgroundImage(AwamStore store) => _ = PickBackgroundImageAsync(store);
+
+    async Task PickBackgroundImageAsync(AwamStore store)
+    {
+        try
+        {
+            var provider = Root?.StorageProvider;
+            if (provider is null)
+            {
+                store.Notify(Loc.T("当前平台没有提供原生文件选择器，请手动输入背景图片路径。"), NoticeKind.Error);
+                return;
+            }
+            var file = await provider.OpenFileAsync(new FilePickerOptions { Title = Loc.T("选择背景图片") });
+            if (file is null) return;
+            store.SetBackgroundImagePath(file.Path);
+            _bgImageDraft.Value = store.BackgroundImagePath.Value;
+            store.SetBackgroundStyle(AppBackgroundStyle.Image);
+            store.Notify(Loc.T("已应用本地背景图片。"), NoticeKind.Success);
+        }
+        catch (Exception ex)
+        {
+            store.Notify(Loc.F("打开图片选择器失败：{0}", ex.Message), NoticeKind.Error);
+        }
+    }
+
     protected override Node Build()
     {
         var store = Use<AwamStore>();
-        bool light = store.IsLight.Value;
         bool paused = store.Paused.Value;
         int interval = store.IntervalMs.Value;
         bool demo = store.IsDemo.Value;
@@ -31,20 +125,169 @@ public sealed partial class SettingsPage : Component
                 ]),
             ]));
 
+        var activeTheme = store.ActiveTheme;
+        var bgStyle = store.BackgroundStyle.Value;
+        if (!_draftsSeeded)
+        {
+            _draftsSeeded = true;
+            _bgColorDraft.Value = store.BackgroundColor.Value;
+            _bgImageDraft.Value = store.BackgroundImagePath.Value;
+        }
+        var themeTiles = new Div { Class = (ClassValue)"theme-grid" };
+        foreach (var option in ThemeCatalog.AllThemes)
+        {
+            var candidate = option;
+            bool active = activeTheme == candidate;
+            string key = candidate.Key();
+            string tileId = candidate switch
+            {
+                AppTheme.ClassicLight => "settings-theme-light",
+                AppTheme.ClassicDark => "settings-theme-dark",
+                _ => "settings-theme-" + key,
+            };
+            var tile = new Div
+            {
+                Id = tileId,
+                Class = (ClassValue)("theme-tile" + (active ? " is-active" : "")),
+                OnClick = _ => store.SetTheme(candidate),
+                Children =
+                [
+                    new Div { Class = (ClassValue)("theme-swatch " + key) },
+                    new Div
+                    {
+                        Class = (ClassValue)"theme-tile-text",
+                        Children =
+                        [
+                            new Text(ThemeName(candidate)) { Class = (ClassValue)"theme-tile-name" },
+                            new Text(ThemeSub(candidate)) { Class = (ClassValue)"theme-tile-sub" },
+                        ],
+                    },
+                ],
+            };
+            tile.Attributes["role"] = "button";
+            if (active) tile.Attributes["aria-pressed"] = "true";
+            themeTiles.Children.Add(tile);
+        }
+        double opacityPercent = Math.Round(store.GlassOpacity.Value * 100);
+        double blurPx = store.GlassBlur.Value;
+        double dimPercent = Math.Round(store.BackgroundDim.Value * 100);
+
         scroll.Children.Add(Card(
             Loc.T("外观与主题"),
-            Loc.T("默认浅色主题，可随时切换深色。主窗口使用无系统边框的自绘标题栏与窗口按钮，主题由 CSS 变量控制；切换主题不会重建监控引擎，也不会清空进程或历史数据。"),
+            Loc.T("提供经典浅色/深色与 6 款磨砂玻璃主题。玻璃主题采用半透明卡片、背景模糊与渐变光效；切换主题不会重建监控引擎，也不会清空进程或历史数据。"),
             [
+                new Div
+                {
+                    Class = (ClassValue)"option-row",
+                    Style = "align-items: flex-start;",
+                    Children =
+                    [
+                        new Text(Loc.T("主题")) { Class = (ClassValue)"option-label" },
+                        themeTiles,
+                    ],
+                },
                 Row(Loc.T("动画"), [new AwA.Arc.Switch
                 {
                     Id = "settings-reduce-motion", Label = Loc.T("减少动态效果"),
                     Checked = store.ReduceMotion.Value, CheckedChanged = store.SetReduceMotion,
                 }]),
-                Row(Loc.T("主题"), [
-                    OptionButton("settings-theme-dark", Loc.T("深色"), !light, () => { if (store.IsLight.Peek()) store.ToggleTheme(); }),
-                    OptionButton("settings-theme-light", Loc.T("浅色（默认）"), light, () => { if (!store.IsLight.Peek()) store.ToggleTheme(); }),
-                ]),
             ]));
+
+        var glassCard = Card(
+            Loc.T("磨砂玻璃与背景"),
+            Loc.T("背景、不透明度与模糊设置作用于玻璃主题（经典主题保持纯色）。支持主题默认/流光/网格/纯色/本地图片五种背景风格；图片仅在本地读取，不复制也不上传。"),
+            [
+                Row(Loc.T("背景风格"), [
+                    BgOption("settings-bg-auto", Loc.T("主题默认"), bgStyle == AppBackgroundStyle.Auto, () => store.SetBackgroundStyle(AppBackgroundStyle.Auto)),
+                    BgOption("settings-bg-mesh", Loc.T("流光"), bgStyle == AppBackgroundStyle.Mesh, () => store.SetBackgroundStyle(AppBackgroundStyle.Mesh)),
+                    BgOption("settings-bg-grid", Loc.T("网格"), bgStyle == AppBackgroundStyle.Grid, () => store.SetBackgroundStyle(AppBackgroundStyle.Grid)),
+                    BgOption("settings-bg-solid", Loc.T("纯色"), bgStyle == AppBackgroundStyle.Solid, () => store.SetBackgroundStyle(AppBackgroundStyle.Solid)),
+                    BgOption("settings-bg-image", Loc.T("图片"), bgStyle == AppBackgroundStyle.Image, () => store.SetBackgroundStyle(AppBackgroundStyle.Image)),
+                ]),
+                Row(Loc.T("背景颜色"), [
+                    new Input
+                    {
+                        Id = "settings-bg-color",
+                        Class = (ClassValue)"settings-text-input",
+                        Value = _bgColorDraft.Value,
+                        Placeholder = Loc.T("纯色背景，例如 #0b1234"),
+                        OnInput = e => _bgColorDraft.Value = e.Value,
+                    },
+                    Ui.Button("settings-bg-color-apply", Loc.T("应用颜色"), _ => ApplyBackgroundColor(store), "btn sm"),
+                    Ui.Button("settings-bg-color-clear", Loc.T("清除颜色"), _ =>
+                    {
+                        _bgColorDraft.Value = string.Empty;
+                        store.SetBackgroundColor(string.Empty);
+                    }, "btn sm ghost"),
+                ]),
+                Row(Loc.T("背景图片"), [
+                    new Input
+                    {
+                        Id = "settings-bg-image",
+                        Class = (ClassValue)"settings-text-input",
+                        Value = _bgImageDraft.Value,
+                        Placeholder = Loc.T("本地图片路径（PNG / JPG / WebP / BMP）"),
+                        OnInput = e => _bgImageDraft.Value = e.Value,
+                    },
+                    Ui.Button("settings-bg-image-apply", Loc.T("应用图片"), _ => ApplyBackgroundImage(store), "btn sm"),
+                    Ui.Button("settings-bg-image-pick", Loc.T("选择图片…"), _ => PickBackgroundImage(store), "btn sm"),
+                    Ui.Button("settings-bg-image-clear", Loc.T("清除图片"), _ =>
+                    {
+                        _bgImageDraft.Value = string.Empty;
+                        store.SetBackgroundImagePath(string.Empty);
+                    }, "btn sm ghost"),
+                ]),
+                string.IsNullOrWhiteSpace(store.BackgroundColor.Value) ? null : new Text(Loc.F("当前纯色背景：{0}", store.BackgroundColor.Value)) { Class = (ClassValue)"settings-note" },
+                string.IsNullOrWhiteSpace(store.BackgroundImagePath.Value) ? null : new Text(Loc.F("当前背景图片：{0}", store.BackgroundImagePath.Value)) { Class = (ClassValue)"settings-note" },
+                bgStyle == AppBackgroundStyle.Image && !ThemeRuntime.HasBackgroundImage(store)
+                    ? new Text(Loc.T("背景图片尚未设置或文件不存在，将回退到主题默认渐变背景。")) { Class = (ClassValue)"settings-note" }
+                    : null,
+                Row(Loc.T("玻璃不透明度"), [
+                    new AwAUI.Controls.Slider
+                    {
+                        Id = "settings-glass-opacity",
+                        Class = (ClassValue)"settings-slider",
+                        Minimum = 0.25, Maximum = 0.92, SmallChange = 0.01,
+                        Value = store.GlassOpacity.Value,
+                        ValueChanged = value => store.SetGlassOpacity(value),
+                        ValueText = $"{opacityPercent:0}%",
+                    },
+                    new Text($"{opacityPercent:0}%") { Class = (ClassValue)"settings-slider-value" },
+                ]),
+                Row(Loc.T("背景模糊"), [
+                    new AwAUI.Controls.Slider
+                    {
+                        Id = "settings-glass-blur",
+                        Class = (ClassValue)"settings-slider",
+                        Minimum = 0, Maximum = 48, SmallChange = 1,
+                        Value = store.GlassBlur.Value,
+                        ValueChanged = value => store.SetGlassBlur(value),
+                        ValueText = $"{blurPx:0} px",
+                    },
+                    new Text($"{blurPx:0} px") { Class = (ClassValue)"settings-slider-value" },
+                ]),
+                Row(Loc.T("背景压暗"), [
+                    new AwAUI.Controls.Slider
+                    {
+                        Id = "settings-bg-dim",
+                        Class = (ClassValue)"settings-slider",
+                        Minimum = 0, Maximum = 0.85, SmallChange = 0.01,
+                        Value = store.BackgroundDim.Value,
+                        ValueChanged = value => store.SetBackgroundDim(value),
+                        ValueText = $"{dimPercent:0}%",
+                    },
+                    new Text($"{dimPercent:0}%") { Class = (ClassValue)"settings-slider-value" },
+                ]),
+                Row(Loc.T("重置玻璃设置"), [
+                    Ui.IconTextButton("settings-glass-reset", UiIcons.Refresh, Loc.T("恢复默认玻璃与背景设置"), _ =>
+                    {
+                        _bgColorDraft.Value = string.Empty;
+                        _bgImageDraft.Value = string.Empty;
+                        store.ResetGlassSettings();
+                    }, "btn sm", iconSize: "12px"),
+                    activeTheme.IsGlass() ? null : new Text(Loc.T("当前为经典主题，切换到玻璃主题即可看到背景效果。")) { Class = (ClassValue)"settings-desc" },
+                ]),
+            ]);
 
         scroll.Children.Add(Card(
             Loc.T("后台运行"),
@@ -179,6 +422,8 @@ public sealed partial class SettingsPage : Component
                     Ui.IconTextButton("settings-reset", UiIcons.Refresh, Loc.T("恢复默认界面偏好"), _ => store.ResetUiDefaults(), "btn sm", iconSize: "12px"),
                 ]),
             ]));
+
+        scroll.Children.Add(glassCard);
 
         return new Div
         {

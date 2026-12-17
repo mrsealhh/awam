@@ -29,6 +29,11 @@ internal static class HtmlReport
         public double AvailMedMiB;
         public double TreeGpuMed;
         public double TreeGpuMax;
+        public int WindowSamples;
+        public int WindowVisibleSamples;
+        public int WindowForegroundSamples;
+        public int WindowWidth;
+        public int WindowHeight;
         public int Frames;
         public int RenderedFrames;
         public long DroppedMax;
@@ -88,6 +93,11 @@ internal static class HtmlReport
             AvailMedMiB = Median(sys.Select(s => (double)s.AvailableMemoryBytes / 1048576.0)) ?? 0,
             TreeGpuMed = Median(treeGpu) ?? 0,
             TreeGpuMax = treeGpu.Length > 0 ? treeGpu.Max() : 0,
+            WindowSamples = sys.Count,
+            WindowVisibleSamples = sys.Count(s => s.WindowVisible),
+            WindowForegroundSamples = sys.Count(s => s.WindowForeground),
+            WindowWidth = sys.LastOrDefault(s => s.WindowWidth > 0)?.WindowWidth ?? 0,
+            WindowHeight = sys.LastOrDefault(s => s.WindowWidth > 0)?.WindowHeight ?? 0,
             Frames = visibleFrames.Count,
             RenderedFrames = visibleFrames.Count(f => f.Rendered),
             DroppedMax = visibleFrames.Count > 0 ? visibleFrames.Max(f => f.DroppedFrames) : 0,
@@ -138,6 +148,7 @@ internal static class HtmlReport
             {{cards}}
             <section class="card"><h2>柱状图 / Charts</h2>{{charts}}</section>
             <section class="card"><h2>运行汇总 / Runs（median / P95 / peak / last）</h2>{{rows}}</section>
+            <p class="muted">窗口状态来自 user32 EnumWindows/IsWindowVisible/GetForegroundWindow 的外部采样；“前台”仅表示采样瞬间目标进程拥有前台窗口，共享交互桌面上可能被其他窗口抢占。</p>
             {{ab}}
             {{missing}}
             <details class="card"><summary>内嵌原始 JSON（含逐样本数据）</summary><pre id="raw"></pre></details>
@@ -260,7 +271,7 @@ internal static class HtmlReport
     static string BuildSummaryTable(AggregateReport report, Dictionary<RunResult, RunMetrics> metrics)
     {
         var sb = new StringBuilder();
-        sb.Append("<div style=\"overflow-x:auto\"><table><tr><th>运行</th><th>窗口</th><th>启动 ms</th><th>样本 / 快照 / 帧</th><th>App CPU 中位 %</th><th>采样耗时 中位 / P95 ms</th><th>帧 FPS / 间隔P95 / 总耗时P95 ms</th><th>目标树 CPU 中位 / 峰值 %</th><th>目标树 GPU 中位 / 峰值 %</th><th>Private 中位 / 末次 MiB</th><th>Working Set 中位 / 末次 MiB</th><th>线程 / 句柄峰值</th><th>系统忙碌中位 %</th><th>可用内存中位 MiB</th><th>退出码</th><th>SHA-256</th></tr>");
+        sb.Append("<div style=\"overflow-x:auto\"><table><tr><th>运行</th><th>窗口</th><th>窗口状态（采样）</th><th>启动 ms</th><th>样本 / 快照 / 帧</th><th>App CPU 中位 %</th><th>采样耗时 中位 / P95 ms</th><th>帧 FPS / 间隔P95 / 总耗时P95 ms</th><th>目标树 CPU 中位 / 峰值 %</th><th>目标树 GPU 中位 / 峰值 %</th><th>Private 中位 / 末次 MiB</th><th>Working Set 中位 / 末次 MiB</th><th>线程 / 句柄峰值</th><th>系统忙碌中位 %</th><th>可用内存中位 MiB</th><th>退出码</th><th>SHA-256</th></tr>");
         foreach (var run in report.Runs)
         {
             var m = metrics[run];
@@ -268,7 +279,8 @@ internal static class HtmlReport
             string sha = run.ExecutableSha256.Length > 12 ? run.ExecutableSha256[..12] + "…" : run.ExecutableSha256;
             string frameCell = m.Frames > 0 ? $"{m.Fps:0.0} / {m.FrameIntervalP95:0.0} / {m.FrameTotalP95:0.00}" : "—";
             string gpuCell = run.GpuCountersAvailable ? $"{m.TreeGpuMed:0.00} / {m.TreeGpuMax:0.00}" : "—";
-            sb.Append($"<tr><td>{name}</td><td>{(run.VisibleRequested ? "可见" : "隐藏")}</td><td>{m.StartupMs:0.0}</td><td>{m.Samples} / {m.PipeSnapshots} / {m.Frames}</td><td>{m.AppCpuMed:0.00}</td><td>{m.SampleMsMed:0.000} / {m.SampleMsP95:0.000}</td><td>{frameCell}</td><td>{m.TreeCpuMed:0.00} / {m.TreeCpuMax:0.00}</td><td>{gpuCell}</td><td>{m.PrivateMedMiB:0.0} / {m.PrivateLastMiB:0.0}</td><td>{m.WsMedMiB:0.0} / {m.WsLastMiB:0.0}</td><td>{m.ThreadsMax} / {m.HandlesMax}</td><td>{m.SysBusyMed:0.00}</td><td>{m.AvailMedMiB:0}</td><td>{run.ExitCode?.ToString(CultureInfo.InvariantCulture) ?? "—"}</td><td><code title=\"{Esc(run.ExecutableSha256)}\">{Esc(sha)}</code></td></tr>");
+            string windowCell = m.WindowVisibleSamples == 0 ? "隐藏" : $"可见 {m.WindowVisibleSamples}/{m.WindowSamples} · 前台 {m.WindowForegroundSamples}/{m.WindowSamples}" + (m.WindowWidth > 0 ? $" · {m.WindowWidth}×{m.WindowHeight}" : "");
+            sb.Append($"<tr><td>{name}</td><td>{(run.VisibleRequested ? "可见" : "隐藏")}</td><td>{windowCell}</td><td>{m.StartupMs:0.0}</td><td>{m.Samples} / {m.PipeSnapshots} / {m.Frames}</td><td>{m.AppCpuMed:0.00}</td><td>{m.SampleMsMed:0.000} / {m.SampleMsP95:0.000}</td><td>{frameCell}</td><td>{m.TreeCpuMed:0.00} / {m.TreeCpuMax:0.00}</td><td>{gpuCell}</td><td>{m.PrivateMedMiB:0.0} / {m.PrivateLastMiB:0.0}</td><td>{m.WsMedMiB:0.0} / {m.WsLastMiB:0.0}</td><td>{m.ThreadsMax} / {m.HandlesMax}</td><td>{m.SysBusyMed:0.00}</td><td>{m.AvailMedMiB:0}</td><td>{run.ExitCode?.ToString(CultureInfo.InvariantCulture) ?? "—"}</td><td><code title=\"{Esc(run.ExecutableSha256)}\">{Esc(sha)}</code></td></tr>");
         }
         sb.Append("</table></div>");
         return sb.ToString();

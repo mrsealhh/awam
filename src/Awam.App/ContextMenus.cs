@@ -12,10 +12,25 @@ namespace Awam.App;
 /// <summary>
 /// Single portal-rendered context menu for process rows, application parent rows and category group rows.
 /// Keeps pointer coordinates from the real right-click event and closes on outside left press or Escape.
+/// Laid out as a card matrix instead of a tall list so every action stays visible near the bottom of the window.
 /// </summary>
 public sealed partial class ContextMenuOverlay : Component
 {
-    const double MenuWidth = 274;
+    const double MinMenuWidth = 300;
+    const double MaxMenuWidth = 620;
+    const double ViewportMargin = 8;
+    const double TileHeight = 32;
+    const double TileGap = 5;
+    const double CardPadding = 16;
+    const double CardTitleHeight = 22;
+
+    readonly Ref<Element> _menuRef = new();
+    readonly KeyValuePair<string, string>[] _positionStyle = new KeyValuePair<string, string>[2];
+    Action? _positionMenu;
+    double _requestX;
+    double _requestY;
+    double _lastX;
+    double _lastY;
 
     protected override void OnMount()
     {
@@ -32,10 +47,9 @@ public sealed partial class ContextMenuOverlay : Component
         var row = request.Row;
         bool priorityOpen = store.ContextPriorityOpen.Value;
         bool rulePriorityOpen = store.ContextRulePriorityOpen.Value;
-        bool light = store.IsLight.Value;
-        var viewport = Root?.ViewportSize ?? new Size(1340, 800);
-        bool multi = row.Members.Length > 1;
         bool isGroup = row.IsGroup;
+        bool multi = row.Members.Length > 1;
+        var viewport = Root?.ViewportSize ?? new Size(1340, 800);
         bool hasChildren = row.IsGroup || (row.IsApplicationRoot && row.HasChildren) || row.HasChildren;
         bool anyUnprotected = false;
         if (!isGroup)
@@ -45,9 +59,8 @@ public sealed partial class ContextMenuOverlay : Component
                 if (!ProcessActions.IsProtected(members[i].Pid)) { anyUnprotected = true; break; }
         }
 
-        double estimatedHeight = isGroup ? 132 : 510 + (priorityOpen ? 5 * 30 : 0) + (rulePriorityOpen ? 5 * 30 : 0);
-        double x = Math.Clamp(request.X, 8, Math.Max(8, viewport.Width - MenuWidth - 8));
-        double y = Math.Clamp(request.Y, 8, Math.Max(8, viewport.Height - Math.Min(estimatedHeight, viewport.Height - 16) - 8));
+        double width = Math.Clamp(viewport.Width - ViewportMargin * 2, 240, MaxMenuWidth);
+        int columns = width >= 560 ? 2 : 1;
 
         var items = new NodeList();
         string subtitle = isGroup
@@ -60,7 +73,15 @@ public sealed partial class ContextMenuOverlay : Component
             Class = (ClassValue)"ctx-head",
             Children =
             [
-                new Text(row.Title) { Class = (ClassValue)"ctx-title" },
+                new Div
+                {
+                    Class = (ClassValue)"ctx-head-top",
+                    Children =
+                    [
+                        new Text(row.Title) { Class = (ClassValue)"ctx-title" },
+                        new Text(isGroup ? Loc.T("分组") : Loc.T("进程")) { Class = (ClassValue)"ctx-badge" },
+                    ],
+                },
                 new Text(subtitle) { Class = (ClassValue)"ctx-sub" },
                 isGroup ? null : new Text(Loc.F("内存 {0} · 提交 {1}", Formatting.Bytes(row.MemoryBytes), Formatting.Bytes(row.CommitBytes))) { Class = (ClassValue)"ctx-meta" },
             ],
@@ -70,44 +91,29 @@ public sealed partial class ContextMenuOverlay : Component
         {
             string collapseLabel = row.Collapsed ? (row.IsGroup ? Loc.T("展开分组") : Loc.T("展开子进程")) : (row.IsGroup ? Loc.T("折叠分组") : Loc.T("折叠子进程"));
             string collapseId = row.Collapsed ? "ctx-expand" : "ctx-collapse";
-            items.Add(Item(collapseId, collapseLabel, row.Collapsed ? UiIcons.ChevronRight : UiIcons.ChevronDown,
-                () => { store.ToggleGroup(row.Key); store.CloseRowContextMenu(); }));
+            items.Add(Card(Loc.T("视图"), [
+                Grid(columns < 2 ? 1 : 2, [
+                    Item(collapseId, collapseLabel, row.Collapsed ? UiIcons.ChevronRight : UiIcons.ChevronDown,
+                        () => { store.ToggleGroup(row.Key); store.CloseRowContextMenu(); }),
+                ]),
+            ]));
         }
 
         if (!isGroup)
         {
+            var actions = new NodeList();
             if (hasChildren)
-                items.Add(Item("ctx-kill-all", Loc.F("结束全部 {0} 个进程", row.MemberCount), UiIcons.Close,
+                actions.Add(Item("ctx-kill-all", Loc.F("结束全部 {0} 个进程", row.MemberCount), UiIcons.Close,
                     () => { store.RequestKillRow(row); store.CloseRowContextMenu(); }, danger: true, disabled: !anyUnprotected));
-
             if (!row.IsApplicationRoot || row.MemberCount <= 1)
             {
-                items.Add(Item("ctx-kill", Loc.T("结束任务"), UiIcons.Close,
+                actions.Add(Item("ctx-kill", Loc.T("结束任务"), UiIcons.Close,
                     () => { store.RequestKill(row.Process, false); store.CloseRowContextMenu(); },
                     danger: true, disabled: ProcessActions.IsProtected(row.Process.Pid), hint: "Del"));
-                items.Add(Item("ctx-kill-tree", Loc.T("结束进程树"), UiIcons.Tree,
+                actions.Add(Item("ctx-kill-tree", Loc.T("结束进程树"), UiIcons.Tree,
                     () => { store.RequestKill(row.Process, true); store.CloseRowContextMenu(); },
                     danger: true, disabled: ProcessActions.IsProtected(row.Process.Pid)));
             }
-
-            items.Add(Separator());
-            items.Add(SectionLabel(Loc.T("优先级")));
-            items.Add(Item("ctx-priority", Loc.T("设置优先级"), UiIcons.ChevronRight,
-                () =>
-                {
-                    store.ContextPriorityOpen.Value = !store.ContextPriorityOpen.Peek();
-                    store.ContextRulePriorityOpen.Value = false;
-                },
-                disabled: !OperatingSystem.IsWindows() || !anyUnprotected));
-            if (priorityOpen)
-            {
-                items.Add(PriorityItem(store, row, "ctx-priority-high", Loc.T("高"), 0x80));
-                items.Add(PriorityItem(store, row, "ctx-priority-above", Loc.T("高于正常"), 0x8000));
-                items.Add(PriorityItem(store, row, "ctx-priority-normal", Loc.T("普通"), 0x20));
-                items.Add(PriorityItem(store, row, "ctx-priority-below", Loc.T("低于正常"), 0x4000));
-                items.Add(PriorityItem(store, row, "ctx-priority-low", Loc.T("低"), 0x40));
-            }
-
             bool ecoSupported = !ProcessActions.IsProtected(row.Process.Pid);
             bool ecoEnabled = false;
             if (ecoSupported)
@@ -115,62 +121,104 @@ public sealed partial class ContextMenuOverlay : Component
                 string? ecoError = ProcessActions.GetEfficiencyMode(row.Process.Pid, out ecoEnabled);
                 if (ecoError is not null) ecoSupported = false;
             }
-            items.Add(Item("ctx-eco",
+            actions.Add(Item("ctx-eco",
                 !ecoSupported ? Loc.T("效率模式（当前系统不支持）") : ecoEnabled ? Loc.T("关闭效率模式") : Loc.T("开启效率模式"),
                 UiIcons.Leaf,
                 () => { store.RequestEfficiencyRow(row, !ecoEnabled); store.CloseRowContextMenu(); },
                 disabled: !ecoSupported || !anyUnprotected));
 
+            var priorityNodes = new NodeList
+            {
+                Item("ctx-priority", Loc.T("设置优先级"), UiIcons.ArrowUpDown,
+                    () =>
+                    {
+                        store.ContextPriorityOpen.Value = !store.ContextPriorityOpen.Peek();
+                        store.ContextRulePriorityOpen.Value = false;
+                    },
+                    disabled: !OperatingSystem.IsWindows() || !anyUnprotected,
+                    trailing: priorityOpen ? UiIcons.ChevronDown : UiIcons.ChevronRight),
+            };
+            if (priorityOpen)
+            {
+                priorityNodes.Add(PriorityItem(store, row, "ctx-priority-high", Loc.T("高"), 0x80));
+                priorityNodes.Add(PriorityItem(store, row, "ctx-priority-above", Loc.T("高于正常"), 0x8000));
+                priorityNodes.Add(PriorityItem(store, row, "ctx-priority-normal", Loc.T("普通"), 0x20));
+                priorityNodes.Add(PriorityItem(store, row, "ctx-priority-below", Loc.T("低于正常"), 0x4000));
+                priorityNodes.Add(PriorityItem(store, row, "ctx-priority-low", Loc.T("低"), 0x40));
+            }
+            items.Add(Card(Loc.T("进程操作"), [
+                Grid(columns, actions),
+                Grid(columns < 2 ? 1 : (priorityOpen ? 3 : 2), priorityNodes, compact: priorityOpen),
+            ], danger: actions.Count > 0));
+
             if (OperatingSystem.IsWindows())
             {
                 var existingRule = store.FindRule(row.Process);
-                items.Add(Separator());
-                items.Add(SectionLabel(Loc.T("启动规则")));
-                items.Add(Item("ctx-rule-priority", Loc.T("启动时优先级"), UiIcons.ChevronRight,
-                    () =>
-                    {
-                        store.ContextRulePriorityOpen.Value = !store.ContextRulePriorityOpen.Peek();
-                        store.ContextPriorityOpen.Value = false;
-                    },
-                    disabled: !anyUnprotected));
+                var ruleNodes = new NodeList
+                {
+                    Item("ctx-rule-priority", Loc.T("启动时优先级"), UiIcons.ArrowUpDown,
+                        () =>
+                        {
+                            store.ContextRulePriorityOpen.Value = !store.ContextRulePriorityOpen.Peek();
+                            store.ContextPriorityOpen.Value = false;
+                        },
+                        disabled: !anyUnprotected,
+                        trailing: rulePriorityOpen ? UiIcons.ChevronDown : UiIcons.ChevronRight),
+                };
                 if (rulePriorityOpen)
                 {
-                    items.Add(RulePriorityItem(store, row, "ctx-rule-priority-high", Loc.T("高"), 0x80));
-                    items.Add(RulePriorityItem(store, row, "ctx-rule-priority-above", Loc.T("高于正常"), 0x8000));
-                    items.Add(RulePriorityItem(store, row, "ctx-rule-priority-normal", Loc.T("正常"), 0x20));
-                    items.Add(RulePriorityItem(store, row, "ctx-rule-priority-below", Loc.T("低于正常"), 0x4000));
-                    items.Add(RulePriorityItem(store, row, "ctx-rule-priority-low", Loc.T("低"), 0x40));
+                    ruleNodes.Add(RulePriorityItem(store, row, "ctx-rule-priority-high", Loc.T("高"), 0x80));
+                    ruleNodes.Add(RulePriorityItem(store, row, "ctx-rule-priority-above", Loc.T("高于正常"), 0x8000));
+                    ruleNodes.Add(RulePriorityItem(store, row, "ctx-rule-priority-normal", Loc.T("正常"), 0x20));
+                    ruleNodes.Add(RulePriorityItem(store, row, "ctx-rule-priority-below", Loc.T("低于正常"), 0x4000));
+                    ruleNodes.Add(RulePriorityItem(store, row, "ctx-rule-priority-low", Loc.T("低"), 0x40));
                 }
-                items.Add(Item("ctx-rule-eco",
+                ruleNodes.Add(Item("ctx-rule-eco",
                     existingRule?.EfficiencyMode == true ? Loc.T("取消启动时效率模式") : Loc.T("启动时自动开启效率模式"),
                     UiIcons.Leaf,
                     () => { store.SetRuleEfficiency(row.Process, existingRule?.EfficiencyMode != true); store.CloseRowContextMenu(); },
                     disabled: !anyUnprotected));
                 if (existingRule is not null)
                 {
-                    items.Add(Item("ctx-rule-remove", Loc.T("清除此程序的启动规则"), null,
+                    ruleNodes.Add(Item("ctx-rule-remove", Loc.T("清除此程序的启动规则"), UiIcons.Refresh,
                         () => { store.RemoveRule(existingRule.ImageName); store.CloseRowContextMenu(); }));
                 }
+                items.Add(Card(Loc.T("启动规则"), [
+                    Grid(columns < 2 ? 1 : (rulePriorityOpen ? 3 : 2), ruleNodes, compact: rulePriorityOpen),
+                ]));
             }
 
-            items.Add(Separator());
-            items.Add(SectionLabel(Loc.T("复制")));
-            items.Add(Item("ctx-copy-name", Loc.T("复制名称"), UiIcons.Copy, () => Copy(store, row, "name", Loc.T("名称"))));
-            items.Add(Item("ctx-copy-pid", Loc.T("复制 PID"), UiIcons.Copy, () => Copy(store, row, "pid", "PID")));
             string? path = ProcessActions.TryGetPath(row.Process.Pid);
-            items.Add(Item("ctx-copy-path", Loc.T("复制进程路径"), UiIcons.Copy, () => Copy(store, row, "path", Loc.T("进程路径")), disabled: string.IsNullOrEmpty(path)));
-            items.Add(Item("ctx-copy-details", Loc.T("复制详细信息"), UiIcons.Copy, () => Copy(store, row, "details", Loc.T("详细信息"))));
-
-            items.Add(Separator());
-            items.Add(Item("ctx-open-location", Loc.T("打开文件位置"), UiIcons.Folder,
-                () => { store.RequestOpenFileLocation(row); store.CloseRowContextMenu(); },
-                disabled: string.IsNullOrEmpty(path)));
+            items.Add(Card(Loc.T("复制与位置"), [
+                Grid(columns, [
+                    Item("ctx-copy-name", Loc.T("复制名称"), UiIcons.Copy, () => Copy(store, row, "name", Loc.T("名称"))),
+                    Item("ctx-copy-pid", Loc.T("复制 PID"), UiIcons.Copy, () => Copy(store, row, "pid", "PID")),
+                    Item("ctx-copy-path", Loc.T("复制进程路径"), UiIcons.Copy, () => Copy(store, row, "path", Loc.T("进程路径")), disabled: string.IsNullOrEmpty(path)),
+                    Item("ctx-copy-details", Loc.T("复制详细信息"), UiIcons.Copy, () => Copy(store, row, "details", Loc.T("详细信息"))),
+                    Item("ctx-open-location", Loc.T("打开文件位置"), UiIcons.Folder,
+                        () => { store.RequestOpenFileLocation(row); store.CloseRowContextMenu(); },
+                        disabled: string.IsNullOrEmpty(path)),
+                ]),
+            ]));
         }
+
+        double estimatedHeight = EstimateHeight(isGroup, hasChildren, row, anyUnprotected, priorityOpen, rulePriorityOpen, columns);
+
+        // First pass uses a conservative estimate; after layout the real card height clamps/flips the menu so
+        // nothing is ever clipped below the bottom or beyond the right edge of the window.
+        double x = Math.Clamp(request.X, ViewportMargin, Math.Max(ViewportMargin, viewport.Width - width - ViewportMargin));
+        double y = Math.Clamp(request.Y, ViewportMargin, Math.Max(ViewportMargin, viewport.Height - Math.Min(estimatedHeight, viewport.Height - ViewportMargin * 2) - ViewportMargin));
+        _requestX = request.X;
+        _requestY = request.Y;
+        _lastX = x;
+        _lastY = y;
+        Root?.RequestAfterLayout(_positionMenu ??= PositionMenu);
 
         return new Div
         {
             Id = "context-menu-backdrop",
-            Class = (ClassValue)(light ? "ctx-backdrop app-scope theme-light" : "ctx-backdrop app-scope"),
+            Class = (ClassValue)ThemeRuntime.ScopeClass(store, "ctx-backdrop app-scope"),
+            Style = ThemeRuntime.RootStyle(store),
             OnPointerDown = e =>
             {
                 if (e.Button == PointerButtons.Left)
@@ -184,14 +232,89 @@ public sealed partial class ContextMenuOverlay : Component
                 new Div
                 {
                     Id = "context-menu",
-                    Class = (ClassValue)ArcDesign.Enter("ctx-menu"),
-                    Style = $"left:{x:0.#}px;top:{y:0.#}px;width:{MenuWidth:0.#}px;",
+                    Ref = _menuRef,
+                    Class = (ClassValue)ArcDesign.Enter("ctx-menu ctx-matrix"),
+                    Style = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"left:{x:0.#}px;top:{y:0.#}px;width:{width:0.#}px;"),
                     OnPointerDown = e => e.StopPropagation(),
                     OnClick = e => e.StopPropagation(),
                     Children = items,
                 },
             ],
         };
+    }
+
+    void PositionMenu()
+    {
+        if (_menuRef.Current is not { IsAttached: true } el) return;
+        var viewport = Root?.ViewportSize;
+        if (viewport is not { } vp || vp.Width <= 0 || vp.Height <= 0) return;
+        var rect = el.BoundingRect;
+        double w = rect.Width > 0 ? rect.Width : MinMenuWidth;
+        double h = rect.Height > 0 ? rect.Height : 0;
+        double maxX = Math.Max(ViewportMargin, vp.Width - w - ViewportMargin);
+        double maxY = Math.Max(ViewportMargin, vp.Height - h - ViewportMargin);
+        double x = _requestX;
+        double y = _requestY;
+        if (y + h > vp.Height - ViewportMargin)
+        {
+            // Prefer opening above the cursor when the menu would overflow the bottom edge.
+            double above = _requestY - h;
+            y = above >= ViewportMargin ? above : maxY;
+        }
+        x = Math.Clamp(x, ViewportMargin, maxX);
+        y = Math.Clamp(y, ViewportMargin, maxY);
+        _lastX = x;
+        _lastY = y;
+        _positionStyle[0] = new("left", FormattableString.Invariant($"{x:0.##}px"));
+        _positionStyle[1] = new("top", FormattableString.Invariant($"{y:0.##}px"));
+        el.SetStyleOverrides(_positionStyle);
+    }
+
+    static double EstimateHeight(bool isGroup, bool hasChildren, ProcessRow row, bool anyUnprotected, bool priorityOpen, bool rulePriorityOpen, int columns)
+    {
+        int totalRows = 0;
+        if (hasChildren) totalRows += 1; // collapse/expand
+        if (!isGroup)
+        {
+            int actions = 1; // eco
+            if (hasChildren) actions++;
+            if (!row.IsApplicationRoot || row.MemberCount <= 1) actions += 2;
+            totalRows += (actions + columns - 1) / columns;
+            int priorityCols = columns < 2 ? 1 : priorityOpen ? 3 : 2;
+            int priorityCount = 1 + (priorityOpen ? 5 : 0);
+            totalRows += (priorityCount + priorityCols - 1) / priorityCols;
+            if (OperatingSystem.IsWindows())
+            {
+                int ruleCols = columns < 2 ? 1 : rulePriorityOpen ? 3 : 2;
+                int ruleCount = 1 + (rulePriorityOpen ? 5 : 0) + 1 + 1;
+                totalRows += (ruleCount + ruleCols - 1) / ruleCols;
+            }
+            totalRows += (5 + columns - 1) / columns;
+        }
+        int cards = isGroup ? (hasChildren ? 1 : 0) : 3 + (OperatingSystem.IsWindows() ? 1 : 0);
+        if (hasChildren) cards += isGroup ? 0 : 1;
+        else if (isGroup) cards = 0;
+        // Only count view card for non-group (group already counted via collapse).
+        double height = 72; // header
+        height += cards * (CardPadding + CardTitleHeight);
+        height += totalRows * (TileHeight + TileGap);
+        height += cards * 9;
+        return Math.Max(140, height + 8);
+    }
+
+    static Node Card(string title, NodeList children, bool danger = false)
+    {
+        var card = new Div { Class = (ClassValue)(danger ? "ctx-card ctx-card-danger" : "ctx-card") };
+        card.Children.Add(new Text(title) { Class = (ClassValue)"ctx-card-title" });
+        foreach (var child in children) card.Children.Add(child);
+        return card;
+    }
+
+    static Node Grid(int cols, NodeList children, bool compact = false)
+    {
+        var grid = new Div { Class = (ClassValue)("ctx-grid" + (compact ? " compact" : "") + (cols == 1 ? " single" : "")) };
+        foreach (var child in children) grid.Children.Add(child);
+        return grid;
     }
 
     void Copy(AwamStore store, ProcessRow row, string mode, string label)
@@ -235,7 +358,7 @@ public sealed partial class ContextMenuOverlay : Component
             store.CloseRowContextMenu();
         }, disabled: ProcessActions.IsProtected(row.Process.Pid));
 
-    static Node Item(string id, string label, SvgDocument? icon, Action onClick, bool danger = false, bool disabled = false, string? hint = null)
+    static Node Item(string id, string label, SvgDocument? icon, Action onClick, bool danger = false, bool disabled = false, string? hint = null, SvgDocument? trailing = null)
     {
         var children = new NodeList();
         if (icon is not null)
@@ -244,10 +367,9 @@ public sealed partial class ContextMenuOverlay : Component
             children.Add(new Div { Class = (ClassValue)"ctx-icon" });
         children.Add(new Text(label) { Class = (ClassValue)"ctx-label" });
         if (hint is not null)
-        {
-            children.Add(new Div { Class = (ClassValue)"spacer" });
             children.Add(new Text(hint) { Class = (ClassValue)"ctx-hint" });
-        }
+        if (trailing is not null)
+            children.Add(new Icon(trailing) { Size = "12px", Class = (ClassValue)"ctx-arrow" });
         string cls = "ctx-item" + (danger ? " danger" : "") + (disabled ? " disabled" : "");
         var item = new Div
         {
@@ -258,6 +380,7 @@ public sealed partial class ContextMenuOverlay : Component
         };
         item.Attributes["role"] = "menuitem";
         if (disabled) item.Attributes["aria-disabled"] = "true";
+        if (trailing is not null) item.Attributes["aria-haspopup"] = "true";
         return item;
     }
 

@@ -22,7 +22,7 @@ try {
         @('--page', 'processes', '--select', '11020', '--out', 'artifacts\processes-selected.png', '--frames', '6'),
         @('--page', 'processes', '--light', '--out', 'artifacts\processes-light.png', '--frames', '6'),
         @('--page', 'processes', '--select', '15420', '--out', 'artifacts\processes-leak.png', '--frames', '6'),
-        @('--page', 'processes', '--menu', '11020', '--out', 'artifacts\processes-context.png', '--frames', '6'),
+        @('--page', 'processes', '--menu', '11020', '--out', 'artifacts\processes-context.png', '--frames', '14'),
         @('--page', 'processes', '--lang', 'en', '--out', 'artifacts\processes-en.png', '--frames', '6'),
         @('--page', 'processes', '--lang', 'ko', '--out', 'artifacts\processes-ko.png', '--frames', '6'),
         @('--page', 'processes', '--update', '--out', 'artifacts\update-center.png', '--frames', '6'),
@@ -40,7 +40,17 @@ try {
         @('--page', 'files', '--out', 'artifacts\files.png', '--frames', '6'),
         @('--page', 'settings', '--out', 'artifacts\settings.png', '--frames', '6'),
         @('--page', 'about', '--out', 'artifacts\about.png', '--frames', '6'),
-        @('--tray-card', '--out', 'artifacts\tray-card.png', '--frames', '6')
+        @('--tray-card', '--out', 'artifacts\tray-card.png', '--frames', '6'),
+        @('--tray-menu', '--out', 'artifacts\tray-menu.png', '--frames', '8'),
+        @('--tray-menu', '--dark', '--out', 'artifacts\tray-menu-dark.png', '--frames', '8'),
+        @('--page', 'processes', '--theme', 'glass-aurora', '--out', 'artifacts\processes-glass-aurora.png', '--frames', '10'),
+        @('--page', 'processes', '--theme', 'glass-obsidian', '--out', 'artifacts\processes-glass-obsidian.png', '--frames', '10'),
+        @('--page', 'processes', '--theme', 'glass-ocean', '--bg-style', 'grid', '--out', 'artifacts\processes-glass-ocean-grid.png', '--frames', '10'),
+        @('--page', 'settings', '--theme', 'glass-frost', '--out', 'artifacts\settings-glass-frost.png', '--frames', '10'),
+        @('--page', 'settings', '--theme', 'glass-rose', '--out', 'artifacts\settings-glass-rose.png', '--frames', '10'),
+        @('--page', 'settings', '--theme', 'glass-mint', '--out', 'artifacts\settings-glass-mint.png', '--frames', '10'),
+        @('--page', 'processes', '--theme', 'glass-aurora', '--menu', '11020', '--out', 'artifacts\processes-context-glass.png', '--frames', '14'),
+        @('--page', 'processes', '--theme', 'glass-aurora', '--menu', '11020', '--menu-x', '1560', '--menu-y', '940', '--out', 'artifacts\processes-context-bottom-right.png', '--frames', '14')
     )
     foreach ($job in $jobs) {
         & $exe @job
@@ -49,4 +59,4 @@ try {
 } finally {
     Pop-Location
 }
-Write-Host 'Screenshots rendered (23 headless PNGs across zh-Hans / English / Korean, all expected warnings=0 errors=0).' -ForegroundColor Green
+Write-Host "Screenshots rendered ($($jobs.Count) headless PNGs across zh-Hans / English / Korean, plus context/tray card menus and frosted glass themes; all expected warnings=0 errors=0)." -ForegroundColor Green

@@ -13,7 +13,6 @@ public sealed partial class UpdateDialogView : Component
     {
         var store = Use<AwamStore>();
         if (!store.UpdateDialogOpen.Value) return new Div();
-        bool light = store.IsLight.Value;
         var release = store.AvailableUpdate.Value;
         bool checking = store.UpdateChecking.Value;
         bool downloading = store.UpdateDownloading.Value;
@@ -128,7 +127,8 @@ public sealed partial class UpdateDialogView : Component
 
         return new Div
         {
-            Class = (ClassValue)(light ? "overlay-backdrop app-scope theme-light" : "overlay-backdrop app-scope"),
+            Class = (ClassValue)ThemeRuntime.ScopeClass(store, "overlay-backdrop app-scope"),
+            Style = ThemeRuntime.RootStyle(store),
             OnPointerDown = e =>
             {
                 if (e.Button == PointerButtons.Left) store.CloseUpdateDialog();

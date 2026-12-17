@@ -14,6 +14,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: Setup .NET 11 SDK + .NET 10 runtime
         uses: actions/setup-dotnet@v4
         with:
@@ -22,7 +24,7 @@ jobs:
             10.0.x
       - name: Publish NativeAOT
         shell: pwsh
-        run: dotnet publish src/Awam.App -c Release -r win-x64 -p:PublishAot=true -p:SelfContained=true -p:DebugType=None -o artifacts/publish-win-x64 -v minimal
+        run: dotnet publish src/Awam.App -c Release -r win-x64 -p:AwamNativeAot=true -p:DebugType=None -o artifacts/publish-win-x64 -v minimal
       - name: Upload Awam.exe
         uses: actions/upload-artifact@v4
         with:
@@ -35,6 +37,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: Install NativeAOT prerequisites
         run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
       - name: Setup .NET 11 SDK + .NET 10 runtime
@@ -44,7 +48,7 @@ jobs:
             11.0.x
             10.0.x
       - name: Publish NativeAOT
-        run: dotnet publish src/Awam.App -c Release -r linux-x64 -p:PublishAot=true -p:SelfContained=true -p:DebugType=None -o artifacts/publish-linux-x64 -v minimal
+        run: dotnet publish src/Awam.App -c Release -r linux-x64 -p:AwamNativeAot=true -p:DebugType=None -o artifacts/publish-linux-x64 -v minimal
       - name: Package tarball
         run: tar -C artifacts/publish-linux-x64 -czf artifacts/Awam-linux-x64.tar.gz Awam
       - name: Runtime smoke test (Xvfb)
@@ -68,6 +72,8 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: Setup .NET 11 SDK + .NET 10 runtime
         uses: actions/setup-dotnet@v4
         with:
@@ -92,6 +98,8 @@ jobs:
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - name: Setup .NET 11 SDK + .NET 10 runtime
         uses: actions/setup-dotnet@v4
         with:

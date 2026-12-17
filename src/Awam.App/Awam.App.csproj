@@ -1,10 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup Condition="'$(AwamNativeAot)' == 'true'">
+    <!-- Project-scoped NativeAOT switch: do not pass -p:PublishAot=true globally, because the pinned AwAUI source
+         submodule builds its Roslyn generator as netstandard2.0 and rejects a global AOT property (NETSDK1207). -->
+    <PublishAot>true</PublishAot>
+    <SelfContained>true</SelfContained>
+  </PropertyGroup>
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <RootNamespace>Awam.App</RootNamespace>
     <AssemblyName>Awam</AssemblyName>
-    <Version>0.13.0</Version>
-    <InformationalVersion>0.13.0</InformationalVersion>
+    <Version>0.14.0</Version>
+    <InformationalVersion>0.14.0</InformationalVersion>
     <AwAUIUseMarkup>false</AwAUIUseMarkup>
     <AwAUIUseFallbackFont>true</AwAUIUseFallbackFont>
     <IsAotCompatible>true</IsAotCompatible>
@@ -19,11 +25,30 @@
     <EventSourceSupport>false</EventSourceSupport>
     <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
     <EnableUnsafeUTF7Encoding>false</EnableUnsafeUTF7Encoding>
+    <!-- Manual property instead of passing -p:PublishAot=true globally: global properties would flow into the
+         AwAUI source submodule's netstandard2.0 Roslyn generator project and fail with NETSDK1207. Setting
+         PublishAot on this project only AOT-compiles Awam and its referenced runtime libraries as before. -->
+    <PublishAot Condition="'$(AwamNativeAot)' == 'true'">true</PublishAot>
+    <SelfContained Condition="'$(AwamNativeAot)' == 'true'">true</SelfContained>
     <!-- Compact NativeAOT profile: drop stack-trace metadata (also enables full identical-body folding) and dehydrate
          reflection metadata while keeping the default speed codegen. Optional size codegen: -p:OptimizationPreference=Size. -->
     <StackTraceSupport Condition="'$(PublishAot)' == 'true'">false</StackTraceSupport>
     <IlcDehydrate Condition="'$(PublishAot)' == 'true'">true</IlcDehydrate>
+    <!-- Mirrors the AwAUI desktop meta-package SizeOptimized AOT presets (not imported because AwAUI is built from source). -->
+    <StripSymbols Condition="'$(PublishAot)' == 'true' and '$(SizeOptimized)' == 'true'">true</StripSymbols>
+    <UseSystemResourceKeys Condition="'$(PublishAot)' == 'true' and '$(SizeOptimized)' == 'true'">true</UseSystemResourceKeys>
+    <IlcFoldIdenticalMethodBodies Condition="'$(PublishAot)' == 'true' and '$(SizeOptimized)' == 'true'">all</IlcFoldIdenticalMethodBodies>
+    <IlcGenerateCompleteTypeMetadata Condition="'$(PublishAot)' == 'true' and '$(SizeOptimized)' == 'true'">false</IlcGenerateCompleteTypeMetadata>
+    <MetricsSupport>false</MetricsSupport>
+    <StartupHookSupport>false</StartupHookSupport>
   </PropertyGroup>
+  <ItemGroup Condition="'$(PublishAot)' == 'true' and '$(SizeOptimized)' == 'true'">
+    <RuntimeHostConfigurationOption Include="AwAUI.Diagnostics.Enabled" Value="false" Trim="true" />
+    <RuntimeHostConfigurationOption Include="AwAUI.UI.HotReload.Enabled" Value="false" Trim="true" />
+    <RuntimeHostConfigurationOption Include="AwAUI.UI.DesignMode.Enabled" Value="false" Trim="true" />
+    <RuntimeHostConfigurationOption Include="AwAUI.Render.AllowForcedSimdTier" Value="false" Trim="true" />
+    <RuntimeHostConfigurationOption Include="AwAUI.Rhi.Metal.RuntimeShaderCompilation.Enabled" Value="false" Trim="true" />
+  </ItemGroup>
   <ItemGroup>
     <!-- Low-resident workstation GC: compact/return memory earlier and avoid concurrent GC threads on a 1 Hz monitor. -->
     <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="9" Trim="false" />
@@ -33,16 +58,38 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Assets\awam-icon.png" LogicalName="Awam.App.Assets.awam-icon.png" />
-    <PackageReference Include="AwAUI.Arc.Primitives" />
-    <PackageReference Include="AwAUI.UI" />
-    <PackageReference Include="AwAUI.Themes.Fluent" />
-    <PackageReference Include="AwAUI.Desktop.Windows" Condition="'$(AwamMacOS)' != 'true' and '$(AwamLinux)' != 'true'" />
-    <PackageReference Include="AwAUI.Desktop.macOS" Condition="'$(AwamMacOS)' == 'true'" />
-    <PackageReference Include="AwAUI.Desktop.linux" Condition="'$(AwamLinux)' == 'true'" />
-    <PackageReference Include="AwAUI.Icons.Lucide" />
+    <!-- Arc 0.1.9 only needs AwAUI graphics/controls APIs; its transitive AwAUI package references are
+         excluded so all AwAUI engine assemblies come from the pinned latest source submodule. -->
+    <PackageReference Include="AwAUI.Arc.Primitives" ExcludeAssets="dependencies" />
+    <PackageReference Include="AwAUI.Arc.Core" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\external\AwAUI\src\AwAUI.UI\AwAUI.UI.csproj" />
+    <ProjectReference Include="..\..\external\AwAUI\src\AwAUI.Themes.Fluent\AwAUI.Themes.Fluent.csproj" />
+    <ProjectReference Include="..\..\external\AwAUI\src\AwAUI.Icons.Lucide\AwAUI.Icons.Lucide.csproj" />
+    <ProjectReference Include="..\..\external\AwAUI\src\AwAUI.Controls\AwAUI.Controls.csproj" />
+    <ProjectReference Include="..\..\external\AwAUI\src\AwAUI.Tailwind\AwAUI.Tailwind.csproj" />
+    <ProjectReference Include="..\..\external\AwAUI\src\AwAUI.Desktop.Windows\AwAUI.Desktop.Windows.csproj" Condition="'$(AwamMacOS)' != 'true' and '$(AwamLinux)' != 'true'" />
+    <ProjectReference Include="..\..\external\AwAUI\src\AwAUI.Desktop.macOS\AwAUI.Desktop.macOS.csproj" Condition="'$(AwamMacOS)' == 'true'" />
+    <ProjectReference Include="..\..\external\AwAUI\src\AwAUI.Desktop.Linux\AwAUI.Desktop.Linux.csproj" Condition="'$(AwamLinux)' == 'true'" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The NuGet desktop meta-packages inject a module initializer into the app assembly via buildTransitive;
+         direct source ProjectReferences do not import package .targets, so link the same bootstrap files here. -->
+    <Compile Include="..\..\external\AwAUI\src\AwAUI.Desktop.Windows\buildTransitive\AwAUI.Desktop.Windows.Bootstrap.cs"
+             Link="AwAUI.Desktop.Windows.Bootstrap.cs" Visible="false"
+             Condition="'$(AwamMacOS)' != 'true' and '$(AwamLinux)' != 'true'" />
+    <Compile Include="..\..\external\AwAUI\src\AwAUI.Desktop.macOS\buildTransitive\AwAUI.Desktop.macOS.Bootstrap.cs"
+             Link="AwAUI.Desktop.macOS.Bootstrap.cs" Visible="false"
+             Condition="'$(AwamMacOS)' == 'true'" />
+    <Compile Include="..\..\external\AwAUI\src\AwAUI.Desktop.Linux\buildTransitive\AwAUI.Desktop.Linux.Bootstrap.cs"
+             Link="AwAUI.Desktop.Linux.Bootstrap.cs" Visible="false"
+             Condition="'$(AwamLinux)' == 'true'" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Awam.Tests" />
     <ProjectReference Include="..\Awam.Core\Awam.Core.csproj" />
   </ItemGroup>
+  <!-- Mirrors what the AwAUI.Desktop NuGet package's buildTransitive props provide for AOT trimming/diagnostics switches. -->
+  <Import Project="..\..\external\AwAUI\src\AwAUI.Desktop\buildTransitive\AwAUI.Desktop.props" />
 </Project>

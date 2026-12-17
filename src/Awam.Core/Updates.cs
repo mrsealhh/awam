@@ -22,6 +22,13 @@ public sealed class UserPreferences
     public bool BackgroundLowPower { get; set; } = true;
     public bool StartHidden { get; set; }
     public bool CloseToTray { get; set; } = true;
+    public AppTheme Theme { get; set; } = AppTheme.ClassicLight;
+    public AppBackgroundStyle BackgroundStyle { get; set; } = AppBackgroundStyle.Auto;
+    public string BackgroundColor { get; set; } = "";
+    public string BackgroundImagePath { get; set; } = "";
+    public double GlassOpacity { get; set; } = 0.58;
+    public double GlassBlur { get; set; } = 22;
+    public double BackgroundDim { get; set; } = 0.12;
     public List<ProcessRule> Rules { get; } = new();
 
     UserPreferences(string path) => FilePath = path;
@@ -30,6 +37,7 @@ public sealed class UserPreferences
     {
         path ??= DefaultPath();
         var prefs = new UserPreferences(path);
+        bool themeExplicit = false;
         try
         {
             if (File.Exists(path))
@@ -44,6 +52,23 @@ public sealed class UserPreferences
                     {
                         case "language" when Localizer.TryParseLanguage(value, out var lang): prefs.Language = lang; break;
                         case "light" when bool.TryParse(value, out var light): prefs.IsLight = light; break;
+                        case "theme" when ThemeCatalog.TryParseTheme(value, out var theme):
+                            prefs.Theme = theme;
+                            prefs.IsLight = theme.IsLightTheme();
+                            themeExplicit = true;
+                            break;
+                        case "bgStyle" when ThemeCatalog.TryParseBackgroundStyle(value, out var bgStyle): prefs.BackgroundStyle = bgStyle; break;
+                        case "bgColor": prefs.BackgroundColor = value; break;
+                        case "bgImage": prefs.BackgroundImagePath = value; break;
+                        case "glassOpacity" when double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var opacity):
+                            prefs.GlassOpacity = Math.Clamp(opacity, 0.25, 0.92);
+                            break;
+                        case "glassBlur" when double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var blur):
+                            prefs.GlassBlur = Math.Clamp(blur, 0, 48);
+                            break;
+                        case "bgDim" when double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var dim):
+                            prefs.BackgroundDim = Math.Clamp(dim, 0, 0.85);
+                            break;
                         case "reduceMotion" when bool.TryParse(value, out var reduce): prefs.ReduceMotion = reduce; break;
                         case "autoUpdate" when bool.TryParse(value, out var auto): prefs.AutoUpdate = auto; break;
                         case "allowPrerelease" when bool.TryParse(value, out var pre): prefs.AllowPrerelease = pre; break;
@@ -62,6 +87,9 @@ public sealed class UserPreferences
         {
             // Corrupt/unreadable preferences fall back to defaults.
         }
+        if (!themeExplicit)
+            prefs.Theme = prefs.IsLight ? AppTheme.ClassicLight : AppTheme.ClassicDark;
+        prefs.BackgroundColor = ThemeCatalog.TryNormalizeHexColor(prefs.BackgroundColor, out var normalizedColor) ? normalizedColor : "";
         return prefs;
     }
 
@@ -70,10 +98,18 @@ public sealed class UserPreferences
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+            var theme = Theme.IsLightTheme() == IsLight ? Theme : ThemeCatalog.ToggleBrightness(Theme);
             var lines = new List<string>
             {
                 "language=" + (Language == AppLanguage.English ? "en" : Language == AppLanguage.Korean ? "ko" : "zh"),
                 "light=" + (IsLight ? "true" : "false"),
+                "theme=" + theme.Key(),
+                "bgStyle=" + BackgroundStyle.ToString(),
+                "bgColor=" + BackgroundColor,
+                "bgImage=" + BackgroundImagePath.Replace('\r', ' ').Replace('\n', ' '),
+                "glassOpacity=" + GlassOpacity.ToString("0.###", CultureInfo.InvariantCulture),
+                "glassBlur=" + GlassBlur.ToString("0.###", CultureInfo.InvariantCulture),
+                "bgDim=" + BackgroundDim.ToString("0.###", CultureInfo.InvariantCulture),
                 "reduceMotion=" + (ReduceMotion ? "true" : "false"),
                 "autoUpdate=" + (AutoUpdate ? "true" : "false"),
                 "allowPrerelease=" + (AllowPrerelease ? "true" : "false"),

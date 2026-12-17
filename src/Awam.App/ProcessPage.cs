@@ -137,11 +137,15 @@ public sealed partial class ProcessPage : Component
             Children = tableChildren,
         };
 
-        // The detail pane only takes space while a single process is selected.
+        // Single selection shows process details; otherwise the restored local hardware panel fills the side pane.
+        bool hardwareVisible = store.ShowHardwarePanel.Value;
+        Node? side = selected is not null && selectedCount <= 1
+            ? new ProcessDetailPanel()
+            : hardwareVisible ? new HardwarePanel() : null;
         return new Div
         {
             Class = (AwAUI.UI.ClassValue)"page",
-            Children = [tableCard, selected is not null && selectedCount <= 1 ? new ProcessDetailPanel() : null],
+            Children = [tableCard, side],
         };
     }
 
@@ -780,6 +784,7 @@ public sealed partial class ProcessDetailPanel : Component
 
         return new Div
         {
+            Id = "process-detail-panel",
             Class = (AwAUI.UI.ClassValue)"card side-card",
             Children = [head, tabs, scroll, actions],
         };
