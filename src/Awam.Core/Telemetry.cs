@@ -115,7 +115,114 @@ internal static class HardwareInfoCollector
         }
         catch { }
 
-        var netAdapters = new List<NetworkAdapterInfo>();
+        var netAdapters = TryCollectNetworkAdaptersNative() ?? CollectNetworkAdaptersManaged();
+
+        return new HardwareInfo
+        {
+            CpuName = cpuName,
+            CpuBaseMHz = baseMHz,
+            PhysicalCores = physical,
+            LogicalCores = logical,
+            Architecture = RuntimeInformation.OSArchitecture.ToString().ToLowerInvariant(),
+            MemoryTotalBytes = memoryTotal,
+            OsName = osName,
+            OsVersion = osVersion,
+            MachineName = Environment.MachineName,
+            UserName = Environment.UserName,
+            GpuName = gpuName,
+            GpuMemoryBytes = gpuMemory,
+            Disks = disks.ToArray(),
+            Adapters = netAdapters.ToArray(),
+            IsAdministrator = SafeIsAdmin(),
+        };
+    }
+
+    static bool SafeIsAdmin()
+    {
+        try { return Native.IsUserAnAdmin(); } catch { return false; }
+    }
+
+    /// <summary>
+    /// Reads up to four operational physical/logical adapters directly through GetAdaptersAddresses.
+    /// Avoids NetworkInterface.GetAllNetworkInterfaces/GetIPProperties (tens of milliseconds of managed
+    /// WMI-like enumeration and allocations) on the live-startup hardware path. Returns null when the
+    /// native fast path is unavailable so the caller can fall back to NetworkInterface.
+    /// </summary>
+    static unsafe List<NetworkAdapterInfo>? TryCollectNetworkAdaptersNative()
+    {
+        if (!OperatingSystem.IsWindows() || IntPtr.Size != 8) return null;
+        const uint AfUnspec = 0;
+        const uint FlagsSkipUnused = 0x0002 | 0x0004 | 0x0008; // skip anycast, multicast, DNS server lists
+        const uint ErrorSuccess = 0;
+        const uint ErrorBufferOverflow = 111;
+        uint size = 0;
+        uint status = Native.GetAdaptersAddresses(AfUnspec, FlagsSkipUnused, 0, null, ref size);
+        if (status == ErrorSuccess) return [];
+        if (status != ErrorBufferOverflow || size == 0) return null;
+        byte* buffer = null;
+        try
+        {
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                buffer = (byte*)NativeMemory.Alloc((nuint)size);
+                status = Native.GetAdaptersAddresses(AfUnspec, FlagsSkipUnused, 0, buffer, ref size);
+                if (status != ErrorBufferOverflow) break;
+                NativeMemory.Free(buffer);
+                buffer = null;
+            }
+            if (status != ErrorSuccess || buffer is null) return null;
+            var adapters = new List<NetworkAdapterInfo>(4);
+            byte* p = buffer;
+            int guard = 0;
+            while (p is not null && adapters.Count < 4 && guard++ < 64)
+            {
+                // IP_ADAPTER_ADDRESSES_LH (x64): union Length/IfIndex @0, Next @8, Description @64,
+                // FriendlyName @72, IfType @100, OperStatus @104, Transmit/ReceiveLinkSpeed @184/@192.
+                uint operStatus = *(uint*)(p + 104);
+                uint ifType = *(uint*)(p + 100);
+                if (operStatus == 1 && ifType != 24 && ifType != 131) // up, not loopback/tunnel
+                {
+                    nint descriptionPtr = *(nint*)(p + 64);
+                    nint friendlyPtr = *(nint*)(p + 72);
+                    string description = descriptionPtr != 0 ? Marshal.PtrToStringUni(descriptionPtr) ?? "" : "";
+                    string name = friendlyPtr != 0 ? Marshal.PtrToStringUni(friendlyPtr) ?? "" : description;
+                    if (name.Length == 0) name = description;
+                    if (name.Length == 0) name = Localizer.T("已连接");
+                    long txSpeed = (long)*(ulong*)(p + 184);
+                    long rxSpeed = (long)*(ulong*)(p + 192);
+                    long speed = Math.Max(txSpeed, rxSpeed);
+
+                    string addressText = Localizer.T("已连接");
+                    nint unicast = *(nint*)(p + 24);
+                    int unicastGuard = 0;
+                    while (unicast != 0 && unicastGuard++ < 32)
+                    {
+                        // IP_ADAPTER_UNICAST_ADDRESS_LH: Next @8, SOCKET_ADDRESS @16 { lpSockaddr, length }.
+                        nint sockaddr = *(nint*)(unicast + 16);
+                        int sockaddrLength = *(int*)(unicast + 24);
+                        if (sockaddr != 0 && sockaddrLength >= 8 && *(ushort*)sockaddr == 2) // AF_INET
+                        {
+                            byte* b = (byte*)sockaddr + 4;
+                            addressText = $"{b[0]}.{b[1]}.{b[2]}.{b[3]}";
+                            break;
+                        }
+                        unicast = *(nint*)(unicast + 8);
+                    }
+                    adapters.Add(new NetworkAdapterInfo(name, description, speed, addressText));
+                }
+                p = *(byte**)(p + 8);
+            }
+            return adapters;
+        }
+        finally
+        {
+            if (buffer is not null) NativeMemory.Free(buffer);
+        }
+    }
+
+    static List<NetworkAdapterInfo> CollectNetworkAdaptersManaged()
+    {
+        var netAdapters = new List<NetworkAdapterInfo>(4);
         try
         {
             foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
@@ -143,30 +250,7 @@ internal static class HardwareInfoCollector
             }
         }
         catch { }
-
-        return new HardwareInfo
-        {
-            CpuName = cpuName,
-            CpuBaseMHz = baseMHz,
-            PhysicalCores = physical,
-            LogicalCores = logical,
-            Architecture = RuntimeInformation.OSArchitecture.ToString().ToLowerInvariant(),
-            MemoryTotalBytes = memoryTotal,
-            OsName = osName,
-            OsVersion = osVersion,
-            MachineName = Environment.MachineName,
-            UserName = Environment.UserName,
-            GpuName = gpuName,
-            GpuMemoryBytes = gpuMemory,
-            Disks = disks.ToArray(),
-            Adapters = netAdapters.ToArray(),
-            IsAdministrator = SafeIsAdmin(),
-        };
-    }
-
-    static bool SafeIsAdmin()
-    {
-        try { return Native.IsUserAnAdmin(); } catch { return false; }
+        return netAdapters;
     }
 
     static unsafe int CountPhysicalCores()

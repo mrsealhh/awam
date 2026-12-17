@@ -66,6 +66,9 @@ internal static unsafe class Native
     [DllImport("iphlpapi.dll")]
     internal static extern uint GetIfTable(void* table, ref int size, [MarshalAs(UnmanagedType.Bool)] bool sort);
 
+    [DllImport("iphlpapi.dll")]
+    internal static extern uint GetAdaptersAddresses(uint family, uint flags, nint reserved, void* addresses, ref uint size);
+
     [DllImport("iphlpapi.dll", SetLastError = true)]
     internal static extern uint GetExtendedTcpTable(void* table, ref int size, [MarshalAs(UnmanagedType.Bool)] bool sort, int af, int tableClass, uint reserved);
 

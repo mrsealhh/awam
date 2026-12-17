@@ -7,6 +7,7 @@ using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
+using System.Threading.Tasks;
 using Awam.Core;
 using AwAUI;
 using AwAUI.Desktop;
@@ -35,6 +36,9 @@ public static class Program
         using var singleInstance = new SingleInstanceGuard(perfProbeId is null ? "Awam.SingleInstance.v1" : "Awam.SingleInstance.PerfProbe." + perfProbeId);        if (!singleInstance.IsOwner) return 0;
         string? profilePath = perfProbePipe is null ? null : OptionValue(args, "--perf-probe-profile");
         var preferences = UserPreferences.Load(profilePath is null ? null : Path.Combine(profilePath, "preferences.txt"));
+        // Launched through the optional taskmgr.exe IFEO replacement: show the main window for this
+        // launch without mutating the persisted "start hidden" preference.
+        bool taskManagerLaunch = Array.IndexOf(args, TaskManagerReplacement.LaunchArgument) >= 0;
         if (perfProbePipe is not null && !perfProbeVisible) preferences.StartHidden = true;
         if (OptionValue(args, "--lang") is { } langText && Localizer.TryParseLanguage(langText, out var language))
         {
@@ -45,6 +49,19 @@ public static class Program
         {
             Loc.Set(preferences.Language);
         }
+        // Overlap immutable work (Fluent stylesheet parse, embedded icon decode, process-name catalog) with
+        // store/hardware/sampler warmup. Lazy<T> + thread-safe catalog make concurrent access safe and reusable.
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                _ = FluentTheme.StyleSheet;
+                _ = AppIcon.WindowBitmap;
+                _ = AppIcon.Source;
+                ProcessCatalog.Warm();
+            }
+            catch { }
+        });
         var store = AwamStore.CreateDefault(demo, primeDemoSnapshot: demo, enablePersistence: !noHistory);
         store.AttachPreferences(preferences);
         using var perfProbe = perfProbePipe is null ? null : AwamPerfProbeBridge.Start(perfProbePipe, perfProbeId ?? "awam");
@@ -88,7 +105,7 @@ public static class Program
                 if (host.TopLevel is { } window && window == store.HostWindow)
                 {
                     mainRenderer = ctx.Renderer;
-                    if (store.StartHidden.Peek()) ctx.Platform.Dispatcher.Post(store.ApplyStartupVisibility);
+                    if (store.StartHidden.Peek() && !taskManagerLaunch) ctx.Platform.Dispatcher.Post(store.ApplyStartupVisibility);
                 }
             });
         store.TrimRenderMemory = aggressive =>
@@ -514,6 +531,7 @@ public sealed class AwamDesktopApplication : Application
     readonly bool _probeVisible;
     TrayCardHost? _cardHost;
     TrayMenuHost? _trayMenuHost;
+    DesktopWidgetHost? _desktopWidgetHost;
 
     public AwamDesktopApplication(AwamStore store, bool autoStart = true, bool probeStartHidden = false, bool probeVisible = false)
     {
@@ -553,8 +571,14 @@ public sealed class AwamDesktopApplication : Application
                 _store.AttachTrayCardHost(_cardHost);
                 _trayMenuHost = new TrayMenuHost(_store);
                 _store.AttachTrayMenuHost(_trayMenuHost);
+                _desktopWidgetHost = new DesktopWidgetHost(_store);
+                _store.AttachDesktopWidgetHost(_desktopWidgetHost);
                 _store.IsMaximized.Value = window.WindowState == WindowState.Maximized;
-                window.Opened += w => MacWindowCorners.Apply(w, MacWindowCorners.MainWindowRadius);
+                window.Opened += w =>
+                {
+                    MacWindowCorners.Apply(w, MacWindowCorners.MainWindowRadius);
+                    _desktopWidgetHost?.ApplyVisibility();
+                };
                 window.StateChanged += w =>
                 {
                     MacWindowCorners.Apply(w, MacWindowCorners.MainWindowRadius);
@@ -606,6 +630,11 @@ public sealed class AwamDesktopApplication : Application
         {
             _store.DetachTrayMenuHost(_trayMenuHost);
             _trayMenuHost.CloseWindow();
+        }
+        if (_desktopWidgetHost is not null)
+        {
+            _store.DetachDesktopWidgetHost(_desktopWidgetHost);
+            _desktopWidgetHost.CloseWindow();
         }
         _store.Dispose();
         base.OnExit(exitCode);

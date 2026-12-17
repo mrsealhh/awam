@@ -51,7 +51,7 @@ public sealed partial class AwamApp : Component
         // Instant page swaps: a full-window opacity animation on every tab switch reads as a flash on
         // high-DPI/software renderers and re-rasterizes the whole page while charts tick.
         string themeClass = ThemeRuntime.ThemeClass(_store);
-        bool animate = !_store.ReduceMotion.Value && AwA.Arc.ArcThemeManager.MotionLevel == AwA.Arc.ArcMotionLevel.Full;
+        bool animate = !_store.ReduceMotion.Value;
         bool hasModal = _store.Pending.Value is not null;
         bool hasNotice = _store.NoticeText.Value is not null;
         bool hasContextMenu = _store.ContextMenu.Value is not null;
@@ -248,21 +248,16 @@ public sealed partial class NavView : Component
         int favoriteCount = store.Favorites.Count;
         bool onFavorites = current == AwamPage.Favorites;
 
-        var tabs = new NodeList(s_tabs.Length + 1);
+        var tabs = new NodeList(s_tabs.Length);
         foreach (var tab in s_tabs)
         {
             var page = tab.Page;
             tabs.Add(Ui.Button(TabId(page), Loc.T(tab.Label), _ => store.Navigate(page),
                 current == page ? "nav-item is-active" : "nav-item"));
         }
-        // One shared underline that slides between tabs (instead of a per-tab border that jumps).
-        tabs.Add(new Div { Key = "nav-indicator", Id = "nav-indicator", Class = (AwAUI.UI.ClassValue)"nav-indicator", Ref = _indicatorRef });
-        _activeTabId = TabId(current);
-        _store = store;
-        Root?.RequestAfterLayout(_placeIndicator ??= PlaceIndicator);
 
         var children = new NodeList();
-        children.Add(new Div { Class = (AwAUI.UI.ClassValue)"nav-tabs", Ref = _tabsRef, Children = tabs });
+        children.Add(new Div { Class = (AwAUI.UI.ClassValue)"nav-tabs", Children = tabs });
         children.Add(new Div { Class = (AwAUI.UI.ClassValue)"nav-spacer" });
 
         if (current == AwamPage.Processes)
@@ -311,28 +306,10 @@ public sealed partial class NavView : Component
         return new Div { Class = (AwAUI.UI.ClassValue)"nav", Children = children };
     }
 
-    // ---- Sliding tab indicator -----------------------------------------------------------------------------------
-    // AwAUI perf guide §1/§4: the 60 Hz motion never writes State<T> (zero NavView rebuilds while it moves). A
-    // critically damped spring drives translate/width through SetStyleOverrides with a preallocated buffer and a
-    // cached tick delegate; the timer stops once settled and on unmount. Reduced motion jumps straight to the target.
-
-    static readonly TimeSpan s_frame = TimeSpan.FromMilliseconds(16);
-    const double Omega = 24.0; // ~0.25 s settle
-
-    readonly Ref<Element> _tabsRef = new();
-    readonly Ref<Element> _indicatorRef = new();
-    readonly KeyValuePair<string, string>[] _indicatorStyle = new KeyValuePair<string, string>[2];
-    string _activeTabId = "";
-    AwamStore? _store;
-    Action? _placeIndicator;
-    Action? _tick;
-    IDisposable? _timer;
-    TimeSpan _lastTick;
-    bool _placed;
-    double _x, _w, _vx, _vw, _targetX, _targetW;
-
-    /// <summary>True while the indicator spring is running (headless tests assert it settles and stops).</summary>
-    public bool IsAnimating => _timer is not null;
+    // ---- Instant tab indicator -------------------------------------------------------------------------------
+    // The active tab draws its own static underline in CSS. No shared sliding indicator, after-layout callback
+    // or 60 Hz spring timer: tab switches stay single-frame and never compete with the new page's first heavy
+    // build/layout/raster (especially switching to the multi-chart performance page on software rendering).
 
     static string TabId(AwamPage page) => page switch
     {
@@ -345,100 +322,6 @@ public sealed partial class NavView : Component
         AwamPage.Files => "nav-files",
         _ => "nav-" + page.ToString().ToLowerInvariant(),
     };
-
-    void PlaceIndicator()
-    {
-        if (_tabsRef.Current is not { } tabs || _indicatorRef.Current is not { IsAttached: true }) return;
-        Element? active = null;
-        for (int i = 0; i < tabs.Children.Count; i++)
-        {
-            if (tabs.Children[i].Id == _activeTabId) { active = tabs.Children[i]; break; }
-        }
-        if (active is null)
-        {
-            // Settings/About are not tabs: hide the underline.
-            _placed = false;
-            StopSpring();
-            ApplyIndicator(0, 0);
-            return;
-        }
-        _targetX = active.BoundingRect.Left - tabs.BoundingRect.Left;
-        _targetW = active.BoundingRect.Width;
-        bool reduce = _store?.ReduceMotion.Peek() == true || AwA.Arc.ArcThemeManager.MotionLevel != AwA.Arc.ArcMotionLevel.Full;
-        if (!_placed || reduce || Root?.Clock is null)
-        {
-            _placed = true;
-            StopSpring();
-            _x = _targetX;
-            _w = _targetW;
-            _vx = _vw = 0;
-            ApplyIndicator(_x, _w);
-            return;
-        }
-        if (_timer is null && Math.Abs(_targetX - _x) < 0.5 && Math.Abs(_targetW - _w) < 0.5)
-        {
-            ApplyIndicator(_x, _w); // resting: re-assert after a rebuild
-            return;
-        }
-        if (_timer is null)
-        {
-            _lastTick = Root!.Clock.Now;
-            _timer = Root.Clock.Schedule(s_frame, _tick ??= OnTick);
-        }
-    }
-
-    void OnTick()
-    {
-        _timer = null;
-        if (!IsMounted || Root?.Clock is not { } clock || _indicatorRef.Current is not { IsAttached: true }) return;
-        var now = clock.Now;
-        double dt = Math.Clamp((now - _lastTick).TotalSeconds, 0.001, 0.05);
-        _lastTick = now;
-        Step(ref _x, ref _vx, _targetX, dt);
-        Step(ref _w, ref _vw, _targetW, dt);
-        // Adaptive stop thresholds scale with the travel distance (guide §4), so long hops do not idle on sub-pixels.
-        double span = Math.Max(Math.Abs(_targetX - _x), 1);
-        double posEps = Math.Max(0.05, span * 0.0005);
-        if (Math.Abs(_targetX - _x) < posEps && Math.Abs(_vx) < 1.0 && Math.Abs(_targetW - _w) < 0.25 && Math.Abs(_vw) < 1.0)
-        {
-            _x = _targetX;
-            _w = _targetW;
-            _vx = _vw = 0;
-            ApplyIndicator(_x, _w);
-            return; // settled: no timer left running
-        }
-        ApplyIndicator(_x, _w);
-        _timer = clock.Schedule(s_frame, _tick!);
-    }
-
-    static void Step(ref double value, ref double velocity, double target, double dt)
-    {
-        // Critically damped spring: a = ω²(target - x) - 2ω·v
-        double accel = Omega * Omega * (target - value) - 2 * Omega * velocity;
-        velocity += accel * dt;
-        value += velocity * dt;
-    }
-
-    void ApplyIndicator(double x, double w)
-    {
-        if (_indicatorRef.Current is not { } el) return;
-        _indicatorStyle[0] = new("transform", FormattableString.Invariant($"translate3d({x:0.##}px, 0, 0)"));
-        _indicatorStyle[1] = new("width", FormattableString.Invariant($"{Math.Max(0, w):0.##}px"));
-        el.SetStyleOverrides(_indicatorStyle);
-    }
-
-    void StopSpring()
-    {
-        _timer?.Dispose();
-        _timer = null;
-    }
-
-    protected override void OnUnmount()
-    {
-        StopSpring();
-        _tick = null;
-        base.OnUnmount();
-    }
 
     static Node ViewModeButton(AwamStore store, ProcessViewMode value, string label, AwAUI.Svg.SvgDocument icon, ProcessViewMode current) =>
         Ui.IconButton("view-" + value.ToString().ToLowerInvariant(), icon, label, _ => store.SetViewMode(value),
@@ -583,6 +466,7 @@ public sealed partial class OverviewStrip : Component
     protected override Node Build()
     {
         var store = Use<AwamStore>();
+        _ = store.HardwareVersion.Value;
         var snap = store.Snapshot.Value;
         bool light = store.IsLight.Value;
         var palette = light ? ChartPalette.Light : ChartPalette.Dark;
@@ -695,6 +579,7 @@ public sealed partial class FooterView : Component
     protected override Node Build()
     {
         var store = Use<AwamStore>();
+        _ = store.HardwareVersion.Value;
         var snap = store.Snapshot.Value;
         bool paused = store.Paused.Value;
         bool demo = store.IsDemo.Value;

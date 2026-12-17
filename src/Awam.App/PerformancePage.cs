@@ -52,6 +52,7 @@ public sealed partial class PerformancePage : Component
     protected override Node Build()
     {
         var store = Use<AwamStore>();
+        _ = store.HardwareVersion.Value;
         var snap = store.Snapshot.Value;
         int device = Math.Clamp(store.PerformanceDevice.Value, 1, 5);
         var palette = store.IsLight.Value ? ChartPalette.Light : ChartPalette.Dark;

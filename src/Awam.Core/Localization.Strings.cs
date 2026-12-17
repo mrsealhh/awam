@@ -753,7 +753,7 @@ public static partial class Localizer
         Add("优先级：{0}", "Priority: {0}", "우선순위: {0}");
         Add("启动时效率模式", "Efficiency mode on launch", "시작 시 효율 모드");
         Add("为指定程序保存启动时的优先级或效率模式规则，实时采样发现新进程时自动应用；规则仅写入本机 preferences.txt，不在演示数据源生效。", "Save launch priority or efficiency-mode rules per executable; live sampling applies them when a new process appears. Rules are stored only in local preferences.txt and are not applied to demo data.", "실행 파일별 시작 우선순위 또는 효율 모드 규칙을 저장합니다. 실시간 샘플링에서 새 프로세스가 나타나면 자동 적용되며 규칙은 로컬 preferences.txt에만 저장되고 데모 데이터에는 적용되지 않습니다.");
-        Add("窗口内快捷键仅在 Awam 窗口获得焦点时生效；Windows 下另注册 Ctrl+Alt+Esc 全局热键显示或隐藏主窗口。按键事件从当前焦点控件冒泡到根组件处理。", "In-window shortcuts work while Awam is focused; on Windows, Ctrl+Alt+Esc is also registered globally to show or hide the main window. Key events bubble from the focused control to the root component.", "창 내 단축키는 Awam에 포커스가 있을 때 동작합니다. Windows에서는 Ctrl+Alt+Esc 전역 단축키로 기본 창을 표시하거나 숨길 수 있습니다. 키 이벤트는 현재 포커스 컨트롤에서 루트 컴포넌트로 버블링됩니다.");
+        Add("窗口内快捷键仅在 Awam 窗口获得焦点时生效；Windows 下另注册 Ctrl+Alt+Esc（显示/隐藏主窗口）与 Shift+Space+Space（连按两次空格快速呼出）全局快捷键。按键事件从当前焦点控件冒泡到根组件处理。", "In-window shortcuts work while Awam is focused; on Windows, Ctrl+Alt+Esc (show/hide main window) and Shift+Space+Space (double-tap Space for quick open) are also registered globally. Key events bubble from the focused control to the root component.", "창 내부 단축키는 Awam에 포커스가 있을 때 동작합니다. Windows에서는 Ctrl+Alt+Esc(기본 창 표시/숨김)와 Shift+Space+Space(스페이스 두 번으로 빠르게 열기) 전역 단축키도 등록됩니다. 키 이벤트는 현재 포커스된 컨트롤에서 루트 컴포넌트로 버블링됩니다.");
         Add("Ctrl+Alt+Esc：Windows 全局显示或隐藏主窗口　·　Ctrl/Shift+单击进程：多选与范围选择　·　Delete：结束所选进程　·　Esc：清除多选", "Ctrl+Alt+Esc: Windows global show/hide main window · Ctrl/Shift+click processes: multi-select and range select · Delete: end selected processes · Esc: clear selection", "Ctrl+Alt+Esc: Windows 전역 기본 창 표시/숨기기 · Ctrl/Shift+클릭: 다중 선택 및 범위 선택 · Delete: 선택 프로세스 종료 · Esc: 선택 해제");
         Add("为指定程序保存启动时的优先级或效率模式规则，实时采样发现该程序的新进程时自动应用一次；规则仅保存在本机 preferences.txt。", "Save launch priority or efficiency-mode rules per executable; live sampling applies them once when a new process of that program appears. Rules are stored only in local preferences.txt.", "실행 파일별 시작 우선순위 또는 효율 모드 규칙을 저장합니다. 실시간 샘플링에서 해당 프로그램의 새 프로세스가 나타나면 한 번 자동 적용되며 규칙은 로컬 preferences.txt에만 저장됩니다.");
         Add("正常", "Normal", "보통");
@@ -957,5 +957,76 @@ public static partial class Localizer
         Add("已取消关注 {0}。", "Removed {0} from My Favorites.", "{0}을(를) 즐겨찾기에서 제거했습니다.");
         Add("已关注 {0} 个程序，可在“我的关注”中查看。", "Added {0} programs to My Favorites.", "프로그램 {0}개를 즐겨찾기에 추가했습니다.");
         Add("已取消关注 {0} 个程序。", "Removed {0} programs from My Favorites.", "프로그램 {0}개를 즐겨찾기에서 제거했습니다.");
+        Add("物理内存", "Physical memory", "물리 메모리");
+        Add("系统采样器", "System sampler", "시스템 샘플러");
+        Add("正在检测硬件…", "Detecting hardware…", "하드웨어 감지 중…");
+        Add("正在后台读取 CPU、内存、显卡、磁盘与网络信息，完成后会自动显示。",
+            "Reading CPU, memory, GPU, disks and network in the background; details appear automatically when ready.",
+            "백그라운드에서 CPU, 메모리, GPU, 디스크 및 네트워크 정보를 읽는 중이며 준비되면 자동으로 표시됩니다.");
+        Add("仅 Windows 支持替换系统任务管理器。", "Task Manager replacement is only available on Windows.", "시스템 작업 관리자 교체는 Windows에서만 지원됩니다.");
+        Add("读取系统任务管理器配置失败：{0}", "Failed to read Task Manager configuration: {0}", "작업 관리자 구성 읽기 실패: {0}");
+        Add("无法打开系统任务管理器配置项。", "Could not open the Task Manager configuration key.", "작업 관리자 구성 키를 열 수 없습니다.");
+        Add("检测到 taskmgr.exe 已由其他程序配置，为避免覆盖 Awam 未启用替换。请先恢复原配置。",
+            "taskmgr.exe is already configured by another program; Awam left it untouched. Restore the original configuration first.",
+            "다른 프로그램이 taskmgr.exe를 이미 구성하여 Awam이 교체를 활성화하지 않았습니다. 먼저 원래 구성을 복원하세요.");
+        Add("写入任务管理器配置后校验失败。", "Task Manager configuration verification failed after writing.", "작업 관리자 구성 쓰기 후 검증에 실패했습니다.");
+        Add("需要管理员权限：请以管理员身份运行 Awam 后再启用替换。",
+            "Administrator permission required: run Awam as administrator to enable replacement.",
+            "관리자 권한이 필요합니다. 교체를 활성화하려면 Awam을 관리자로 실행하세요.");
+        Add("启用系统任务管理器替换失败：{0}", "Failed to enable Task Manager replacement: {0}", "작업 관리자 교체 활성화 실패: {0}");
+        Add("当前 taskmgr.exe 入口不是由 Awam 配置，未做修改。",
+            "The current taskmgr.exe entry was not written by Awam; nothing was changed.",
+            "현재 taskmgr.exe 항목은 Awam이 작성한 것이 아니어서 변경하지 않았습니다.");
+        Add("恢复 Windows 任务管理器后校验失败。", "Task Manager restore verification failed.", "Windows 작업 관리자 복원 검증에 실패했습니다.");
+        Add("需要管理员权限：请以管理员身份运行 Awam 后再恢复系统任务管理器。",
+            "Administrator permission required: run Awam as administrator to restore Task Manager.",
+            "관리자 권한이 필요합니다. 작업 관리자를 복원하려면 Awam을 관리자로 실행하세요.");
+        Add("恢复系统任务管理器失败：{0}", "Failed to restore Task Manager: {0}", "작업 관리자 복원 실패: {0}");
+        Add("当前使用 Windows 自带任务管理器。启用后 Ctrl+Shift+Esc、任务栏菜单和 taskmgr.exe 都会打开 Awam（需要管理员权限）。",
+            "Using the built-in Windows Task Manager. After enabling, Ctrl+Shift+Esc, the taskbar menu and taskmgr.exe will open Awam (requires administrator permission).",
+            "현재 Windows 기본 작업 관리자를 사용 중입니다. 활성화하면 Ctrl+Shift+Esc, 작업 표시줄 메뉴 및 taskmgr.exe가 Awam을 엽니다(관리자 권한 필요).");
+        Add("已由 Awam 替换系统任务管理器：按 Ctrl+Shift+Esc、任务栏“任务管理器”或运行 taskmgr.exe 都会打开 Awam。",
+            "Windows Task Manager is replaced by Awam: Ctrl+Shift+Esc, the taskbar Task Manager entry and taskmgr.exe will open Awam.",
+            "Awam이 Windows 작업 관리자를 대체했습니다. Ctrl+Shift+Esc, 작업 표시줄 작업 관리자 및 taskmgr.exe가 Awam을 엽니다.");
+        Add("Debugger={0}（并非 Awam 当前配置）", "Debugger={0} (not Awam's current setting)", "Debugger={0}(Awam 현재 구성과 다름)");
+        Add("空值", "empty", "빈 값");
+        Add("Debugger 为非文本值", "Debugger is a non-string value", "Debugger가 문자열이 아닙니다");
+        Add("{0} 个子项", "{0} subkeys", "하위 키 {0}개");
+        Add("检测到 taskmgr.exe 已被其他程序配置（{0}），Awam 未修改该入口。",
+            "taskmgr.exe is configured by another program ({0}); Awam left it unchanged.",
+            "다른 프로그램이 taskmgr.exe를 구성했습니다({0}). Awam은 변경하지 않았습니다.");
+        Add("已开启桌面常驻卡片，默认位于屏幕右上角，可按住卡片拖动位置。",
+            "Desktop card enabled at the top-right corner. Drag the card to move it.",
+            "바탕 화면 카드를 오른쪽 위에 표시했습니다. 카드를 끌어서 이동할 수 있습니다.");
+        Add("已关闭桌面常驻卡片。", "Desktop card disabled.", "바탕 화면 카드를 껐습니다.");
+        Add("桌面常驻卡片已回到屏幕右上角。", "Desktop card moved back to the top-right corner.", "바탕 화면 카드를 오른쪽 위로 되돌렸습니다.");
+        Add("按住卡片拖动位置", "Drag the card to move", "카드를 끌어서 이동");
+        Add("已启用系统任务管理器替换：Ctrl+Shift+Esc、任务栏“任务管理器”或 taskmgr.exe 现在会打开 Awam。",
+            "Task Manager replacement enabled: Ctrl+Shift+Esc, the taskbar Task Manager entry and taskmgr.exe now open Awam.",
+            "작업 관리자 교체를 활성화했습니다. 이제 Ctrl+Shift+Esc, 작업 표시줄 작업 관리자 및 taskmgr.exe가 Awam을 엽니다.");
+        Add("已恢复 Windows 自带任务管理器。", "Built-in Windows Task Manager restored.", "Windows 기본 작업 관리자를 복원했습니다.");
+        Add("桌面常驻卡片", "Desktop card", "바탕 화면 카드");
+        Add("开启后在桌面显示与托盘悬停卡相同的实时趋势卡片（CPU、内存、GPU、网络与磁盘）。默认位于屏幕右上角，可按住卡片拖动到任意位置，位置自动保存到 preferences.txt。",
+            "Shows the same live trend card as the tray hover card on your desktop (CPU, memory, GPU, network and disk). It starts in the top-right corner and can be dragged anywhere; the position is saved to preferences.txt.",
+            "켜면 트레이 호버 카드와 같은 실시간 추세 카드를 바탕 화면에 표시합니다(CPU, 메모리, GPU, 네트워크, 디스크). 기본 위치는 오른쪽 위이며 카드를 끌어 어디든 옮길 수 있고 위치는 preferences.txt에 저장됩니다.");
+        Add("显示桌面卡片", "Show desktop card", "바탕 화면 카드 표시");
+        Add("常驻桌面卡片", "Persistent desktop card", "항상 표시할 바탕 화면 카드");
+        Add("卡片位置", "Card position", "카드 위치");
+        Add("回到屏幕右上角", "Reset to top-right", "오른쪽 위로 되돌리기");
+        Add("默认右上角 · 可按住卡片自由拖动", "Top-right by default · drag the card to reposition", "기본값 오른쪽 위 · 카드를 끌어 자유롭게 이동");
+        Add("系统任务管理器", "Windows Task Manager", "Windows 작업 관리자");
+        Add("启用替换", "Enable replacement", "교체 활성화");
+        Add("恢复 Windows 任务管理器", "Restore Windows Task Manager", "Windows 작업 관리자 복원");
+        Add("刷新状态", "Refresh status", "상태 새로 고침");
+        Add("任务管理器替换", "Task Manager replacement", "작업 관리자 교체");
+        Add("通过 IFEO 的 taskmgr.exe Debugger 值跳转到 Awam；仅修改 Awam 自己写入的值，不覆盖其他工具配置。修改系统入口需要以管理员身份运行 Awam。",
+            "Redirects taskmgr.exe to Awam through its IFEO Debugger value. Only the exact value written by Awam is changed; other tools' configuration is preserved. Changing system launch entries requires administrator permission.",
+            "IFEO의 taskmgr.exe Debugger 값을 통해 Awam으로 연결합니다. Awam이 작성한 정확한 값만 변경하며 다른 도구의 구성은 보존합니다. 시스템 시작 항목 변경에는 관리자 권한이 필요합니다.");
+        Add("Ctrl+Alt+Esc：Windows 全局显示或隐藏主窗口　·　Shift+Space+Space：Windows 全局快速呼出主窗口（连按两次空格）",
+            "Ctrl+Alt+Esc: Windows global show/hide main window · Shift+Space+Space: Windows global quick-open main window (double-tap Space)",
+            "Ctrl+Alt+Esc: Windows 전역 기본 창 표시/숨기기 · Shift+Space+Space: Windows 전역 기본 창 빠르게 열기(스페이스 두 번)");
+        Add("Ctrl/Shift+单击进程：多选与范围选择　·　Delete：结束所选进程　·　Esc：清除多选",
+            "Ctrl/Shift+click processes: multi-select and range select · Delete: end selected process · Esc: clear selection",
+            "Ctrl/Shift+클릭: 다중/범위 선택 · Delete: 선택한 프로세스 종료 · Esc: 선택 해제");
     }
 }

@@ -29,6 +29,9 @@ public sealed class UserPreferences
     public double GlassOpacity { get; set; } = 0.58;
     public double GlassBlur { get; set; } = 22;
     public double BackgroundDim { get; set; } = 0.12;
+    public bool ShowDesktopWidget { get; set; }
+    public double DesktopWidgetX { get; set; } = double.NaN;
+    public double DesktopWidgetY { get; set; } = double.NaN;
     public List<ProcessRule> Rules { get; } = new();
     /// <summary>Normalized executable image keys (e.g. <c>chrome.exe</c>) watched on the My Favorites page.</summary>
     public List<string> Favorites { get; } = new();
@@ -72,6 +75,13 @@ public sealed class UserPreferences
                             prefs.BackgroundDim = Math.Clamp(dim, 0, 0.85);
                             break;
                         case "reduceMotion" when bool.TryParse(value, out var reduce): prefs.ReduceMotion = reduce; break;
+                        case "showDesktopWidget" when bool.TryParse(value, out var widget): prefs.ShowDesktopWidget = widget; break;
+                        case "widgetX" when double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var widgetX) && double.IsFinite(widgetX):
+                            prefs.DesktopWidgetX = widgetX;
+                            break;
+                        case "widgetY" when double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var widgetY) && double.IsFinite(widgetY):
+                            prefs.DesktopWidgetY = widgetY;
+                            break;
                         case "autoUpdate" when bool.TryParse(value, out var auto): prefs.AutoUpdate = auto; break;
                         case "allowPrerelease" when bool.TryParse(value, out var pre): prefs.AllowPrerelease = pre; break;
                         case "backgroundLowPower" when bool.TryParse(value, out var lowPower): prefs.BackgroundLowPower = lowPower; break;
@@ -117,6 +127,9 @@ public sealed class UserPreferences
                 "glassOpacity=" + GlassOpacity.ToString("0.###", CultureInfo.InvariantCulture),
                 "glassBlur=" + GlassBlur.ToString("0.###", CultureInfo.InvariantCulture),
                 "bgDim=" + BackgroundDim.ToString("0.###", CultureInfo.InvariantCulture),
+                "showDesktopWidget=" + (ShowDesktopWidget ? "true" : "false"),
+                "widgetX=" + (double.IsFinite(DesktopWidgetX) ? DesktopWidgetX.ToString("0.###", CultureInfo.InvariantCulture) : ""),
+                "widgetY=" + (double.IsFinite(DesktopWidgetY) ? DesktopWidgetY.ToString("0.###", CultureInfo.InvariantCulture) : ""),
                 "reduceMotion=" + (ReduceMotion ? "true" : "false"),
                 "autoUpdate=" + (AutoUpdate ? "true" : "false"),
                 "allowPrerelease=" + (AllowPrerelease ? "true" : "false"),

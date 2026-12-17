@@ -44,9 +44,17 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
     long _sequence;
     double _profileNtQuery, _profileWindows, _profileLoop;
 
-    public WindowsSystemSampler()
+    public WindowsSystemSampler() : this(null)
     {
-        _hardware = HardwareInfoCollector.Collect();
+    }
+
+    /// <summary>
+    /// Builds the native sampler. When <paramref name="hardware"/> is supplied (from a background collector)
+    /// hardware discovery is not repeated synchronously on the sampling thread.
+    /// </summary>
+    public WindowsSystemSampler(HardwareInfo? hardware)
+    {
+        _hardware = hardware ?? HardwareInfoCollector.Collect();
         _netWindowStartSeconds = Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
         _processBuffer = (byte*)NativeMemory.Alloc((nuint)_processBufferSize);
         _maxCoreCount = Math.Clamp(Environment.ProcessorCount, 1, MaxCores);
@@ -462,7 +470,29 @@ public readonly record struct SampleProfile(
 public static class SystemSamplerFactory
 {
     /// <summary>Returns the native platform sampler, or the deterministic demo sampler when explicitly requested or unavailable.</summary>
-    public static IMonitorSampler Create(bool demo)
+    public static IMonitorSampler Create(bool demo) => CreateCore(demo, hardware: null);
+
+    /// <summary>
+    /// Returns a sampler that defers expensive native construction / PDH priming until the first background
+    /// sample. <see cref="IMonitorSampler.IsDemo"/> is synchronously false for live mode and never forces
+    /// the inner sampler to be created. <paramref name="hardwareProvider"/> (optional) supplies already
+    /// collected hardware telemetry so WindowsSystemSampler does not collect it a second time.
+    /// </summary>
+    public static IMonitorSampler CreateDeferred(bool demo, Func<HardwareInfo>? hardwareProvider = null)
+    {
+        if (demo) return new DemoSystemSampler(DateTimeOffset.Now);
+        return new DeferredSystemSampler(() =>
+        {
+            HardwareInfo? hardware = null;
+            if (hardwareProvider is not null)
+            {
+                try { hardware = hardwareProvider(); } catch { hardware = null; }
+            }
+            return CreateCore(false, hardware);
+        });
+    }
+
+    static IMonitorSampler CreateCore(bool demo, HardwareInfo? hardware)
     {
         if (demo) return new DemoSystemSampler(DateTimeOffset.Now);
         if (OperatingSystem.IsMacOS()) return new MacSystemSampler();
@@ -470,7 +500,7 @@ public static class SystemSamplerFactory
         if (!OperatingSystem.IsWindows()) return new DemoSystemSampler(DateTimeOffset.Now);
         try
         {
-            return new WindowsSystemSampler();
+            return hardware is null ? new WindowsSystemSampler() : new WindowsSystemSampler(hardware);
         }
         catch
         {
@@ -478,12 +508,40 @@ public static class SystemSamplerFactory
         }
     }
 
+    /// <summary>Collects hardware info on the calling thread; never throws (falls back to demo metadata).</summary>
+    public static HardwareInfo CollectHardware()
+    {
+        try { return HardwareInfoCollector.Collect(); } catch { return DemoSnapshotFactory.DemoHardware; }
+    }
+
+    /// <summary>Lightweight hardware placeholder shown before background discovery completes.</summary>
+    public static HardwareInfo CreatePlaceholderHardware() => new()
+    {
+        CpuName = Localizer.T("正在检测硬件…"),
+        PhysicalCores = 0,
+        LogicalCores = Environment.ProcessorCount,
+        Architecture = RuntimeInformation.OSArchitecture.ToString().ToLowerInvariant(),
+        MemoryTotalBytes = 0,
+        MemoryType = Localizer.T("物理内存"),
+        OsName = OperatingSystem.IsWindows() ? "Windows" : OperatingSystem.IsMacOS() ? "macOS" : "Linux",
+        OsVersion = "",
+        MachineName = Environment.MachineName,
+        UserName = Environment.UserName,
+        GpuName = Localizer.T("正在检测硬件…"),
+        GpuMemoryBytes = 0,
+        Disks = [],
+        Adapters = [],
+        IsAdministrator = false,
+    };
+
     public static HardwareInfo GetHardware(bool demo, IMonitorSampler? sampler = null)
     {
         if (demo) return DemoSnapshotFactory.DemoHardware;
         if (sampler is MacSystemSampler mac) return mac.Hardware;
         if (sampler is LinuxSystemSampler linux) return linux.Hardware;
         if (sampler is WindowsSystemSampler w) return w.Hardware;
+        if (sampler is DeferredSystemSampler deferred)
+            return deferred.InnerSampler is { } inner ? GetHardware(false, inner) : CreatePlaceholderHardware();
         try { return HardwareInfoCollector.Collect(); } catch { return DemoSnapshotFactory.DemoHardware; }
     }
 }

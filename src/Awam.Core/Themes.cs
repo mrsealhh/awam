@@ -142,34 +142,34 @@ public static class ThemeCatalog
 
     public static Rgb CardRgb(AppTheme theme) => theme switch
     {
-        AppTheme.GlassAurora => new Rgb(22, 30, 46),
-        AppTheme.GlassFrost => new Rgb(255, 255, 255),
-        AppTheme.GlassObsidian => new Rgb(28, 27, 25),
-        AppTheme.GlassRose => new Rgb(255, 252, 253),
-        AppTheme.GlassOcean => new Rgb(13, 38, 43),
-        AppTheme.GlassMint => new Rgb(253, 255, 254),
+        AppTheme.GlassAurora => new Rgb(27, 33, 43),
+        AppTheme.GlassFrost => new Rgb(250, 251, 253),
+        AppTheme.GlassObsidian => new Rgb(29, 27, 24),
+        AppTheme.GlassRose => new Rgb(252, 251, 251),
+        AppTheme.GlassOcean => new Rgb(23, 39, 43),
+        AppTheme.GlassMint => new Rgb(251, 253, 252),
         _ => new Rgb(32, 32, 36),
     };
 
     public static Rgb Card2Rgb(AppTheme theme) => theme switch
     {
-        AppTheme.GlassAurora => new Rgb(32, 42, 62),
-        AppTheme.GlassFrost => new Rgb(240, 245, 251),
-        AppTheme.GlassObsidian => new Rgb(38, 36, 32),
-        AppTheme.GlassRose => new Rgb(247, 238, 242),
-        AppTheme.GlassOcean => new Rgb(19, 50, 56),
-        AppTheme.GlassMint => new Rgb(238, 247, 244),
+        AppTheme.GlassAurora => new Rgb(34, 42, 54),
+        AppTheme.GlassFrost => new Rgb(241, 244, 248),
+        AppTheme.GlassObsidian => new Rgb(37, 34, 29),
+        AppTheme.GlassRose => new Rgb(243, 239, 239),
+        AppTheme.GlassOcean => new Rgb(30, 49, 53),
+        AppTheme.GlassMint => new Rgb(239, 245, 242),
         _ => new Rgb(42, 42, 48),
     };
 
     public static Rgb Card3Rgb(AppTheme theme) => theme switch
     {
-        AppTheme.GlassAurora => new Rgb(48, 62, 86),
-        AppTheme.GlassFrost => new Rgb(229, 237, 247),
-        AppTheme.GlassObsidian => new Rgb(50, 47, 41),
-        AppTheme.GlassRose => new Rgb(238, 227, 233),
-        AppTheme.GlassOcean => new Rgb(28, 66, 72),
-        AppTheme.GlassMint => new Rgb(226, 240, 236),
+        AppTheme.GlassAurora => new Rgb(45, 56, 72),
+        AppTheme.GlassFrost => new Rgb(231, 236, 243),
+        AppTheme.GlassObsidian => new Rgb(48, 44, 37),
+        AppTheme.GlassRose => new Rgb(234, 228, 229),
+        AppTheme.GlassOcean => new Rgb(39, 62, 66),
+        AppTheme.GlassMint => new Rgb(228, 238, 233),
         _ => new Rgb(56, 56, 64),
     };
 

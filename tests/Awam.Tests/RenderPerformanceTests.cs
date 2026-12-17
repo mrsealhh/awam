@@ -404,40 +404,48 @@ public class RenderPerformanceTests
 public class NavIndicatorTests
 {
     [Fact]
-    public void TabSwitch_SlidesIndicator_WithoutRebuilds_AndStopsWhenSettled()
+    public void TabSwitch_UpdatesActiveClassImmediately_WithStaticUnderlineAndNoAnimationTimer()
     {
         using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
         using var session = HeadlessSession.Start(store, AwamPage.Processes, light: true, frames: 6);
-        Element Indicator() => session.FindById("nav-indicator")!;
         Element Tab(string id) => session.FindById(id)!;
 
-        // Placed under the active tab on first layout, without animating.
-        var start = Indicator().GetBoundingClientRect();
-        var processes = Tab("nav-processes").BoundingRect;
-        Assert.Equal(processes.Left, start.Left, 1.0);
-        Assert.Equal(processes.Width, start.Width, 1.0);
+        // Static per-tab underline: no shared sliding overlay / spring timer exists.
+        Assert.Null(session.FindById("nav-indicator"));
+        Assert.Contains("is-active", Tab("nav-processes").GetAttribute("class") ?? "");
 
-        session.Click(Tab("nav-history"));
-        var target = Tab("nav-history").BoundingRect;
-        var mid = Indicator().GetBoundingClientRect();
-        Assert.True(mid.Left > processes.Left + 1 && mid.Left < target.Left - 1,
-            $"expected the indicator mid-slide between {processes.Left} and {target.Left}, got {mid.Left}");
-
-        session.Settle(40); // ~0.65 s
-        var end = Indicator().GetBoundingClientRect();
-        Assert.Equal(target.Left, end.Left, 1.0);
-        Assert.Equal(target.Width, end.Width, 1.0);
+        // Every tab click swaps the active class and page in the same frame; exactly one tab stays active.
+        foreach (var (id, page) in new[]
+                 {
+                     ("nav-performance", AwamPage.Performance),
+                     ("nav-history", AwamPage.History),
+                     ("nav-services", AwamPage.Services),
+                     ("nav-processes", AwamPage.Processes),
+                 })
+        {
+            session.Click(Tab(id));
+            Assert.Equal(page, store.Page.Peek());
+            Assert.Contains("is-active", Tab(id).GetAttribute("class") ?? "");
+            var active = session.Descendants().Count(e =>
+            {
+                var cls = (e.GetAttribute("class") ?? "").Split(' ');
+                return cls.Contains("nav-item") && cls.Contains("is-active");
+            });
+            Assert.Equal(1, active);
+        }
         Assert.Equal(0, session.ErrorCount);
     }
 
     [Fact]
-    public void TabSwitch_WithReducedMotion_JumpsImmediately()
+    public void TabSwitch_WithReducedMotion_UsesTheSameInstantStaticUnderline()
     {
         using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
         store.SetReduceMotion(true);
         using var session = HeadlessSession.Start(store, AwamPage.Processes, light: true, frames: 6);
         session.Click(session.FindById("nav-history")!);
-        var end = session.FindById("nav-indicator")!.GetBoundingClientRect();
-        Assert.Equal(session.FindById("nav-history")!.BoundingRect.Left, end.Left, 1.0);
+        Assert.Equal(AwamPage.History, store.Page.Peek());
+        Assert.Contains("is-active", session.FindById("nav-history")!.GetAttribute("class") ?? "");
+        Assert.Null(session.FindById("nav-indicator"));
+        Assert.Equal(0, session.ErrorCount);
     }
 }

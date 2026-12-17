@@ -66,9 +66,15 @@ public static class DiagnosticsReport
         }
         sb.AppendLine();
         sb.AppendLine("[sampler_profile_last_frame]");
-        if (store.Engine.Sampler is WindowsSystemSampler ws)
+        var windowsSampler = store.Engine.Sampler switch
         {
-            var p = ws.LastProfile;
+            WindowsSystemSampler direct => direct,
+            DeferredSystemSampler deferred => deferred.InnerSampler as WindowsSystemSampler,
+            _ => null,
+        };
+        if (windowsSampler is not null)
+        {
+            var p = windowsSampler.LastProfile;
             sb.Append("total_ms=").AppendLine(p.TotalMs.ToString("0.###", inv));
             sb.Append("memory_ms=").AppendLine(p.MemoryMs.ToString("0.###", inv));
             sb.Append("cpu_ms=").AppendLine(p.CpuMs.ToString("0.###", inv));
@@ -77,7 +83,7 @@ public static class DiagnosticsReport
             sb.Append("ntquery_ms=").AppendLine(p.NtQueryMs.ToString("0.###", inv));
             sb.Append("window_enum_ms=").AppendLine(p.WindowEnumMs.ToString("0.###", inv));
             sb.Append("parse_loop_ms=").AppendLine(p.ParseLoopMs.ToString("0.###", inv));
-            sb.Append("pdh_available=").AppendLine(ws.PdhAvailable ? "true" : "false");
+            sb.Append("pdh_available=").AppendLine(windowsSampler.PdhAvailable ? "true" : "false");
         }
         else
         {

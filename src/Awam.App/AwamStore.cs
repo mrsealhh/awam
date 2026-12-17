@@ -73,11 +73,18 @@ public sealed class AwamStore : IDisposable
     TrayStatus? _tray;
     public IDispatcher? Dispatcher => _dispatcher;
     LeakFinding? _demoLeak;
+    HardwareInfo _hardware;
+    int _hardwareLoadVersion;
+    GlobalKeyboardShortcut? _globalShortcut;
+    IDesktopWidgetHost? _desktopWidgetHost;
+    public double DesktopWidgetX { get; private set; } = double.NaN;
+    public double DesktopWidgetY { get; private set; } = double.NaN;
 
     public AwamStore(MonitorEngine engine, HardwareInfo hardware, bool primeSnapshot = false, HistoryJournal? journal = null)
     {
         Engine = engine;
-        Hardware = hardware;
+        _hardware = hardware;
+        HardwareReady = true;
         _journal = journal;
         IsDemo = new State<bool>(engine.Sampler.IsDemo);
         // Real mode restores retained disk-backed history before the first snapshot is published, so sparklines,
@@ -109,6 +116,16 @@ public sealed class AwamStore : IDisposable
                 var winTray = new WindowsTraySurface();
                 winTray.MenuRequested = (x, y) => ShowTrayMenuAt(x, y);
                 surface = winTray;
+                try
+                {
+                    _globalShortcut = new GlobalKeyboardShortcut(() =>
+                    {
+                        var dispatcher = _dispatcher;
+                        if (dispatcher is not null && !dispatcher.CheckAccess()) dispatcher.Post(ShowMainWindow);
+                        else ShowMainWindow();
+                    });
+                }
+                catch { _globalShortcut = null; }
             }
             else if (platform.GetService<TrayIconProvider>() is { } provider)
             {
@@ -151,6 +168,12 @@ public sealed class AwamStore : IDisposable
     public void DetachTrayCardHost(ITrayCardHost host)
     {
         if (ReferenceEquals(_trayCardHost, host)) _trayCardHost = null;
+    }
+
+    public void AttachDesktopWidgetHost(IDesktopWidgetHost host) => _desktopWidgetHost = host;
+    public void DetachDesktopWidgetHost(IDesktopWidgetHost host)
+    {
+        if (ReferenceEquals(_desktopWidgetHost, host)) _desktopWidgetHost = null;
     }
 
     // ---- Modern card-style tray right-click menu ------------------------------------------------------------
@@ -380,7 +403,11 @@ public sealed class AwamStore : IDisposable
     public bool IsWindowVisibleForAnimation => HostWindow is not { } window || (window.IsVisible && window.WindowState != WindowState.Minimized);
 
     public MonitorEngine Engine { get; private set; }
-    public HardwareInfo Hardware { get; private set; }
+    /// <summary>Latest known hardware metadata. Thread-safe read: returns the placeholder until background discovery finishes.</summary>
+    public HardwareInfo Hardware => Volatile.Read(ref _hardware);
+    public bool HardwareReady { get; private set; }
+    /// <summary>Bumped when background hardware discovery swaps in real values; UI components subscribe via this state.</summary>
+    public State<int> HardwareVersion { get; } = new(0);
     public HistoryStore History => Engine.History;
     public CoreUsageHistory CoreHistory => Engine.CoreHistory;
     public bool IsRunning => _running;
@@ -433,6 +460,7 @@ public sealed class AwamStore : IDisposable
     public State<double> GlassOpacity { get; } = new(0.58);
     public State<double> GlassBlur { get; } = new(22);
     public State<double> BackgroundDim { get; } = new(0.12);
+    public State<bool> ShowDesktopWidget { get; } = new(false);
     public State<bool> Paused { get; } = new(false);
     public State<int> IntervalMs { get; } = new(1000);
     public State<bool> IsDemo { get; }
@@ -442,7 +470,7 @@ public sealed class AwamStore : IDisposable
     public State<ContextMenuRequest?> ContextMenu { get; } = new((ContextMenuRequest?)null);
     public State<bool> ContextPriorityOpen { get; } = new(false);
     public State<bool> ContextRulePriorityOpen { get; } = new(false);
-    public const string AppVersion = "0.15.0";
+    public const string AppVersion = "0.16.0";
     public State<bool> IsMaximized { get; } = new(false);
     public State<bool> IsTopmost { get; } = new(false);
 
@@ -651,6 +679,9 @@ public sealed class AwamStore : IDisposable
         GlassOpacity.Value = preferences.GlassOpacity;
         GlassBlur.Value = preferences.GlassBlur;
         BackgroundDim.Value = preferences.BackgroundDim;
+        ShowDesktopWidget.Value = preferences.ShowDesktopWidget;
+        DesktopWidgetX = double.IsFinite(preferences.DesktopWidgetX) ? preferences.DesktopWidgetX : double.NaN;
+        DesktopWidgetY = double.IsFinite(preferences.DesktopWidgetY) ? preferences.DesktopWidgetY : double.NaN;
         ReduceMotion.Value = preferences.ReduceMotion;
         UpdateAutoUpdate.Value = preferences.AutoUpdate;
         UpdateAllowPrerelease.Value = preferences.AllowPrerelease;
@@ -685,6 +716,9 @@ public sealed class AwamStore : IDisposable
         _preferences.GlassOpacity = GlassOpacity.Peek();
         _preferences.GlassBlur = GlassBlur.Peek();
         _preferences.BackgroundDim = BackgroundDim.Peek();
+        _preferences.ShowDesktopWidget = ShowDesktopWidget.Peek();
+        _preferences.DesktopWidgetX = DesktopWidgetX;
+        _preferences.DesktopWidgetY = DesktopWidgetY;
         _preferences.ReduceMotion = ReduceMotion.Peek();
         _preferences.AutoUpdate = UpdateAutoUpdate.Peek();
         _preferences.AllowPrerelease = UpdateAllowPrerelease.Peek();
@@ -807,9 +841,34 @@ public sealed class AwamStore : IDisposable
             // to live monitoring later can restore disk-backed history.
             return new AwamStore(engine, DemoSnapshotFactory.DemoHardware, primeSnapshot: primeDemoSnapshot, journal: journal);
         }
-        var native = SystemSamplerFactory.Create(false);
-        var nativeEngine = new MonitorEngine(native);
-        return new AwamStore(nativeEngine, SystemSamplerFactory.GetHardware(false, native), primeSnapshot: false, journal: journal);
+        // Live startup: never construct the native sampler (PDH counter discovery + prime sample) or collect
+        // hardware on the UI thread. Both are deferred to background work; the UI paints an empty/loading state
+        // first and publishes the first real snapshot when it is ready.
+        var hardwareTask = Task.Run(SystemSamplerFactory.CollectHardware);
+        var deferred = SystemSamplerFactory.CreateDeferred(false, () => hardwareTask.GetAwaiter().GetResult());
+        if (deferred is DeferredSystemSampler deferredLive) deferredLive.StartWarmup(); // overlap PDH discovery/prime with UI + framework startup
+        var nativeEngine = new MonitorEngine(deferred);
+        var store = new AwamStore(nativeEngine, SystemSamplerFactory.CreatePlaceholderHardware(), primeSnapshot: false, journal: journal);
+        store.HardwareReady = false;
+        store.BeginHardwareLoad(hardwareTask);
+        return store;
+    }
+
+    void BeginHardwareLoad(Task<HardwareInfo> hardwareTask)
+    {
+        int version = ++_hardwareLoadVersion;
+        _ = ApplyHardwareWhenReadyAsync(hardwareTask, version);
+    }
+
+    async Task ApplyHardwareWhenReadyAsync(Task<HardwareInfo> hardwareTask, int version)
+    {
+        HardwareInfo hardware;
+        try { hardware = await hardwareTask.ConfigureAwait(false); }
+        catch { hardware = SystemSamplerFactory.CreatePlaceholderHardware(); }
+        if (_disposed || version != _hardwareLoadVersion) return;
+        Volatile.Write(ref _hardware, hardware);
+        HardwareReady = true;
+        HardwareVersion.Value = HardwareVersion.Peek() + 1;
     }
 
     static MonitorEngine CreateDemoEngine()
@@ -965,18 +1024,25 @@ public sealed class AwamStore : IDisposable
             if (demo)
             {
                 Engine = CreateDemoEngine();
-                Hardware = DemoSnapshotFactory.DemoHardware;
+                ++_hardwareLoadVersion; // invalidate any in-flight live hardware discovery
+                Volatile.Write(ref _hardware, DemoSnapshotFactory.DemoHardware);
+                HardwareReady = true;
             }
             else
             {
-                var native = SystemSamplerFactory.Create(false);
+                var hardwareTask = Task.Run(SystemSamplerFactory.CollectHardware);
+                var native = SystemSamplerFactory.CreateDeferred(false, () => hardwareTask.GetAwaiter().GetResult());
+                if (native is DeferredSystemSampler deferredLive) deferredLive.StartWarmup();
                 var liveEngine = new MonitorEngine(native);
                 if (_journal is not null && liveEngine.History.Count == 0)
                     _journal.Load(liveEngine.History, DateTimeOffset.Now);
                 restoredSamples = liveEngine.History.Count;
                 Engine = liveEngine;
-                Hardware = SystemSamplerFactory.GetHardware(false, native);
+                Volatile.Write(ref _hardware, SystemSamplerFactory.CreatePlaceholderHardware());
+                HardwareReady = false;
+                BeginHardwareLoad(hardwareTask);
             }
+            HardwareVersion.Value = HardwareVersion.Peek() + 1;
             ApplySamplingInterval();
             Engine.IsPaused = Paused.Peek();
             Engine.SnapshotProduced += OnEngineSnapshot;
@@ -995,7 +1061,8 @@ public sealed class AwamStore : IDisposable
             else
             {
                 Snapshot.Value = MonitorSnapshot.Empty;
-                OnEngineSnapshot(Engine.SampleOnce());
+                // First live snapshot is produced asynchronously by the background engine loop once the
+                // deferred sampler and hardware discovery finish; never block the UI thread here.
             }
             _selectedPids.Clear();
             _selectionAnchorPid = 0;
@@ -1120,6 +1187,35 @@ public sealed class AwamStore : IDisposable
             BackgroundDim.Value = 0.12;
         });
         SavePreferences();
+    }
+
+    // ---- Optional always-on desktop widget (reuses the compact trend card) --------------------------------
+    public void SetShowDesktopWidget(bool enabled)
+    {
+        if (ShowDesktopWidget.Peek() == enabled) return;
+        ShowDesktopWidget.Value = enabled;
+        SavePreferences();
+        _desktopWidgetHost?.ApplyVisibility();
+        Notify(enabled ? Loc.T("已开启桌面常驻卡片，默认位于屏幕右上角，可按住卡片拖动位置。") : Loc.T("已关闭桌面常驻卡片。"),
+            enabled ? NoticeKind.Success : NoticeKind.Info);
+    }
+
+    public void SaveDesktopWidgetPosition(double x, double y)
+    {
+        if (!double.IsFinite(x) || !double.IsFinite(y)) return;
+        if (Math.Abs(DesktopWidgetX - x) < 0.5 && Math.Abs(DesktopWidgetY - y) < 0.5) return;
+        DesktopWidgetX = x;
+        DesktopWidgetY = y;
+        SavePreferences();
+    }
+
+    public void ResetDesktopWidgetPosition()
+    {
+        DesktopWidgetX = double.NaN;
+        DesktopWidgetY = double.NaN;
+        SavePreferences();
+        _desktopWidgetHost?.ResetPosition();
+        Notify(Loc.T("桌面常驻卡片已回到屏幕右上角。"), NoticeKind.Success);
     }
 
     public void Navigate(AwamPage page)
@@ -2339,6 +2435,9 @@ public sealed class AwamStore : IDisposable
             Engine.Dispose();
         }
         try { _trayCardHost?.Hide(); } catch { }
+        try { _desktopWidgetHost?.CloseWindow(); } catch { }
+        _globalShortcut?.Dispose();
+        _globalShortcut = null;
         _tray?.Dispose();
         _tray = null;
         _journal?.Dispose();

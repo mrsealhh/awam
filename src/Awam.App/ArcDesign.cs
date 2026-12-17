@@ -23,7 +23,10 @@ public static class ArcDesign
         .Dark(!store.IsLight.Peek()).Accent(ArcAccentPreset.Blue).Density(ArcDensity.Compact)
         .Motion(store.ReduceMotion.Peek() ? ArcMotionLevel.Off : ArcMotionLevel.Full));
 
-    internal static string Enter(string css) => ArcThemeManager.MotionLevel == ArcMotionLevel.Full ? css + " page-enter" : css;
+    // Overlay/menu entry animation was intentionally removed: it adds full-surface fade invalidation on
+    // every popup/tab transition and read the process-global Arc motion state from component Build (which
+    // is thread-local in AwAUI tests). All entrances now render immediately.
+    internal static string Enter(string css) => css;
 
     internal static Node Action(string id, string label, NodeList children, Action<PointerEvent> click,
         string css, bool disabled, string? tooltip, bool loading = false)

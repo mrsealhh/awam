@@ -14,52 +14,66 @@ public sealed partial class HardwarePanel : Component
     protected override Node Build()
     {
         var store = Use<AwamStore>();
+        _ = store.HardwareVersion.Value;
         var hw = store.Hardware;
         var snap = store.Snapshot.Value;
+        bool hardwareReady = store.HardwareReady;
         string Hw(string value) => Loc.T(value);
 
         var scroll = new Div { Class = (ClassValue)"side-scroll" };
 
         var hardware = new Div { Class = (ClassValue)"side-section" };
         hardware.Children.Add(new Text(Loc.T("本机硬件")) { Class = (ClassValue)"section-label" });
-        string coreText = hw.PhysicalCores > 0 && hw.PhysicalCores != hw.LogicalCores
-            ? Loc.F("{0} 个物理核心 · {1} 个逻辑处理器", hw.PhysicalCores, hw.LogicalCores)
-            : Loc.F("{0} 个逻辑处理器", hw.LogicalCores);
-        hardware.Children.Add(Ui.HwRow("cpu", "CPU", Loc.T("处理器"), Loc.T(hw.CpuName),
-            hw.CpuBaseMHz <= 0 ? coreText : $"{coreText} · {Loc.F("基准 {0:0.00} GHz", hw.CpuBaseMHz / 1000.0)}"));
-
-        double memPercent = snap.MemoryTotalBytes > 0 ? snap.MemoryUsedBytes * 100.0 / snap.MemoryTotalBytes : 0;
-        hardware.Children.Add(Ui.HwRow("mem", "RAM", Loc.T("内存"), Formatting.Bytes(hw.MemoryTotalBytes),
-            Loc.F("当前已用 {0:0.0}% · {1}", memPercent, Hw(hw.MemoryType))));
-
-        if (!string.IsNullOrWhiteSpace(hw.GpuName) && hw.GpuName != "未检测到 GPU")
+        if (!hardwareReady)
         {
-            string vram = hw.GpuMemoryBytes > 0 ? Loc.F("{0} 显存", Formatting.Bytes(hw.GpuMemoryBytes)) : Loc.T("已启用硬件计数器采样");
-            hardware.Children.Add(Ui.HwRow("gpu", "GPU", Loc.T("显卡"), Loc.T(hw.GpuName), vram));
+            // Hardware discovery (notably NetworkInterface enumeration) runs off the UI thread after first paint.
+            hardware.Children.Add(Ui.HwRow("cpu", "CPU", Loc.T("处理器"), Loc.T("正在检测硬件…"),
+                Loc.T("正在后台读取 CPU、内存、显卡、磁盘与网络信息，完成后会自动显示。")));
         }
-
-        for (int i = 0; i < Math.Min(hw.Disks.Length, 3); i++)
+        else
         {
-            var disk = hw.Disks[i];
-            string title = string.IsNullOrWhiteSpace(disk.Name) ? Loc.T("固定磁盘") : Hw(disk.Name);
-            string detail = string.IsNullOrWhiteSpace(disk.Label) ? Hw(disk.FileSystem) : $"{Hw(disk.Label)} · {Hw(disk.FileSystem)}";
-            hardware.Children.Add(Ui.HwRow("disk", "SSD", title, detail, $"{Formatting.Bytes(disk.TotalBytes)} · {disk.DriveLetter}"));
-        }
+            string coreText = hw.PhysicalCores > 0 && hw.PhysicalCores != hw.LogicalCores
+                ? Loc.F("{0} 个物理核心 · {1} 个逻辑处理器", hw.PhysicalCores, hw.LogicalCores)
+                : Loc.F("{0} 个逻辑处理器", hw.LogicalCores);
+            hardware.Children.Add(Ui.HwRow("cpu", "CPU", Loc.T("处理器"), Loc.T(hw.CpuName),
+                hw.CpuBaseMHz <= 0 ? coreText : $"{coreText} · {Loc.F("基准 {0:0.00} GHz", hw.CpuBaseMHz / 1000.0)}"));
 
-        for (int i = 0; i < Math.Min(hw.Adapters.Length, 3); i++)
-        {
-            var net = hw.Adapters[i];
-            hardware.Children.Add(Ui.HwRow("net", "NET", Hw(net.Name), net.Description, $"{Formatting.BitRate(net.LinkSpeedBps)} · {Hw(net.Addresses)}"));
+            double memPercent = snap.MemoryTotalBytes > 0 ? snap.MemoryUsedBytes * 100.0 / snap.MemoryTotalBytes : 0;
+            hardware.Children.Add(Ui.HwRow("mem", "RAM", Loc.T("内存"), Formatting.Bytes(hw.MemoryTotalBytes),
+                Loc.F("当前已用 {0:0.0}% · {1}", memPercent, Hw(hw.MemoryType))));
+
+            if (!string.IsNullOrWhiteSpace(hw.GpuName) && hw.GpuName != "未检测到 GPU")
+            {
+                string vram = hw.GpuMemoryBytes > 0 ? Loc.F("{0} 显存", Formatting.Bytes(hw.GpuMemoryBytes)) : Loc.T("已启用硬件计数器采样");
+                hardware.Children.Add(Ui.HwRow("gpu", "GPU", Loc.T("显卡"), Loc.T(hw.GpuName), vram));
+            }
+
+            for (int i = 0; i < Math.Min(hw.Disks.Length, 3); i++)
+            {
+                var disk = hw.Disks[i];
+                string title = string.IsNullOrWhiteSpace(disk.Name) ? Loc.T("固定磁盘") : Hw(disk.Name);
+                string detail = string.IsNullOrWhiteSpace(disk.Label) ? Hw(disk.FileSystem) : $"{Hw(disk.Label)} · {Hw(disk.FileSystem)}";
+                hardware.Children.Add(Ui.HwRow("disk", "SSD", title, detail, $"{Formatting.Bytes(disk.TotalBytes)} · {disk.DriveLetter}"));
+            }
+
+            for (int i = 0; i < Math.Min(hw.Adapters.Length, 3); i++)
+            {
+                var net = hw.Adapters[i];
+                hardware.Children.Add(Ui.HwRow("net", "NET", Hw(net.Name), net.Description, $"{Formatting.BitRate(net.LinkSpeedBps)} · {Hw(net.Addresses)}"));
+            }
         }
         scroll.Children.Add(hardware);
 
-        var osSection = new Div { Class = (ClassValue)"side-section" };
-        osSection.Children.Add(new Text(Loc.T("操作系统")) { Class = (ClassValue)"section-label" });
-        osSection.Children.Add(Ui.KV(Loc.T("版本"), $"{Hw(hw.OsName)} {Hw(hw.OsVersion)}".Trim()));
-        osSection.Children.Add(Ui.KV(Loc.T("架构"), hw.Architecture));
-        osSection.Children.Add(Ui.KV(Loc.T("权限"), hw.IsAdministrator ? Loc.T("管理员") : Loc.T("标准用户")));
-        osSection.Children.Add(Ui.KV(Loc.T("逻辑处理器"), hw.LogicalCores.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-        scroll.Children.Add(osSection);
+        if (hardwareReady)
+        {
+            var osSection = new Div { Class = (ClassValue)"side-section" };
+            osSection.Children.Add(new Text(Loc.T("操作系统")) { Class = (ClassValue)"section-label" });
+            osSection.Children.Add(Ui.KV(Loc.T("版本"), $"{Hw(hw.OsName)} {Hw(hw.OsVersion)}".Trim()));
+            osSection.Children.Add(Ui.KV(Loc.T("架构"), hw.Architecture));
+            osSection.Children.Add(Ui.KV(Loc.T("权限"), hw.IsAdministrator ? Loc.T("管理员") : Loc.T("标准用户")));
+            osSection.Children.Add(Ui.KV(Loc.T("逻辑处理器"), hw.LogicalCores.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            scroll.Children.Add(osSection);
+        }
 
         var tips = new Div { Class = (ClassValue)"side-section" };
         tips.Children.Add(new Text(Loc.T("操作提示")) { Class = (ClassValue)"section-label" });

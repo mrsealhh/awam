@@ -114,7 +114,10 @@ public sealed partial class TrayCardView : Component
     // One 256 KiB slot per tray metric. Data, size and theme changes invalidate the pixels.
     const int TileBytes = 256 << 10;
     readonly ChartPaintCache _cpu = new(TileBytes), _memory = new(TileBytes), _gpu = new(TileBytes), _network = new(TileBytes);
+    readonly bool _alwaysVisible;
     ChartMotionTicker? _ticker;
+
+    public TrayCardView(bool alwaysVisible = false) => _alwaysVisible = alwaysVisible;
 
     protected override void OnUnmount()
     {
@@ -130,6 +133,7 @@ public sealed partial class TrayCardView : Component
     protected override Node Build()
     {
         var store = Use<AwamStore>();
+        _ = store.HardwareVersion.Value;
         var s = store.Snapshot.Value;
         bool light = store.IsLight.Value;
         bool paused = store.Paused.Value;
@@ -137,7 +141,7 @@ public sealed partial class TrayCardView : Component
         bool empty = s.IsEmpty;
         var frame = store.History.LiveMinute();
         bool gpuAvailable = !empty && s.GpuAvailable;
-        var ticker = _ticker ??= new ChartMotionTicker(() => store.TrayCardVisible.Peek());
+        var ticker = _ticker ??= new ChartMotionTicker(() => _alwaysVisible ? store.ShowDesktopWidget.Peek() : store.TrayCardVisible.Peek());
         ticker.Active = !paused && !empty && !store.ReduceMotion.Value;
         var scroll = new ChartScroll(frame.EndMs, 60_000, store.IntervalMs.Value, ticker.Active) { SampleTimes = frame.SampleTimes };
         ticker.Begin(Root, scroll);
@@ -202,7 +206,7 @@ public sealed partial class TrayCardView : Component
             Children =
             [
                 new Text(empty ? Loc.T("正在等待采样数据…") : Loc.F("磁盘 ↓ {0} · ↑ {1}", Formatting.Rate(s.DiskReadBytesPerSec), Formatting.Rate(s.DiskWriteBytesPerSec))) { Class = (ClassValue)"tray-card-foot-text" },
-                new Text(OperatingSystem.IsMacOS() ? Loc.T("点击收起") : Loc.T("右键查看更多")) { Class = (ClassValue)"tray-card-foot-hint" },
+                new Text(_alwaysVisible ? Loc.T("按住卡片拖动位置") : OperatingSystem.IsMacOS() ? Loc.T("点击收起") : Loc.T("右键查看更多")) { Class = (ClassValue)"tray-card-foot-hint" },
             ],
         };
 

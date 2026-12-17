@@ -33,17 +33,24 @@ public static class ThemeRuntime
     {
         var theme = store.ActiveTheme;
         if (!theme.IsGlass()) return string.Empty;
-        double opacity = Math.Clamp(store.GlassOpacity.Value, 0.25, 0.92);
+        // Keep glass surfaces close to opaque so text contrast stays stable over any background and the
+        // software renderer never has to composite nearly clear cards over animated content. The opacity
+        // slider still gives a subtle range (86%..98%) instead of producing washed-out/unstable themes.
+        double slider = Math.Clamp(store.GlassOpacity.Value, 0.25, 0.92);
+        double t = (slider - 0.25) / 0.67;
+        double opacity = 0.86 + t * 0.12;
         double blur = Math.Clamp(store.GlassBlur.Value, 0, 48);
-        var sb = new StringBuilder(180);
+        var sb = new StringBuilder(190);
         Append(sb, "--glass-card", Rgba(ThemeCatalog.CardRgb(theme), opacity));
-        Append(sb, "--glass-card-2", Rgba(ThemeCatalog.Card2Rgb(theme), Math.Min(0.94, opacity + 0.06)));
-        Append(sb, "--glass-card-3", Rgba(ThemeCatalog.Card3Rgb(theme), Math.Min(0.96, opacity + 0.12)));
-        // Floating surfaces (menus/dialogs) stay frosted but opaque enough for readable text over busy content.
-        Append(sb, "--glass-menu", Rgba(ThemeCatalog.CardRgb(theme), Math.Min(0.97, opacity + 0.38)));
-        Append(sb, "--glass-menu-inner", Rgba(ThemeCatalog.Card2Rgb(theme), Math.Min(0.96, opacity + 0.36)));
-        Append(sb, "--glass-item", Rgba(ThemeCatalog.Card3Rgb(theme), Math.Min(0.9, opacity + 0.24)));
-        Append(sb, "--glass-blur", blur.ToString("0.#", CultureInfo.InvariantCulture) + "px");
+        Append(sb, "--glass-card-2", Rgba(ThemeCatalog.Card2Rgb(theme), Math.Min(0.99, opacity + 0.02)));
+        Append(sb, "--glass-card-3", Rgba(ThemeCatalog.Card3Rgb(theme), Math.Min(0.99, opacity + 0.04)));
+        // Floating surfaces (menus/dialogs) stay nearly solid for readable text over any page.
+        Append(sb, "--glass-menu", Rgba(ThemeCatalog.CardRgb(theme), 0.98));
+        Append(sb, "--glass-menu-inner", Rgba(ThemeCatalog.Card2Rgb(theme), 0.98));
+        Append(sb, "--glass-item", Rgba(ThemeCatalog.Card3Rgb(theme), 0.96));
+        // Softness controls the radial-gradient falloff instead of a per-pixel filter: no blur re-rasterization.
+        double softness = 60 + blur * 0.35;
+        Append(sb, "--glass-softness", softness.ToString("0.#", CultureInfo.InvariantCulture) + "%");
         return sb.ToString();
     }
 

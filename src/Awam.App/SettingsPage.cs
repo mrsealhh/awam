@@ -10,7 +10,26 @@ public sealed partial class SettingsPage : Component
 {
     readonly State<string> _bgColorDraft = new(string.Empty);
     readonly State<string> _bgImageDraft = new(string.Empty);
+    readonly State<int> _auxVersion = new(0);
+    TaskManagerReplacementStatus? _taskManagerStatus;
+    int _taskManagerQueriedVersion = -1;
     bool _draftsSeeded;
+
+    void EnableTaskManagerReplacement(AwamStore store)
+    {
+        string? error = TaskManagerReplacement.Enable();
+        if (error is not null) store.Notify(error, NoticeKind.Error);
+        else store.Notify(Loc.T("已启用系统任务管理器替换：Ctrl+Shift+Esc、任务栏“任务管理器”或 taskmgr.exe 现在会打开 Awam。"), NoticeKind.Success);
+        _auxVersion.Value = _auxVersion.Peek() + 1;
+    }
+
+    void DisableTaskManagerReplacement(AwamStore store)
+    {
+        string? error = TaskManagerReplacement.Disable();
+        if (error is not null) store.Notify(error, NoticeKind.Error);
+        else store.Notify(Loc.T("已恢复 Windows 自带任务管理器。"), NoticeKind.Success);
+        _auxVersion.Value = _auxVersion.Peek() + 1;
+    }
 
     static Node BgOption(string id, string label, bool active, Action onClick) =>
         Ui.Button(id, label, _ => onClick(), active ? "chip is-active" : "chip");
@@ -105,6 +124,8 @@ public sealed partial class SettingsPage : Component
     protected override Node Build()
     {
         var store = Use<AwamStore>();
+        _ = store.HardwareVersion.Value;
+        _ = _auxVersion.Value;
         bool paused = store.Paused.Value;
         int interval = store.IntervalMs.Value;
         bool demo = store.IsDemo.Value;
@@ -348,6 +369,44 @@ public sealed partial class SettingsPage : Component
             Loc.T("为指定程序保存启动时的优先级或效率模式规则，实时采样发现该程序的新进程时自动应用一次；规则仅保存在本机 preferences.txt。"),
             ruleChildren));
 
+        scroll.Children.Add(Card(
+            Loc.T("桌面常驻卡片"),
+            Loc.T("开启后在桌面显示与托盘悬停卡相同的实时趋势卡片（CPU、内存、GPU、网络与磁盘）。默认位于屏幕右上角，可按住卡片拖动到任意位置，位置自动保存到 preferences.txt。"),
+            [
+                Row(Loc.T("显示桌面卡片"), [new AwA.Arc.Switch
+                {
+                    Id = "settings-desktop-widget",
+                    Label = Loc.T("常驻桌面卡片"),
+                    Checked = store.ShowDesktopWidget.Value,
+                    CheckedChanged = store.SetShowDesktopWidget,
+                }]),
+                Row(Loc.T("卡片位置"), [
+                    Ui.IconTextButton("settings-desktop-widget-reset", UiIcons.Refresh, Loc.T("回到屏幕右上角"), _ => store.ResetDesktopWidgetPosition(), "btn sm", iconSize: "12px"),
+                    new Text(Loc.T("默认右上角 · 可按住卡片自由拖动")) { Class = (ClassValue)"settings-desc" },
+                ]),
+            ]));
+
+        int auxVersion = _auxVersion.Value;
+        if (_taskManagerQueriedVersion != auxVersion || _taskManagerStatus is null)
+        {
+            _taskManagerStatus = TaskManagerReplacement.Query();
+            _taskManagerQueriedVersion = auxVersion;
+        }
+        var tm = _taskManagerStatus;
+        var tmButtons = new NodeList();
+        if (tm.State == TaskManagerReplacementState.Disabled)
+            tmButtons.Add(Ui.Button("settings-taskmgr-enable", Loc.T("启用替换"), _ => EnableTaskManagerReplacement(store), "btn primary sm"));
+        if (tm.State == TaskManagerReplacementState.Enabled)
+            tmButtons.Add(Ui.Button("settings-taskmgr-disable", Loc.T("恢复 Windows 任务管理器"), _ => DisableTaskManagerReplacement(store), "btn danger sm"));
+        tmButtons.Add(Ui.IconTextButton("settings-taskmgr-refresh", UiIcons.Refresh, Loc.T("刷新状态"), _ => _auxVersion.Value = _auxVersion.Peek() + 1, "btn sm", iconSize: "12px"));
+        scroll.Children.Add(Card(
+            Loc.T("系统任务管理器"),
+            tm.Detail,
+            [
+                Row(Loc.T("任务管理器替换"), tmButtons),
+                new Text(Loc.T("通过 IFEO 的 taskmgr.exe Debugger 值跳转到 Awam；仅修改 Awam 自己写入的值，不覆盖其他工具配置。修改系统入口需要以管理员身份运行 Awam。")) { Class = (ClassValue)"settings-desc" },
+            ]));
+
         var intervalButtons = new NodeList();
         foreach (int option in AwamStore.IntervalOptions)
         {
@@ -407,11 +466,12 @@ public sealed partial class SettingsPage : Component
 
         scroll.Children.Add(Card(
             Loc.T("键盘快捷键"),
-            Loc.T("窗口内快捷键仅在 Awam 窗口获得焦点时生效；Windows 下另注册 Ctrl+Alt+Esc 全局热键显示或隐藏主窗口。按键事件从当前焦点控件冒泡到根组件处理。"),
+            Loc.T("窗口内快捷键仅在 Awam 窗口获得焦点时生效；Windows 下另注册 Ctrl+Alt+Esc（显示/隐藏主窗口）与 Shift+Space+Space（连按两次空格快速呼出）全局快捷键。按键事件从当前焦点控件冒泡到根组件处理。"),
             [
                 new Text(Loc.T("Ctrl+F 聚焦搜索框　·　Ctrl+1 … Ctrl+9 切换到第 1–9 个页面　·　Ctrl+Tab / Ctrl+Shift+Tab 下一个 / 上一个页面")) { Class = (ClassValue)"about-list" },
                 new Text(Loc.T("F5 立即采样一次　·　Ctrl+P 暂停 / 恢复采样　·　Ctrl+L 切换深色 / 浅色主题")) { Class = (ClassValue)"about-list" },
-                new Text(Loc.T("Ctrl+Alt+Esc：Windows 全局显示或隐藏主窗口　·　Ctrl/Shift+单击进程：多选与范围选择　·　Delete：结束所选进程　·　Esc：清除多选")) { Class = (ClassValue)"about-list" },
+                new Text(Loc.T("Ctrl+Alt+Esc：Windows 全局显示或隐藏主窗口　·　Shift+Space+Space：Windows 全局快速呼出主窗口（连按两次空格）")) { Class = (ClassValue)"about-list" },
+                new Text(Loc.T("Ctrl/Shift+单击进程：多选与范围选择　·　Delete：结束所选进程　·　Esc：清除多选")) { Class = (ClassValue)"about-list" },
             ]));
 
         scroll.Children.Add(Card(
