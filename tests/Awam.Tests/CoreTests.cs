@@ -102,6 +102,62 @@ public class HistoryStoreTests
     }
 
     [Fact]
+    public void Query_CrossesChunkBoundaryAndCapacityWrap_MatchesReference()
+    {
+        // Capacity is intentionally not a multiple of ChunkSize (4096) and total exceeds capacity (ring wrapped).
+        const int capacity = 5000;
+        const int total = 9000;
+        var store = new HistoryStore(capacity: capacity);
+        for (int i = 0; i < total; i++)
+            store.Append(new HistorySample(i * 1000L, i % 100, i % 50, i % 20, i % 10, i % 5, i % 7, i % 3));
+        var all = store.ToArray();
+        Assert.Equal(capacity, all.Length);
+
+        const int buckets = 50;
+        var window = TimeSpan.FromSeconds(5000);
+        var frame = store.Query(window, buckets);
+        long newestTs = all[^1].TimestampMs;
+        long windowMs = (long)window.TotalMilliseconds;
+        long startMs = newestTs - windowMs;
+        double bucketMs = (double)windowMs / buckets;
+        var expectedCpu = new double[buckets];
+        var counts = new int[buckets];
+        int expectedSamples = 0;
+        foreach (var s in all)
+        {
+            if (s.TimestampMs < startMs + 1) continue;
+            if (s.TimestampMs > newestTs) break;
+            int b = (int)((s.TimestampMs - startMs) / bucketMs);
+            if (b < 0) b = 0; else if (b >= buckets) b = buckets - 1;
+            expectedCpu[b] += s.Cpu;
+            counts[b]++;
+            expectedSamples++;
+        }
+        Assert.Equal(expectedSamples, frame.SamplesInRange);
+        Assert.Equal(capacity, expectedSamples);
+        for (int b = 0; b < buckets; b++)
+        {
+            if (counts[b] == 0) Assert.True(float.IsNaN(frame.Cpu[b]));
+            else Assert.Equal(expectedCpu[b] / counts[b], frame.Cpu[b], 2);
+        }
+    }
+
+    [Fact]
+    public void Query_StopsAtTimestampBeyondNewest_ConsistentWithSnapshotOrder()
+    {
+        // Guard the loop-break boundary when manually injected history is not time-ordered.
+        var store = new HistoryStore(capacity: 10);
+        store.Append(new HistorySample(0, 10, 10, 10, 10, 10));
+        store.Append(new HistorySample(100_000, 20, 20, 20, 20, 20));
+        store.Append(new HistorySample(50_000, 30, 30, 30, 30, 30));
+        var frame = store.Query(TimeSpan.FromSeconds(60), 6);
+        Assert.Equal(1, frame.SamplesInRange);
+        Assert.True(float.IsNaN(frame.Cpu[0]));
+        Assert.Equal(10f, frame.Cpu[1], 3);
+        Assert.Equal(10f, frame.Cpu[5], 3); // carried forward from the only included sample
+    }
+
+    [Fact]
     public void DefaultCapacity_CoversThirtyDaysAtOneSecond_AndAllocatesLazily()
     {
         var store = new HistoryStore();

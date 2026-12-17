@@ -334,22 +334,33 @@ public sealed class HistoryStore
                 long firstAbsolute = _total - _count;
                 long lo = LowerBound(firstAbsolute, _total, startMs + 1);
                 int samplesInRange = 0;
-                for (long i = lo; i < _total; i++)
+                // Walk contiguous runs inside each chunk: avoids per-sample modulo/division and chunk lookups,
+                // which dominated long-range (24 h) queries and held the append lock for ~1.7 ms.
+                long i = lo;
+                while (i < _total)
                 {
-                    var s = GetAt(i);
-                    if (s.TimestampMs > newestTs) break;
-                    int b = (int)((s.TimestampMs - startMs) / bucketMs);
-                    if (b < 0) b = 0;
-                    else if (b >= buckets) b = buckets - 1;
-                    cpu[b] += s.Cpu;
-                    mem[b] += s.Memory;
-                    disk[b] += s.Disk;
-                    net[b] += s.Net;
-                    gpu[b] += s.Gpu;
-                    netRecv[b] += s.NetRecv;
-                    netSend[b] += s.NetSend;
-                    counts[b]++;
-                    samplesInRange++;
+                    long slot = i % _capacity;
+                    int chunkIndex = (int)(slot / ChunkSize);
+                    int index = (int)(slot % ChunkSize);
+                    var chunk = _chunks[chunkIndex]!;
+                    int run = (int)Math.Min(_total - i, Math.Min(ChunkSize - index, _capacity - slot));
+                    for (int k = 0; k < run; k++, i++, index++)
+                    {
+                        long ts = chunk.Timestamps[index];
+                        if (ts > newestTs) { i = _total; break; }
+                        int b = (int)((ts - startMs) / bucketMs);
+                        if (b < 0) b = 0;
+                        else if (b >= buckets) b = buckets - 1;
+                        cpu[b] += chunk.Cpu[index] / 100f;
+                        mem[b] += chunk.Memory[index] / 100f;
+                        disk[b] += (float)chunk.Disk[index];
+                        net[b] += (float)chunk.Net[index];
+                        gpu[b] += chunk.Gpu[index] / 100f;
+                        netRecv[b] += (float)chunk.NetRecv[index];
+                        netSend[b] += (float)chunk.NetSend[index];
+                        counts[b]++;
+                        samplesInRange++;
+                    }
                 }
 
                 // Carry the previous bucket across sparse gaps so a 5 s sampling interval still produces continuous

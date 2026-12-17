@@ -42,10 +42,10 @@ public static class Program
         if (Has("--update"))
         {
             store.AvailableUpdate.Value = new UpdateRelease(
-                "v0.12.0", "Awam v0.12.0",
-                "- New on-demand process inspector: Handles and Fingerprint tabs in the process detail pane\n- Handle enumeration resolves object types and safe names on demand; SHA-256 and Authenticode metadata with a bounded 64-entry cache\n- Neither inspector touches periodic sampling; adds tests and Awam.Bench inspector benchmark\n- Keeps v0.11.0 features: macOS UI redesign, Linux x64 support and multi-platform NativeAOT packages",
-                "https://github.com/mrsealhh/awam/releases/tag/v0.12.0", "2026-12-17T00:00:00Z",
-                "https://github.com/mrsealhh/awam/releases/download/v0.12.0/Awam.exe", "Awam.exe", 15000000);
+                "v0.12.1", "Awam v0.12.1",
+                "- Performance page bottom stats now fill the card; CPU page shows separate Disk (read/write) and Network (receive/send) sections, and Memory/Disk/Network/GPU pages show complete full-width stats without clipping\n- Performance: chunk-wise History queries, much lower-allocation ProcessViewLogic application view; NativeAOT size trimmed (~14.9 MB to ~13.2 MB)\n- Keeps v0.12.0 on-demand process handle and fingerprint inspector, plus v0.11.0+ multi-platform support",
+                "https://github.com/mrsealhh/awam/releases/tag/v0.12.1", "2026-12-17T00:00:00Z",
+                "https://github.com/mrsealhh/awam/releases/download/v0.12.1/Awam.exe", "Awam.exe", 13160000);
             store.OpenUpdateDialog();
         }
         store.Page.Value = page;

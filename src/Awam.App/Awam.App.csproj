@@ -3,8 +3,8 @@
     <OutputType>WinExe</OutputType>
     <RootNamespace>Awam.App</RootNamespace>
     <AssemblyName>Awam</AssemblyName>
-    <Version>0.12.0</Version>
-    <InformationalVersion>0.12.0</InformationalVersion>
+    <Version>0.12.1</Version>
+    <InformationalVersion>0.12.1</InformationalVersion>
     <AwAUIUseMarkup>false</AwAUIUseMarkup>
     <AwAUIUseFallbackFont>true</AwAUIUseFallbackFont>
     <IsAotCompatible>true</IsAotCompatible>
@@ -19,8 +19,10 @@
     <EventSourceSupport>false</EventSourceSupport>
     <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
     <EnableUnsafeUTF7Encoding>false</EnableUnsafeUTF7Encoding>
-    <!-- Compact NativeAOT profile (no symbols/stack traces, folded identical methods, trimmed metadata) while keeping speed. -->
-    <SizeOptimized Condition="'$(PublishAot)' == 'true'">true</SizeOptimized>
+    <!-- Compact NativeAOT profile: drop stack-trace metadata (also enables full identical-body folding) and dehydrate
+         reflection metadata while keeping the default speed codegen. Optional size codegen: -p:OptimizationPreference=Size. -->
+    <StackTraceSupport Condition="'$(PublishAot)' == 'true'">false</StackTraceSupport>
+    <IlcDehydrate Condition="'$(PublishAot)' == 'true'">true</IlcDehydrate>
   </PropertyGroup>
   <ItemGroup>
     <!-- Low-resident workstation GC: compact/return memory earlier and avoid concurrent GC threads on a 1 Hz monitor. -->

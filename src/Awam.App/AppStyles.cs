@@ -826,7 +826,7 @@ public static class AppStyles
         .rail-thumb.gpu { border-color: rgba(152, 135, 239, 0.45); background-color: rgba(152, 135, 239, 0.06); }
         .rail-thumb-chart { width: 100%; height: 100%; }
         .perf-main { gap: 10px; }
-        .perf-device { padding: 18px 22px 20px 22px; }
+        .perf-device { padding: 18px 22px 22px 22px; }
         .perf-title-row { flex-shrink: 0; display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
         .perf-device-title { color: var(--text); font-size: 24px; font-weight: 500; white-space: nowrap; }
         .perf-model { color: var(--text-2); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -838,14 +838,19 @@ public static class AppStyles
         .core-head { font-size: 11.5px; }
         .core-box { height: 76px; border: 1px solid var(--border); border-radius: 3px; overflow: hidden; }
         .core-spark { width: 100%; height: 100%; }
-        .perf-stats-block { flex-shrink: 0; display: flex; align-items: flex-start; gap: 32px; margin-top: 20px; }
-        .perf-statgrid { flex: 3; min-width: 0; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px 24px; }
-        .perf-stat { gap: 2px; padding: 0; border-right: none; }
+        .perf-stats-block { flex-shrink: 0; margin-top: 18px; padding-bottom: 2px; }
+        .perf-statgrid { min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 20px; }
+        .perf-stat { min-width: 0; gap: 2px; padding: 0; border-right: none; }
         .perf-stat-label { font-size: 11.5px; }
-        .perf-stat-row { display: flex; align-items: baseline; gap: 3px; }
-        .perf-stat-value { font-size: 24px; font-weight: 300; }
+        .perf-stat-row { display: flex; align-items: baseline; gap: 3px; min-width: 0; }
+        .perf-stat-value { font-size: 23px; font-weight: 300; overflow: visible; text-overflow: clip; }
         .perf-stat-unit { color: var(--text-2); font-size: 12px; }
-        .perf-spec { flex: 2; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+        .perf-stats-block.single .perf-stat-value { font-size: 20px; }
+        .perf-bottom-row { display: flex; align-items: flex-start; gap: 18px; margin-top: 14px; }
+        .perf-spec { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding-top: 20px; }
+        .perf-io-row { flex: 2; min-width: 0; display: flex; align-items: flex-start; gap: 18px; }
+        .perf-io { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding-left: 16px; border-left: 1px solid var(--border-soft); }
+        .perf-io-title { color: var(--text-2); font-size: 11.5px; font-weight: 600; margin-bottom: 1px; }
         /* Row windowing: spacer rows keep the exact scroll height of unrendered rows; rows never shrink. */
         .table-card .tbody-spacer { flex-shrink: 0; }
         .table-card .trow { flex-shrink: 0; }

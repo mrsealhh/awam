@@ -48,15 +48,25 @@ Linux 实时采样由 `LinuxSystemSampler` 直接读取 `/proc`（进程、CPU �
 - 界面框架：AwAUI 0.2.19 + Arc 0.1.9 · 纯 C# code-first · 无 XAML / 无 `.awaui` 标记 · NuGet 版本由 `Directory.Packages.props` 集中管理
 - 运行环境：Windows 10 22H2+ / Windows 11 · macOS 12+（Apple Silicon / Intel）· Linux x64（X11/Wayland + OpenGL ES 3）· .NET 11 SDK 构建 C# 15（目标框架 `net10.0-windows` / `net10.0`）· 支持 NativeAOT 发布
 - 仓库：<https://github.com/mrsealhh/awam>
-- 当前版本：**v0.12.0** —— 新增**按需进程句柄与文件指纹检查器**（详情面板新增「句柄 / 指纹」标签页：按需枚举句柄并解析对象类型与安全名称；计算 SHA-256 与 Authenticode 签名元数据并带 64 条有界缓存；两条路径均不进入周期采样，附测试与 `Awam.Bench` 基准）；保留 v0.11.0 的 **macOS 原生监控 UI 重设计与渲染性能改进**（Shell / 性能页 / 进程页 / 图表 / 样式重构；进程表超过 100 行按滚动窗口虚拟化；渲染缓存预算与图表几何缓存；导航指示条与图表平滑滚动；`--perf` 设备条替代旧总览页），并新增**开机自动启动**、**启动时隐藏**、**后台低功耗采样**（隐藏/最小化时 ≥5 秒采样，打开托盘卡片恢复）、**macOS 菜单栏悬停趋势图**与 Dock 仅菜单栏模式、**CPU 核心点击查看单核曲线**、**Linux x64 支持**（`/proc` 实时采样与 `AwAUI.Desktop.linux` 后端）；保留 v0.10.1 的 **Atom feed 自动更新**（避免 REST API 403）、窗口置顶、托盘图标修复、ClearType 软件渲染与 GC 内存优化
+- 当前版本：**v0.12.1** —— 完善**性能页底部统计区**（CPU 页底部新增独立的「磁盘（读取/写入）」与「网络（接收/发送）」分组，内存/磁盘/网络/GPU 页统计占满整行且不再截断重叠，左侧设备条统一显示「磁盘」「网络」），并合入 **History 按 chunk 查询、ProcessViewLogic 应用视图低分配优化与 NativeAOT 体积裁剪（约 14.9 MB → 约 13.2 MB）**；保留 v0.12.0 的**按需进程句柄与文件指纹检查器**（详情面板新增「句柄 / 指纹」标签页：按需枚举句柄并解析对象类型与安全名称；计算 SHA-256 与 Authenticode 签名元数据并带 64 条有界缓存；两条路径均不进入周期采样，附测试与 `Awam.Bench` 基准）；保留 v0.11.0 的 **macOS 原生监控 UI 重设计与渲染性能改进**（Shell / 性能页 / 进程页 / 图表 / 样式重构；进程表超过 100 行按滚动窗口虚拟化；渲染缓存预算与图表几何缓存；导航指示条与图表平滑滚动；`--perf` 设备条替代旧总览页），并新增**开机自动启动**、**启动时隐藏**、**后台低功耗采样**（隐藏/最小化时 ≥5 秒采样，打开托盘卡片恢复）、**macOS 菜单栏悬停趋势图**与 Dock 仅菜单栏模式、**CPU 核心点击查看单核曲线**、**Linux x64 支持**（`/proc` 实时采样与 `AwAUI.Desktop.linux` 后端）；保留 v0.10.1 的 **Atom feed 自动更新**（避免 REST API 403）、窗口置顶、托盘图标修复、ClearType 软件渲染与 GC 内存优化
 
-![Awam 进程页（默认浅色主题 · 应用图标与提交内存列）](https://github.com/mrsealhh/awam/releases/download/v0.12.0/processes-light.png)
+![Awam 进程页（默认浅色主题 · 应用图标与提交内存列）](https://github.com/mrsealhh/awam/releases/download/v0.12.1/processes-light.png)
 
 > 真实桌面运行截图：`artifacts/desktop-demo.png`（NativeAOT `--demo` 无边框自绘窗口）、`artifacts/desktop-live.png`（实时数据，全部可访问进程真实 exe 图标）、`artifacts/desktop-tray-card.png`（托盘悬停卡片真实窗口）与 `artifacts/desktop-table-scroll.png`（窄窗口 10 列超宽时的横向滚动条）。
 
 ---
 
 ## Argus 复刻验证声明
+
+### 可复现性能评测
+
+仓库提供 `scripts/compare-performance.ps1`，可在本机重跑 AWAM Release sampler / 核心微基准，并读取 Argus 官方 window-probe 的 `result.json`，生成离线 HTML 报告：
+
+```powershell
+scripts\compare-performance.ps1 -ArgusResult F:\path\to\argus\target\native-validation\run\result.json -ArgusCommit <源码提交 SHA>
+```
+
+报告将 AWAM sampler 基准与 Argus UI 场景分开展示。若缺少 AWAM 页面控制适配、相同 fixture 或有效图形捕获，相关 A/B、FPS 与 P95 会标为未配对/缺测，不会推导胜负。Argus 源码和探针需从其官方仓库按官方文档自行构建；本仓库不包含 Argus 源码或二进制。测量方法与字段见 [`scripts/compare-performance.ps1`](scripts/compare-performance.ps1) 及 [Argus 官方性能测量指南](https://github.com/Ray-lea/Argus/blob/main/docs/development/performance.md)。
 
 - **Argus** 是 [Ray-lea](https://github.com/Ray-lea) 使用 **Rust + GPUI Kit** 开发的现代 Windows 任务管理器，遵循 **AGPL-3.0-or-later**，项目地址：<https://github.com/Ray-lea/Argus>。
 - **Awam** 是独立的 **C# / AwAUI 复刻验证项目**（非 Argus 官方，也不隶属于 Argus 或 AwAUI 团队），以 **MIT** 许可证发布。
@@ -71,7 +81,7 @@ Linux 实时采样由 `LinuxSystemSampler` 直接读取 `/proc`（进程、CPU �
 
 | 进程页（默认浅色 · 应用父行汇总） | 进程页（应用右键菜单） |
 | --- | --- |
-| ![进程页默认浅色](https://github.com/mrsealhh/awam/releases/download/v0.12.0/processes-light.png) | ![应用右键菜单](https://raw.githubusercontent.com/mrsealhh/awam/8ef020f5b20120675dc1eee75f5d567e7111d476/artifacts/processes-context.png) |
+| ![进程页默认浅色](https://github.com/mrsealhh/awam/releases/download/v0.12.1/processes-light.png) | ![应用右键菜单](https://raw.githubusercontent.com/mrsealhh/awam/8ef020f5b20120675dc1eee75f5d567e7111d476/artifacts/processes-context.png) |
 
 | 进程页（疑似内存泄漏详情） | 进程页（深色主题） |
 | --- | --- |
@@ -91,11 +101,11 @@ Linux 实时采样由 `LinuxSystemSampler` 直接读取 `/proc`（进程、CPU �
 
 | 托盘悬停迷你趋势卡（Bento Grid · 无头预览） | 真实桌面 · 托盘悬停迷你趋势卡（AOT 窗口） |
 | --- | --- |
-| ![托盘悬停卡片](https://github.com/mrsealhh/awam/releases/download/v0.12.0/tray-card.png) | ![真实托盘悬停卡片](https://github.com/mrsealhh/awam/releases/download/v0.12.0/desktop-tray-card.png) |
+| ![托盘悬停卡片](https://github.com/mrsealhh/awam/releases/download/v0.12.1/tray-card.png) | ![真实托盘悬停卡片](https://github.com/mrsealhh/awam/releases/download/v0.12.1/desktop-tray-card.png) |
 
 | 真实桌面 · 窄窗口横向滚动条（AOT） | 真实桌面 · 顶部语言按钮与提交内存列 |
 | --- | --- |
-| ![横向滚动条](https://github.com/mrsealhh/awam/releases/download/v0.12.0/desktop-table-scroll.png) | ![顶部语言按钮](https://github.com/mrsealhh/awam/releases/download/v0.12.0/desktop-demo.png) |
+| ![横向滚动条](https://github.com/mrsealhh/awam/releases/download/v0.12.1/desktop-table-scroll.png) | ![顶部语言按钮](https://github.com/mrsealhh/awam/releases/download/v0.12.1/desktop-demo.png) |
 
 | 性能 · CPU 与每逻辑处理器 | 历史回溯（单击曲线回看时刻） |
 | --- | --- |
@@ -178,6 +188,17 @@ Linux 实时采样由 `LinuxSystemSampler` 直接读取 `/proc`（进程、CPU �
 - **Windows 全局热键**：`Ctrl+Alt+Esc` 显示/隐藏主窗口（`RegisterHotKey` 绑定托盘隐藏窗口，冲突时静默降级），窗口内快捷键与设置页说明同步更新。
 - **C# 15 技能与代码优化**：仓库内置 `.agents/skills/csharp-15`（`SKILL.md` + 8 篇 references）；采用 C# 15 集合表达式参数 `[with(capacity: …)]` / `[with(comparer), …]` 预分配高频列表与集合、用带标签 `continue` 简化 PDH GPU 实例名嵌套扫描、进程过滤直接写入结果数组避免中间 `List<T>`，并启用 `<LangVersion>15</LangVersion>` 与 `.editorconfig` IDE0410 提示。
 - **包体积精简**：`AwAUI.Arc` 伞包替换为实际使用的 **`AwAUI.Arc.Primitives`**（去掉未使用的 Charts/Tables/Extras），NativeAOT 启用 `SizeOptimized=true`；win-x64 单文件由 **16,185,344 B（15.4 MiB）** 降至 **14,182,400 B（13.5 MiB，−12.4%）**。逐项 Argus 对标矩阵与后续低内存方案见 [`docs/ARGUS_COMPARISON.md`](docs/ARGUS_COMPARISON.md)。
+
+### v0.12.1 验证结果
+
+| 项目 | 结果 |
+| --- | --- |
+| 自动化测试 | **127 / 127 通过**（Release 与 Debug；新增 `PerformancePageTests` 性能页设备切换 / 独立磁盘网络分组，以及 `HistoryStore` chunk 跨界环回与乱序 `newestTs` 边界测试） |
+| 静态词条检查 | 源码与词典静态审计 `missing=0`；三语 `LocalizationTests` 通过 |
+| `scripts/verify.ps1` | 退出码 0；Release 构建 0 警告 0 错误；性能门禁 PASSED（本次最终运行 PDH **2.69 ms / 0 B 每样本**；原生 **11.12 ms / 112.6 B 每进程**，**569 进程**）；**23 张**无头截图全部 `warnings=0, errors=0` |
+| NativeAOT (win-x64) | `artifacts/publish-aot/Awam.exe` **13,161,472 字节（约 12.6 MiB）**，文件版本 **0.12.1.0**，win-x64 单文件（AwAUI `SizeOptimized` 预设生效：`--Ot` Speed 代码生成、`--dehydrate`、无栈回溯元数据、VxSort 启用；较 v0.12.0 的 14,912,512 B 减少约 11.7%） |
+| 性能复测 | History 60s/240 buckets 约 11.5→4.2 µs（−63%），24h/320 buckets 约 1.5→0.9 ms（−42%）；ProcessViewLogic Apps 10k 约 15.8→4.3 ms、分配约 14.3→5.0 MB；真实桌面与 23 张预览截图确认性能页底部统计完整、磁盘/网络分开展示 |
+| 多平台发行 | `Awam-macos-arm64.zip`、`Awam-macos-x64.zip`（NativeAOT `.app`）与 `Awam-linux-x64.tar.gz`（NativeAOT 单文件）由 `platforms` 工作流构建并随 v0.12.1 Release 发布 |
 
 ### v0.12.0 验证结果
 
@@ -510,7 +531,7 @@ Linux 实时采样由 `LinuxSystemSampler` 直接读取 `/proc`（进程、CPU �
 | 桌面实测（v0.3 时同一台机器，Awam NativeAOT `Awam.exe`；体积/截图已更新到 v0.8.0） | 结果 |
 | --- | --- |
 | 首次出现窗口句柄时间（3 次，`--demo`） | **中位数 436 ms**（首次冷启动 653 ms；JIT Release 同机中位数 1185 ms） |
-| AOT 可执行文件（当前 v0.12.0） | `artifacts/publish-aot/Awam.exe`，**约 14.2 MiB**（14,912,512 字节） |
+| AOT 可执行文件（当前 v0.12.1） | `artifacts/publish-aot/Awam.exe`，**约 12.6 MiB**（13,161,472 字节） |
 | 稳态 CPU（演示数据源，5 秒窗口） | **约 1.2% 单核**（62 ms CPU 时间 / 5 秒）；工作集 95.9→100.2 MB |
 | 稳态 CPU（实时数据源，5 秒窗口） | **约 3.1% 单核**（156 ms CPU 时间 / 5 秒）；工作集 123.1→125.4 MB |
 | 真实桌面截图（当前 v0.8.0） | `desktop-demo.png`、`desktop-live.png`（1280×840 逻辑窗口，1600×1050 物理 @125%）、`desktop-tray-card.png`（托盘悬停卡片真实窗口）、`desktop-table-scroll.png`（窄窗口横向滚动条） |

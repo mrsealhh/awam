@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using Awam.Core;
 
 namespace Awam.Bench;
@@ -250,12 +251,87 @@ public static class Program
             if (round == 2) Console.WriteLine($"HistoryStore.Query(60s window, 240 buckets): {sw.Elapsed.TotalMilliseconds * 1e6 / iterations:0} ns/query (checksum {check})");
         }
 
+        // ---- Chart-sized query allocations ----
+        foreach (int buckets in new[] { 44, 52, 180, 320 })
+        {
+            for (int i = 0; i < 20; i++) _ = history.Query(TimeSpan.FromSeconds(60), buckets);
+            long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+            sw.Restart();
+            long queryChecksum = 0;
+            const int queryIterations = 1000;
+            for (int i = 0; i < queryIterations; i++) queryChecksum += history.Query(TimeSpan.FromSeconds(60), buckets).SamplesInRange;
+            sw.Stop();
+            long queryAllocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+            Console.WriteLine($"HistoryStore.Query(60s, {buckets} buckets): {sw.Elapsed.TotalMilliseconds * 1e6 / queryIterations:0} ns/query, {queryAllocated / (double)queryIterations:0} B/query allocated (checksum {queryChecksum})");
+        }
+
+        // ---- Concurrent query/append contention on the shared history lock ----
+        {
+            const int writerIterations = 500;
+            const int readers = 3;
+            const int readerIterations = 1000;
+            var contentionHistory = new HistoryStore(capacity: 10_000, topCapacity: 16);
+            for (int i = 0; i < 5_000; i++)
+                contentionHistory.Append(new HistorySample(1_000_000 + i * 1_000L, i % 100, 40, i % 20, i % 10, 5, 2, 1));
+            var writerLatencies = new long[writerIterations];
+            var readerLatencies = new long[readers][];
+            for (int r = 0; r < readers; r++) readerLatencies[r] = new long[readerIterations];
+            using var startGate = new Barrier(readers + 1);
+            var writer = Task.Run(() =>
+            {
+                startGate.SignalAndWait();
+                for (int i = 0; i < writerIterations; i++)
+                {
+                    long begin = Stopwatch.GetTimestamp();
+                    contentionHistory.Append(new HistorySample(6_000_000 + i * 1_000L, i % 100, 40, i % 20, i % 10, 5, 2, 1));
+                    writerLatencies[i] = Stopwatch.GetTimestamp() - begin;
+                }
+            });
+            var tasks = new Task[readers];
+            for (int r = 0; r < readers; r++)
+            {
+                int reader = r;
+                tasks[r] = Task.Run(() =>
+                {
+                    startGate.SignalAndWait();
+                    for (int i = 0; i < readerIterations; i++)
+                    {
+                        long begin = Stopwatch.GetTimestamp();
+                        _ = contentionHistory.Query(TimeSpan.FromMinutes(5), 180);
+                        readerLatencies[reader][i] = Stopwatch.GetTimestamp() - begin;
+                    }
+                });
+            }
+            Task.WaitAll([writer, .. tasks]);
+            static double PercentileMs(long[] ticks, double percentile)
+            {
+                Array.Sort(ticks);
+                int index = Math.Clamp((int)Math.Ceiling(ticks.Length * percentile) - 1, 0, ticks.Length - 1);
+                return ticks[index] * 1000.0 / Stopwatch.Frequency;
+            }
+            long[] allReaderLatencies = readerLatencies.SelectMany(static x => x).ToArray();
+            Console.WriteLine($"HistoryStore.Contention(3 readers × {readerIterations} queries @180 buckets + {writerIterations} appends): writer p50={PercentileMs(writerLatencies, .50):0.000} ms p95={PercentileMs(writerLatencies, .95):0.000} ms p99={PercentileMs(writerLatencies, .99):0.000} ms; query p50={PercentileMs(allReaderLatencies, .50):0.000} ms p95={PercentileMs(allReaderLatencies, .95):0.000} ms");
+            Console.WriteLine("   synthetic lock-contention probe; not a UI percentile, compare medians over repeated quiet runs");
+        }
+
         // ---- Dense 24 h query (30-day ring, 100k dense samples cover ~27.8 h) ----
         sw.Restart();
         long denseCheck = 23;
         for (int i = 0; i < 100; i++) denseCheck += history.Query(TimeSpan.FromHours(24), 320).SamplesInRange;
         sw.Stop();
         Console.WriteLine($"HistoryStore.Query(24 h window, 320 buckets, {sampleCount:N0} samples, {denseCheck / 100} in range): {sw.Elapsed.TotalMilliseconds / 100.0:0.00} ms/query");
+
+        // ---- Process view logic scaling: 500 / 2,000 / 10,000 synthetic processes (time + allocation) ----
+        foreach (int count in new[] { 500, 2000, 10000 })
+        {
+            var scaleSnap = BuildViewSnapshot(count);
+            _ = ProcessViewLogic.BuildRows(scaleSnap, ProcessViewMode.Applications, "chrome", ProcessSortColumn.Cpu, true, static _ => false);
+            int iterations = count <= 500 ? 150 : count <= 2000 ? 50 : 15;
+            double listNs = MeasureView(scaleSnap, ProcessViewMode.List, null, iterations, out long listBytes);
+            double appsNs = MeasureView(scaleSnap, ProcessViewMode.Applications, "chrome", iterations, out long appsBytes);
+            double appsAllNs = MeasureView(scaleSnap, ProcessViewMode.Applications, null, iterations, out long appsAllBytes);
+            Console.WriteLine($"ProcessViewLogic scaling ({count} procs): List {listNs:0} ns / {listBytes:N0} B | Apps(filter) {appsNs:0} ns / {appsBytes:N0} B | Apps(all) {appsAllNs:0} ns / {appsAllBytes:N0} B");
+        }
 
         // ---- Process view logic on 640 synthetic processes ----
         var processes = new ProcessInfo[640];
@@ -312,5 +388,48 @@ public static class Program
         // ---- Timed headless component UI interaction check ----
         var viewRows = ProcessViewLogic.BuildRows(snap, ProcessViewMode.Applications, null, ProcessSortColumn.Name, false, static _ => false);
         Console.WriteLine($"View rows for 640 synthetic processes in Apps mode (Name asc): {viewRows.Count} rows (groups + processes)");
+    }
+
+    static double MeasureView(MonitorSnapshot snap, ProcessViewMode mode, string? query, int iterations, out long bytesPerCall)
+    {
+        long rows = 0;
+        // Warm JIT/tiering for this mode before timing, then report the fastest of 3 rounds.
+        for (int i = 0; i < 25; i++)
+            rows += ProcessViewLogic.BuildRows(snap, mode, query, ProcessSortColumn.Cpu, true, static _ => false).Count;
+        double bestNs = double.MaxValue;
+        for (int round = 0; round < 3; round++)
+        {
+            var sw = Stopwatch.StartNew();
+            for (int i = 0; i < iterations; i++)
+                rows += ProcessViewLogic.BuildRows(snap, mode, query, ProcessSortColumn.Cpu, true, static _ => false).Count;
+            sw.Stop();
+            double ns = sw.Elapsed.TotalMilliseconds * 1e6 / iterations;
+            if (ns < bestNs) bestNs = ns;
+        }
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < iterations; i++)
+            rows += ProcessViewLogic.BuildRows(snap, mode, query, ProcessSortColumn.Cpu, true, static _ => false).Count;
+        bytesPerCall = (GC.GetAllocatedBytesForCurrentThread() - before) / iterations;
+        GC.KeepAlive(rows);
+        return bestNs;
+    }
+
+    static MonitorSnapshot BuildViewSnapshot(int count)
+    {
+        var rng = new Random(42 + count);
+        var processes = new ProcessInfo[count];
+        for (int i = 0; i < count; i++)
+        {
+            int parent = i == 0 ? 0 : i % 7 == 0 ? 0 : i % 7 == 1 ? (i / 7) * 7 : i - 1;
+            var category = i % 7 == 0 ? ProcessCategory.Application : i % 17 == 0 ? ProcessCategory.System : ProcessCategory.Background;
+            string name = i % 7 == 0 ? "chrome" : i % 11 == 0 ? "svchost" : i % 13 == 0 ? "explorer" : "worker";
+            var meta = ProcessCatalog.Get(name);
+            processes[i] = new ProcessInfo(1000 + i, Math.Max(0, parent), 1, name, meta, category, rng.NextDouble() * 4, rng.Next(10, 2000) * 1048576L, 0, rng.NextDouble() * 1048576, 0, rng.Next(2, 80), rng.Next(10, 2000), 0x20, 0);
+        }
+        return new MonitorSnapshot
+        {
+            Timestamp = DateTimeOffset.Now, IsEmpty = false, Processes = processes, MemoryTotalBytes = 34359738368, TotalProcesses = count,
+            CpuPerCore = new float[20], CpuPercent = 42,
+        };
     }
 }

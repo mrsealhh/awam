@@ -5,6 +5,8 @@
     <TargetFramework Condition="'$(AwamMacOS)' == 'true' or '$(AwamLinux)' == 'true'">net10.0</TargetFramework>
     <TargetFramework Condition="'$(AwamMacOS)' != 'true' and '$(AwamLinux)' != 'true'">net10.0-windows</TargetFramework>
     <LangVersion>15</LangVersion>
+    <!-- Evaluated before NuGet package props: enables AwAUI's NativeAOT SizeOptimized preset when publishing. -->
+    <SizeOptimized>true</SizeOptimized>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

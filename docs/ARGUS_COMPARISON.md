@@ -2,7 +2,7 @@
 
 > 对标对象：[Ray-lea/Argus](https://github.com/Ray-lea/Argus)（Rust + GPUI Kit，AGPL-3.0-or-later）。
 > Awam 是独立的 C# / AwAUI 复刻验证项目（MIT），非 Argus 官方，未复制 Argus 的源码、图标或图片资源。
-> 更新时间：2026-12-16；对应 Awam v0.12.0 当前工作树（含按需进程句柄/文件指纹检查器；Windows / macOS / Linux 多平台发行版）。
+> 更新时间：2026-12-17；对应 Awam v0.12.1（性能页底部统计修正与磁盘/网络分组、History/ViewLogic 优化、NativeAOT 体积裁剪；Windows / macOS / Linux 多平台发行版）。
 
 ## 1. 逐项功能对比
 
@@ -98,13 +98,35 @@
   - 优化后：`14,182,400` 字节（约 13.5 MiB）；
   - 减少 **2,002,944 字节（−12.4%）**；相对 14,115,840 B 的 SizeOptimized 基线共增加约 65 KB。
 
-### 3.6 后续可选优化路线（未强制启用，避免破坏兼容/性能）
+### 3.6 后续可选优化路线与本机验证（2026-12）
 
-1. **历史日志 v2**：`HistoryJournal` 当前固定 36 B/记录以兼容旧文件；可在保留 v1 读取的前提下写 v2（22 B/记录），30 天磁盘日志约从 93 MB 降至 57 MB。
-2. **分层保留**：内存保留最近 24h 原始点 + 30 天 1 分钟聚合桶，可把常驻历史内存进一步压到约 5 MB 以内；需要调整 30 天查询语义并补迁移测试。
-3. **列表虚拟化**：服务/启动/连接页当前一次构建全部行（数百行尚可）；若达到数千行可改为固定行高虚拟列表，进一步降低 UI 对象数。
-4. **体积/速度权衡**：在小体积极端目标下可额外尝试 `OptimizationPreference=Size`；需用 perf gate 与实机曲线帧耗时回归后决定是否默认启用。
-5. **按需可选组件**：CPU 温度/功耗、磁盘 SMART、MCP 只读访问、规则引擎、安装器/签名均可独立为可选模块，不把驱动或重型依赖塞进主程序。
+本节区分已测收益与待验证假设。`Awam.Bench` 使用 Release / .NET 10.0.16；源代码评测为同机同 runner 的 base/current 交替 6 轮；系统有后台负载，真实 sampler 和 UI 渲染仍需安静环境复测。
+
+#### 已验证：进程视图构建与长历史查询
+
+- `ProcessViewLogic` 由 `Dictionary<int, ProcessInfo>` 改为 PID→数组索引，cluster key 用与快照数组对齐的 `int[]`；应用成员索引只为正数 application cluster 建表，减少 struct 复制、standalone 的字典/list 分配和重复成员数组；未过滤时成员数组原地排序复用，过滤时一次精确裁剪。
+- 同一份 Release runner，基线 HEAD `8898846` 与优化后代码交替 6 轮：640 进程 `List` 中位 **167,164 → 162,558 ns/call（−2.8%，范围重叠）**，可视作持平；640 进程 Applications + `chrome` filter **292,522 → 41,496 ns/call（−85.8%）**。
+- 追加相同 Release runner 下进程规模 A/B 8 轮（中位数/范围，合成数据）：Applications+filter 500 / 2k / 10k 时间 **359 / 1,096 / 14,894 µs → 152 / 373 / 1,522 µs**（约 −58% / −66% / −90%）；分配 **435 / 1,767 / 8,536 KB → 88 / 335 / 1,715 KB**（约 −80%）。Applications 全量 10k **19.79 → 5.41 ms**（−72.7%），分配 **14.26 → 5.03 MB**（−64.7%）。List 500 / 2k / 10k 中位时间约 **674 / 774 / 4,862 µs → 684 / 863 / 4,683 µs**；各自范围重叠，时间没有稳定收益；分配约降低 2% / 7% / 7%。详细逐轮记录：`artifacts/bench-ab-summary-extra.jsonl` 与 `artifacts/bench-ab2-{base,current}-1..8.txt`。所有数据为合成快照与本机 Quickest-of-3 场景测量，2k List 当前分布较宽；不能直接等同实时桌面帧耗时。
+- `HistoryStore.Query` 改为按 chunk 连续扫描，减少长时间窗口逐 sample 的 `% capacity`、除法与 chunk lookup。6 轮同 runner：60s/240 buckets **11,533 → 4,238 ns/query（−63.3%）**；24h/320 buckets **1.495 → 0.875 ms/query（−41.5%）**。新增回归测试覆盖容量 5000（非 ChunkSize 4096 整数倍）跨界 + 环回与乱序时间戳在 `newestTs` 处截断边界，确认提前终止语义与旧实现一致；结果仍基于单机 synthetic history，应同时以 10k+ tests 与真实历史密度复核。
+- 新增 chart 桶数分配画像：44/52/180/320 buckets 每次约 **1,504 / 1,728 / 5,312 / 9,232 B**；三读者+单写者 synthetic 锁竞争的 P95 多轮约 0.05–0.13ms，写入 P99 波动明显。当前证据支持减少 query 扫描成本，但不足以支持重写同步模型或默认复用输出数组（HistoryFrame 消费方会持有数组）。
+
+#### 已验证：NativeAOT 体积配置（2026-12）
+
+- 先前把 `<SizeOptimized>true</SizeOptimized>` 写在 `Awam.App.csproj` 主体中对 0.2.19 AwAUI buildTransitive props 不生效：NuGet props 先于项目主体求值，预设从未应用（ILC 响应文件仍是 `--stacktracedata`、`UseSystemResourceKeys=false`、`Runtime.VxsortDisabled.lib`）；`IlcOptimizationPreference=Size` 也是无效参数。本轮把 `SizeOptimized=true` 移到 `Directory.Build.props`（先于 NuGet props 求值），并在 `Awam.App.csproj` 的 `PublishAot=true` 条件下显式设置 `StackTraceSupport=false` 与 `IlcDehydrate=true`。当前发布响应文件确认：`--Ot`（Speed 代码生成）、`--dehydrate`、`--methodbodyfolding:all`、`UseSystemResourceKeys=true`、无 `--stacktracedata`、`Runtime.VxsortEnabled.lib`。`OptimizationPreference=Size` 仍是正确的大小代码生成开关（`--Os`、`--dehydrate`）。
+- 同机同源码 clean publish 体积（本机 .NET 11 SDK / `net10.0-windows` / win-x64）：v0.12.0 已发布 `Awam.exe` **14,912,512 B**；修复前配置本机重编 **14,907,392 B**；v0.12.1 最终默认配置（含性能页 UI 改动）**13,161,472 B**，较同源码基准减少 **约 11.7%**。可选 `-p:OptimizationPreference=Size` 得到 **12,123,136 B**（较 v0.12.0 减少约 18.7%，较默认配置再减 1,038,336 B / 约 7.9%），但真实 UI/SIMD 光栅吞吐尚未在安静设备上验证，保留为优先包体的可选发布档，不改为默认。
+- 速度门槛证据：同源码 AOT 编译的 `Awam.Bench`（旧 default 对比 adopted preset）交替 5 轮 `bench` + 3 轮 `profile`，中位数均落在噪声范围内（List 640 330.7→327.5 µs、Apps filter 71.2→72.0 µs、24h Query 1.2→1.2 ms、PDH core 2.8→2.6 ms、GPU-heavy 3.4→3.7 ms、native sampler 10.8→13.6 ms 但范围重叠）；多次启动/工作集/私有内存中位数差异在约 13 ms / 3 MB 的负载噪声内。采用该 profile 的 AOT `Awam.exe` 已通过真实桌面 `--demo`/live/窄窗口/托盘卡片截图冒烟；23 张 Headless 截图 AwAUI 诊断 0 warning / 0 error。`OptimizationPreference=Size` 目前仅完成 Headless 预览与 AOT 核心 bench 对照（未见一致回退），不默认启用。
+
+#### C# 15 / AwAUI 选型复核
+
+- C# 15 已用在容量表达式、带标签 continue 等高频代码中；语法本身不构成加速承诺。项目锁定 `net10.0(-windows)` 是为了和 AwAUI 0.2.19 runtime/API/AOT 行为兼容；未发现值得为当前监控热路径迁入 Preview union/closed 或改用扩展索引器的证据。
+- AwAUI 0.2.19 由 NuGet 锁定；`F:\gitlab\arc` checkout 是 `feat/toast-max-height`，不是 0.2.19 发布 commit（包元数据 commit `f55664328f89284358560378fc9c0b763b7dd84c`），因此本轮未把未对应源码快照的 Arc 工作树改动推断为本项目优化机会。
+
+#### 仍为假设、未默认落地
+
+1. History 日志 v2：在保留 v1 reader 的情况下增加紧凑写入格式，降低磁盘空间；需验证崩溃恢复、跨版本读取和 30 天滚动。
+2. 分层历史保留：24h 原始点 + 30 天分钟汇总可能显著降低内存，但会影响查询与回溯语义，须另做格式/业务设计和长时间检验。
+3. 普通 List 视图路径、WGC GPU/FPS/P95、托盘隐藏与 1h 长驻泄漏测试尚未得到稳定的跨应用配对数据；不以仿真微基准代替桌面实测。
+4. 后续若继续优化，应优先用 `Awam.Bench` 扩到代表性进程规模 + allocations，再以 `scripts/verify.ps1` 测试/门禁和 Size/Speed AOT profile 对照闭环。统一报告绝对量、配对差、中位数、P90、极差、CPU 噪声、构建 SHA 和功能配置。
 
 ### 3.7 C# 15 技能与低内存优化（.NET 11 SDK / `net10.0-windows`）
 

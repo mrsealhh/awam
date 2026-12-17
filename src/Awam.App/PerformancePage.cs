@@ -81,8 +81,8 @@ public sealed partial class PerformancePage : Component
         var hw = store.Hardware;
         float diskMax = ChartRenderer.NiceMax(frame.Max(HistoryMetric.Disk), 1f);
         float netMax = ChartRenderer.NiceMax(frame.Max(HistoryMetric.Net), 1f);
-        string diskName = hw.Disks.Length > 0 && !string.IsNullOrWhiteSpace(hw.Disks[0].DriveLetter) ? Loc.F("磁盘 ({0})", hw.Disks[0].DriveLetter) : Loc.T("磁盘");
-        string netName = hw.Adapters.Length > 0 && !string.IsNullOrWhiteSpace(hw.Adapters[0].Name) ? hw.Adapters[0].Name : Loc.T("网络");
+        string diskName = Loc.T("磁盘");
+        string netName = Loc.T("网络");
         var items = new (int Index, string Title, string Sub, float[] Series, float Max, Color Color)[]
         {
             (1, "CPU", empty ? "—" : snap.CpuFrequencyMHz > 0 ? $"{Formatting.PercentWhole(snap.CpuPercent)} · {snap.CpuFrequencyMHz / 1000.0:0.00} GHz" : Formatting.PercentWhole(snap.CpuPercent), frame.Cpu, 100f, palette.Cpu),
@@ -231,6 +231,23 @@ public sealed partial class PerformancePage : Component
                         Children = [ChartRenderer.InteractiveChart([new ChartSeries(title, single ? store.CoreHistory.GetSeries(selected) : frame.Cpu, palette.Cpu)], 100f, palette, strokeWidth: 2f, grid: true, smooth: true, endDots: true, className: "chart-main chart-h240", ticker: ticker, scroll: scroll)],
                     });
                 }
+                var diskNet = new Div
+                {
+                    Class = (ClassValue)"perf-io-row",
+                    Children =
+                    [
+                        IoGroup(Loc.T("磁盘"), "disk",
+                        [
+                            ("perf-disk-read", Loc.T("读取速率"), Formatting.Rate(snap.DiskReadBytesPerSec)),
+                            ("perf-disk-write", Loc.T("写入速率"), Formatting.Rate(snap.DiskWriteBytesPerSec)),
+                        ]),
+                        IoGroup(Loc.T("网络"), "net",
+                        [
+                            ("perf-net-recv", Loc.T("接收速率"), Formatting.Rate(snap.NetRecvBytesPerSec)),
+                            ("perf-net-send", Loc.T("发送速率"), Formatting.Rate(snap.NetSendBytesPerSec)),
+                        ]),
+                    ],
+                };
                 card.Children.Add(StatsBlock(
                     [
                         (Loc.T("利用率"), Formatting.StatPercent(single ? snap.CpuPerCore[selected] : snap.CpuPercent), "%"),
@@ -244,7 +261,8 @@ public sealed partial class PerformancePage : Component
                         (Loc.T("物理核心"), hardware.PhysicalCores > 0 ? hardware.PhysicalCores.ToString(System.Globalization.CultureInfo.InvariantCulture) : "—"),
                         (Loc.T("逻辑处理器"), Math.Max(1, snap.CpuPerCore.Length).ToString(System.Globalization.CultureInfo.InvariantCulture)),
                         (Loc.T("架构"), hardware.Architecture),
-                    ]));
+                    ],
+                    diskNet));
                 return card;
             }
             case 2:
@@ -254,7 +272,7 @@ public sealed partial class PerformancePage : Component
                 var card = DetailCard(
                     Loc.T("正在使用"), used.Value, used.Unit, Loc.T("内存"),
                     Loc.F("最近 60 秒 · 共 {0} · 已用 {1:0.0}%", Formatting.Bytes(snap.MemoryTotalBytes), snap.MemoryPercent),
-                    [(Loc.T("正在使用"), Formatting.Bytes(snap.MemoryUsedBytes)), (Loc.T("可用"), Formatting.Bytes((long)usable)), (Loc.T("已提交"), snap.CommitLimitBytes <= 0 ? "—" : $"{Formatting.Bytes(snap.CommitUsedBytes)} / {Formatting.Bytes(snap.CommitLimitBytes)}"), (Loc.T("已缓存"), snap.SystemCacheBytes > 0 ? Formatting.Bytes(snap.SystemCacheBytes) : "—")],
+                    [(Loc.T("正在使用"), Formatting.Bytes(snap.MemoryUsedBytes)), (Loc.T("可用"), Formatting.Bytes((long)usable)), (Loc.T("已提交"), snap.CommitLimitBytes <= 0 ? "—" : BytePair(snap.CommitUsedBytes, snap.CommitLimitBytes)), (Loc.T("已缓存"), snap.SystemCacheBytes > 0 ? Formatting.Bytes(snap.SystemCacheBytes) : "—")],
                     [new ChartSeries(Loc.T("内存"), frame.Memory, palette.Memory)], 100f, palette, legend: null, chartClass: "chart-h200", ticker, scroll);
                 double memPct = Math.Clamp(snap.MemoryPercent, 0, 100);
                 var composition = new Div
@@ -387,7 +405,7 @@ public sealed partial class PerformancePage : Component
                 var card = DetailCard(
                     Loc.T("当前利用率"), Formatting.StatPercent(snap.GpuPercent), "%", "GPU",
                     Loc.F("最近 60 秒 · {0}", hardware.GpuName),
-                    [(Loc.T("利用率"), Formatting.Percent(snap.GpuPercent)), (Loc.T("专用显存"), Formatting.Bytes(snap.GpuDedicatedBytes)), (Loc.T("共享显存"), Formatting.Bytes(snap.GpuSharedBytes)), (Loc.T("数据来源"), Loc.T("GPU Engine 计数器"))],
+                    [(Loc.T("利用率"), Formatting.Percent(snap.GpuPercent)), (Loc.T("专用显存"), Formatting.Bytes(snap.GpuDedicatedBytes)), (Loc.T("共享显存"), Formatting.Bytes(snap.GpuSharedBytes)), (Loc.T("数据来源"), "GPU Engine")],
                     [new ChartSeries("GPU", frame.Gpu, palette.Gpu)], 100f, palette, legend: null, chartClass: "chart-h200", ticker, scroll);
                 return card;
             }
@@ -402,8 +420,17 @@ public sealed partial class PerformancePage : Component
         return max;
     }
 
+    static string BytePair(long used, long limit)
+    {
+        var u = Formatting.StatBytes(used);
+        var l = Formatting.StatBytes(limit);
+        return string.Equals(u.Unit, l.Unit, StringComparison.Ordinal)
+            ? $"{u.Value} / {l.Value} {l.Unit}"
+            : $"{Formatting.Bytes(used)} / {Formatting.Bytes(limit)}";
+    }
+
     /// <summary>Large headline figures on the left, quiet spec key/values on the right.</summary>
-    static Node StatsBlock((string Label, string Value, string Unit)[] stats, (string Label, string Value)[] specs)
+    static Node StatsBlock((string Label, string Value, string Unit)[] stats, (string Label, string Value)[] specs, Node? sideExtra = null)
     {
         var grid = new Div { Class = (ClassValue)"perf-statgrid" };
         foreach (var stat in stats)
@@ -426,9 +453,43 @@ public sealed partial class PerformancePage : Component
                 ],
             });
         }
-        var spec = new Div { Class = (ClassValue)"perf-spec" };
-        foreach (var item in specs) spec.Children.Add(Ui.KV(item.Label, item.Value));
-        return new Div { Class = (ClassValue)"perf-stats-block", Children = [grid, specs.Length == 0 ? null : spec] };
+        if (specs.Length == 0 && sideExtra is null)
+        {
+            // Detail pages (memory/disk/network/GPU) show all headline stats across the full card width
+            // instead of leaving the right 40% of the bottom block empty.
+            grid.Style = $"grid-template-columns:repeat({Math.Min(Math.Max(1, stats.Length), 5)},minmax(0,1fr));";
+            return new Div { Class = (ClassValue)"perf-stats-block single", Children = [grid] };
+        }
+        var lower = new Div { Class = (ClassValue)"perf-bottom-row" };
+        if (specs.Length > 0)
+        {
+            var spec = new Div { Class = (ClassValue)"perf-spec" };
+            foreach (var item in specs) spec.Children.Add(Ui.KV(item.Label, item.Value));
+            lower.Children.Add(spec);
+        }
+        if (sideExtra is not null) lower.Children.Add(sideExtra);
+        return new Div { Class = (ClassValue)"perf-stats-block column", Children = [grid, lower] };
+    }
+
+    static Node IoGroup(string title, string section, (string Id, string Label, string Value)[] rows)
+    {
+        var box = new Div { Class = (ClassValue)"perf-io" };
+        box.Attributes["data-perf-section"] = section;
+        box.Children.Add(new Text(title) { Class = (ClassValue)"perf-io-title" });
+        foreach (var row in rows)
+        {
+            box.Children.Add(new Div
+            {
+                Id = row.Id,
+                Class = (ClassValue)"kv",
+                Children =
+                [
+                    new Text(row.Label) { Class = (ClassValue)"kv-key" },
+                    new Text(row.Value) { Class = (ClassValue)"kv-val" },
+                ],
+            });
+        }
+        return box;
     }
 
     static Node DetailCard(

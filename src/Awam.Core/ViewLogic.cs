@@ -174,10 +174,11 @@ public static class ProcessViewLogic
         public int Compare(ProcessInfo a, ProcessInfo b) => _inner.Compare(a, b);
     }
 
-    static Dictionary<int, ProcessInfo> Index(ProcessInfo[] processes)
+    /// <summary>Maps PID to its position in the snapshot array. Indexes avoid copying the large ProcessInfo struct into dictionaries.</summary>
+    static Dictionary<int, int> Index(ProcessInfo[] processes)
     {
-        var byPid = new Dictionary<int, ProcessInfo>(processes.Length);
-        for (int i = 0; i < processes.Length; i++) byPid[processes[i].Pid] = processes[i];
+        var byPid = new Dictionary<int, int>(processes.Length);
+        for (int i = 0; i < processes.Length; i++) byPid[processes[i].Pid] = i;
         return byPid;
     }
 
@@ -195,7 +196,7 @@ public static class ProcessViewLogic
         for (int i = 0; i < snapshot.Processes.Length; i++)
         {
             var p = snapshot.Processes[i];
-            if (p.ParentPid != p.Pid && p.ParentPid > 0 && byPid.ContainsKey(p.ParentPid) && !CreatesCycle(p, byPid))
+            if (p.ParentPid != p.Pid && p.ParentPid > 0 && byPid.ContainsKey(p.ParentPid) && !CreatesCycle(p, snapshot.Processes, byPid))
             {
                 if (!children.TryGetValue(p.ParentPid, out var list)) children[p.ParentPid] = list = new List<ProcessInfo>();
                 list.Add(p);
@@ -234,13 +235,13 @@ public static class ProcessViewLogic
         for (int i = 0; i < roots.Count; i++) Walk(roots[i], 0);
     }
 
-    static bool IsAncestorInCluster(int ancestorPid, int descendantPid, int rootPid, Dictionary<int, ProcessInfo> byPid)
+    static bool IsAncestorInCluster(int ancestorPid, int descendantPid, int rootPid, ProcessInfo[] processes, Dictionary<int, int> byPid)
     {
         int cur = descendantPid;
         for (int hop = 0; hop < 16; hop++)
         {
-            if (!byPid.TryGetValue(cur, out var info)) return false;
-            int next = info.ParentPid;
+            if (!byPid.TryGetValue(cur, out int index)) return false;
+            int next = processes[index].ParentPid;
             if (next == ancestorPid) return true;
             if (cur == rootPid || next == cur || next <= 0) return false;
             cur = next;
@@ -248,33 +249,37 @@ public static class ProcessViewLogic
         return false;
     }
 
-    static bool CreatesCycle(in ProcessInfo p, Dictionary<int, ProcessInfo> byPid)
+    static bool CreatesCycle(in ProcessInfo p, ProcessInfo[] processes, Dictionary<int, int> byPid)
     {
         int parent = p.ParentPid;
         for (int hop = 0; hop < 64 && parent != 0; hop++)
         {
             if (parent == p.Pid) return true;
-            if (!byPid.TryGetValue(parent, out var next)) return false;
-            if (next.ParentPid == next.Pid) return false;
-            parent = next.ParentPid;
+            if (!byPid.TryGetValue(parent, out int index)) return false;
+            int nextParent = processes[index].ParentPid;
+            if (nextParent == parent) return false;
+            parent = nextParent;
         }
         return false;
     }
 
-    static Dictionary<int, int> ComputeClusterOf(ProcessInfo[] processes, Dictionary<int, ProcessInfo> byPid)
+    /// <summary>Cluster key per snapshot index: topmost Application ancestor PID, or the process PID / negative PID for standalone roots.</summary>
+    static int[] ComputeClusterKeys(ProcessInfo[] processes, Dictionary<int, int> byPid)
     {
         // The topmost Application ancestor owns the whole descendant subtree, including helper processes that
         // themselves own a window. If there is no Application ancestor, the process is standalone (negative key).
-        var clusterOf = new Dictionary<int, int>(byPid.Count);
-        foreach (var p in processes)
+        var clusterOf = new int[processes.Length];
+        for (int i = 0; i < processes.Length; i++)
         {
+            ref readonly var p = ref processes[i];
             int appAncestor = 0;
             int cur = p.ParentPid;
             if (cur > 0 && cur != p.Pid)
             {
                 for (int hop = 0; hop < 32; hop++)
                 {
-                    if (!byPid.TryGetValue(cur, out var ancestor)) break;
+                    if (!byPid.TryGetValue(cur, out int ancestorIndex)) break;
+                    ref readonly var ancestor = ref processes[ancestorIndex];
                     if (ancestor.Category == ProcessCategory.Application) appAncestor = cur;
                     int next = ancestor.ParentPid;
                     if (next == cur || next <= 0) break;
@@ -282,8 +287,7 @@ public static class ProcessViewLogic
                     cur = next;
                 }
             }
-            int found = appAncestor > 0 ? appAncestor : (p.Category == ProcessCategory.Application ? p.Pid : -p.Pid);
-            clusterOf[p.Pid] = found;
+            clusterOf[i] = appAncestor > 0 ? appAncestor : (p.Category == ProcessCategory.Application ? p.Pid : -p.Pid);
         }
         return clusterOf;
     }
@@ -298,14 +302,15 @@ public static class ProcessViewLogic
     {
         members = [];
         aggregate = default;
-        if (snapshot.Processes.Length == 0) return false;
-        var byPid = Index(snapshot.Processes);
-        if (!byPid.TryGetValue(rootPid, out var root) || root.Category != ProcessCategory.Application) return false;
-        var clusterOf = ComputeClusterOf(snapshot.Processes, byPid);
-        if (!clusterOf.TryGetValue(rootPid, out int key) || key != rootPid) return false;
+        var processes = snapshot.Processes;
+        if (processes.Length == 0) return false;
+        var byPid = Index(processes);
+        if (!byPid.TryGetValue(rootPid, out int rootIndex) || processes[rootIndex].Category != ProcessCategory.Application) return false;
+        var clusterOf = ComputeClusterKeys(processes, byPid);
+        if (clusterOf[rootIndex] != rootPid) return false;
         List<ProcessInfo> list = [with(capacity: 8)];
-        foreach (var p in snapshot.Processes)
-            if (clusterOf[p.Pid] == rootPid) list.Add(p);
+        for (int i = 0; i < processes.Length; i++)
+            if (clusterOf[i] == rootPid) list.Add(processes[i]);
         if (list.Count == 0) return false;
         members = list.ToArray();
         aggregate = Aggregate(members);
@@ -316,9 +321,34 @@ public static class ProcessViewLogic
     {
         public ProcessInfo Root;
         public ProcessInfo[] Members = [];
+        public ProcessInfo[] Shown = [];
         public ProcessAggregate Aggregate;
-        public bool RootMatches;
-        public List<ProcessInfo> VisibleMembers = [];
+        public LeakFinding? Leak;
+    }
+
+    readonly struct ClusterMemberComparer : IComparer<ProcessInfo>
+    {
+        readonly int _rootPid;
+        readonly ProcessInfo[] _processes;
+        readonly Dictionary<int, int> _byPid;
+        readonly ProcessInfoComparer _inner;
+
+        public ClusterMemberComparer(int rootPid, ProcessInfo[] processes, Dictionary<int, int> byPid, ProcessInfoComparer inner)
+        {
+            _rootPid = rootPid;
+            _processes = processes;
+            _byPid = byPid;
+            _inner = inner;
+        }
+
+        public int Compare(ProcessInfo a, ProcessInfo b)
+        {
+            if (a.Pid == _rootPid) return b.Pid == _rootPid ? 0 : -1;
+            if (b.Pid == _rootPid) return 1;
+            if (IsAncestorInCluster(a.Pid, b.Pid, _rootPid, _processes, _byPid)) return -1;
+            if (IsAncestorInCluster(b.Pid, a.Pid, _rootPid, _processes, _byPid)) return 1;
+            return _inner.Compare(a, b);
+        }
     }
 
     readonly struct AppClusterComparer : IComparer<AppCluster>
@@ -367,11 +397,12 @@ public static class ProcessViewLogic
         Func<string, bool> isCollapsed,
         Func<ProcessInfo, LeakFinding?>? leakLookup)
     {
-        var byPid = Index(snapshot.Processes);
+        var processes = snapshot.Processes;
+        var byPid = Index(processes);
         var comparer = new ProcessInfoComparer(column, descending);
         var nodeComparer = new NodeComparer(comparer);
         bool hasQuery = !string.IsNullOrWhiteSpace(query);
-        var clusterOf = ComputeClusterOf(snapshot.Processes, byPid);
+        var clusterOf = ComputeClusterKeys(processes, byPid);
 
         // depth relative to the Application root (capped for stable compact indentation)
         int ClusterDepth(in ProcessInfo p, int appRoot)
@@ -381,61 +412,85 @@ public static class ProcessViewLogic
             int cur = p.Pid;
             for (int hop = 0; hop < 16 && cur != appRoot; hop++)
             {
-                if (!byPid.TryGetValue(cur, out var info)) break;
-                cur = info.ParentPid;
+                if (!byPid.TryGetValue(cur, out int index)) break;
+                cur = processes[index].ParentPid;
                 depth++;
             }
             return Math.Min(Math.Max(depth, 1), 3);
         }
 
-        Dictionary<int, List<ProcessInfo>> clusters = [with(capacity: byPid.Count)];
-        foreach (var p in snapshot.Processes)
+        // Only positive cluster keys (application subtrees) need member lists; standalone processes do not
+        // allocate per-process cluster lists at all.
+        Dictionary<int, List<int>> clusterMembers = [with(capacity: Math.Max(4, processes.Length / 8))];
+        for (int i = 0; i < processes.Length; i++)
         {
-            int key = clusterOf[p.Pid];
-            if (!clusters.TryGetValue(key, out var list)) clusters[key] = list = new List<ProcessInfo>();
-            list.Add(p);
+            int key = clusterOf[i];
+            if (key <= 0) continue;
+            if (!clusterMembers.TryGetValue(key, out var list)) clusterMembers[key] = list = new List<int>(4);
+            list.Add(i);
         }
 
-        List<AppCluster> appClusters = [with(capacity: Math.Max(8, byPid.Count / 3))];
+        List<AppCluster> appClusters = [with(capacity: Math.Max(8, processes.Length / 8))];
         int visibleRowTotal = 0;
-        foreach (var p in snapshot.Processes)
+        for (int i = 0; i < processes.Length; i++)
         {
-            if (p.Category != ProcessCategory.Application || clusterOf[p.Pid] != p.Pid) continue;
-            var members = clusters.TryGetValue(p.Pid, out var list) ? list.ToArray() : [p];
-            var cluster = new AppCluster
+            ref readonly var p = ref processes[i];
+            if (p.Category != ProcessCategory.Application || clusterOf[i] != p.Pid) continue;
+            ProcessInfo[] members;
+            if (clusterMembers.TryGetValue(p.Pid, out var positions))
             {
-                Root = p,
-                Members = members,
-                Aggregate = Aggregate(members),
-                RootMatches = !hasQuery || Matches(p, query),
-            };
-
-            // Visibility under search: always keep the application parent as context for matching children;
-            // if neither the root nor any child matches, the cluster is hidden.
-            List<ProcessInfo> visible = [with(capacity: members.Length), p];
-            if (hasQuery)
-            {
-                bool anyChild = false;
-                for (int i = 0; i < members.Length; i++)
-                {
-                    var m = members[i];
-                    if (m.Pid == p.Pid) continue;
-                    if (Matches(m, query))
-                    {
-                        visible.Add(m);
-                        anyChild = true;
-                    }
-                }
-                if (!cluster.RootMatches && !anyChild) continue;
+                members = new ProcessInfo[positions.Count];
+                for (int k = 0; k < positions.Count; k++) members[k] = processes[positions[k]];
             }
             else
             {
-                for (int i = 0; i < members.Length; i++)
-                    if (members[i].Pid != p.Pid) visible.Add(members[i]);
+                members = [p];
             }
-            cluster.VisibleMembers = visible;
-            visibleRowTotal += visible.Count;
-            appClusters.Add(cluster);
+            var aggregate = Aggregate(members);
+            // Parent row always shows the full application size, even while collapsed or filtered.
+            LeakFinding? parentLeak = FindFirstLeak(members, leakLookup);
+
+            // Visibility under search: always keep the application parent as context for matching children;
+            // if neither the root nor any child matches, the cluster is hidden.
+            ProcessInfo[] shown;
+            if (hasQuery)
+            {
+                bool rootMatches = Matches(p, query);
+                var visible = new ProcessInfo[members.Length];
+                int visibleCount = 0;
+                visible[visibleCount++] = p;
+                bool anyChild = false;
+                for (int k = 0; k < members.Length; k++)
+                {
+                    var m = members[k];
+                    if (m.Pid == p.Pid) continue;
+                    if (Matches(m, query))
+                    {
+                        visible[visibleCount++] = m;
+                        anyChild = true;
+                    }
+                }
+                if (!rootMatches && !anyChild) continue;
+                if (visibleCount != visible.Length) Array.Resize(ref visible, visibleCount);
+                shown = visible;
+            }
+            else
+            {
+                // Without a search filter every member is shown: sort the member array in place (root first)
+                // instead of allocating a duplicate VisibleMembers list of ProcessInfo structs.
+                shown = members;
+            }
+            if (shown.Length > 1)
+                Array.Sort(shown, new ClusterMemberComparer(p.Pid, processes, byPid, comparer));
+            visibleRowTotal += shown.Length;
+            appClusters.Add(new AppCluster
+            {
+                Root = p,
+                Members = members,
+                Shown = shown,
+                Aggregate = aggregate,
+                Leak = parentLeak,
+            });
         }
 
         // Global sorting in Applications view must use the aggregated application values (especially memory)
@@ -465,27 +520,17 @@ public static class ProcessViewLogic
                 appAggregate.Threads + aggregate.Threads,
                 appAggregate.Handles + aggregate.Handles);
 
-            // Parent row always shows the full application size, even while collapsed or filtered.
-            LeakFinding? parentLeak = FindFirstLeak(members, leakLookup);
-            appLeak ??= parentLeak;
-            string appKey = "app:" + root.Pid.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            appLeak ??= cluster.Leak;
+            string appKey = $"app:{root.Pid}";
             bool collapsed = !hasQuery && isCollapsed(appKey);
 
             if (isCollapsed("group:app")) continue;
 
-            appRows.Add(MakeApplicationRow(root, members, aggregate, appKey, collapsed, snapshot.MemoryTotalBytes, parentLeak));
+            appRows.Add(MakeApplicationRow(root, members, aggregate, appKey, collapsed, snapshot.MemoryTotalBytes, cluster.Leak));
             if (collapsed) continue;
 
-            var shown = cluster.VisibleMembers;
-            shown.Sort((a, b) =>
-            {
-                if (a.Pid == root.Pid) return -1;
-                if (b.Pid == root.Pid) return 1;
-                if (IsAncestorInCluster(a.Pid, b.Pid, root.Pid, byPid)) return -1;
-                if (IsAncestorInCluster(b.Pid, a.Pid, root.Pid, byPid)) return 1;
-                return nodeComparer.Compare(a, b);
-            });
-            for (int i = 0; i < shown.Count; i++)
+            var shown = cluster.Shown;
+            for (int i = 0; i < shown.Length; i++)
             {
                 if (shown[i].Pid == root.Pid) continue;
                 appRows.Add(MakeProcessRow(shown[i], ClusterDepth(shown[i], root.Pid), snapshot.MemoryTotalBytes, leakLookup));
@@ -524,31 +569,41 @@ public static class ProcessViewLogic
         IComparer<ProcessInfo> comparer,
         Func<string, bool> isCollapsed,
         ProcessCategory category,
-        Dictionary<int, int> clusterOf,
+        int[] clusterOf,
         string key,
         string title,
         Func<ProcessInfo, LeakFinding?>? leakLookup)
     {
+        var processes = snapshot.Processes;
         bool hasQuery = !string.IsNullOrWhiteSpace(query);
-        List<ProcessInfo> members = [with(capacity: 16)];
-        for (int i = 0; i < snapshot.Processes.Length; i++)
+        int count = 0;
+        for (int i = 0; i < processes.Length; i++)
         {
-            var p = snapshot.Processes[i];
+            ref readonly var p = ref processes[i];
             if (p.Category != category) continue;
-            if (clusterOf[p.Pid] > 0) continue; // already shown inside an Application cluster
+            if (clusterOf[i] > 0) continue; // already shown inside an Application cluster
             if (hasQuery && !Matches(p, query)) continue;
-            members.Add(p);
+            count++;
         }
-        if (members.Count == 0) return;
-        members.Sort(comparer);
+        if (count == 0) return;
+        var members = new ProcessInfo[count];
+        int n = 0;
+        for (int i = 0; i < processes.Length; i++)
+        {
+            ref readonly var p = ref processes[i];
+            if (p.Category != category) continue;
+            if (clusterOf[i] > 0) continue;
+            if (hasQuery && !Matches(p, query)) continue;
+            members[n++] = p;
+        }
+        Array.Sort(members, comparer);
         var aggregate = Aggregate(members);
         bool collapsed = isCollapsed(key);
-        var memberArray = members.ToArray();
-        rows.Add(MakeGroupRow(key, title, category, 0, collapsed, members.Count, aggregate.CpuPercent, aggregate.GpuPercent,
+        rows.Add(MakeGroupRow(key, title, category, 0, collapsed, count, aggregate.CpuPercent, aggregate.GpuPercent,
             aggregate.PrivateWorkingSetBytes, aggregate.CommitBytes, aggregate.WorkingSetBytes, aggregate.DiskRead, aggregate.DiskWrite,
-            snapshot.MemoryTotalBytes, memberArray, FindFirstLeak(memberArray, leakLookup)));
+            snapshot.MemoryTotalBytes, members, FindFirstLeak(members, leakLookup)));
         if (collapsed) return;
-        for (int i = 0; i < members.Count; i++)
+        for (int i = 0; i < members.Length; i++)
             rows.Add(MakeProcessRow(members[i], 0, snapshot.MemoryTotalBytes, leakLookup));
     }
 
@@ -558,7 +613,7 @@ public static class ProcessViewLogic
         return new ProcessRow
         {
             Kind = ProcessRowKind.Process,
-            Key = "proc:" + p.Pid.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Key = $"proc:{p.Pid}",
             Title = p.FriendlyName,
             Depth = depth,
             Process = p,

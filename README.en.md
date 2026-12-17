@@ -4,14 +4,15 @@
 
 > A desktop task manager built with AwAUI and [AwA.Arc](https://awaui.com/arc/llms.txt). Written in C# with a pure code-first UI and inspired by [Argus](https://github.com/Ray-lea/Argus).
 
-![Awam process page in the default light theme, showing the app icon and commit memory column](https://github.com/mrsealhh/awam/releases/download/v0.12.0/processes-light.png)
+![Awam process page in the default light theme, showing the app icon and commit memory column](https://github.com/mrsealhh/awam/releases/download/v0.12.1/processes-light.png)
 
 ## Overview
 
 **Awam (Awa Task Manager)** is an independent **C# / AwAUI replica-validation project** of [Argus](https://github.com/Ray-lea/Argus). It is not Argus, and is not affiliated with or endorsed by Argus or the AwAUI team. Awam is released under the **MIT** license. It does not copy Argus source code, icons, or image assets: the app icon comes from the project's original green pulse PNG, UI icons come from `AwAUI.Icons.Lucide` and project-drawn SVG, and live process icons are extracted from local executable files through the Windows Shell / native APIs.
 
-Current version: **v0.12.0**
+Current version: **v0.12.1**
 
+- **v0.12.1 UI fix & performance**: the Performance page bottom stats now fill the card — the CPU page adds separate Disk (read/write) and Network (receive/send) sections, and Memory/Disk/Network/GPU stats span the full width without clipping; the device rail labels are simplified to Disk/Network. Includes chunk-wise History queries, much lower-allocation ProcessViewLogic application rows, and a smaller NativeAOT package (~14.9 MB to ~13.2 MB).
 - **v0.12.0 process inspector**: new Handles and Fingerprint tabs in the process detail pane; handle enumeration resolves object types and safe names on demand, fingerprints compute SHA-256 and Authenticode metadata with a bounded 64-entry cache, and neither path touches periodic sampling; adds tests and an `Awam.Bench` inspector benchmark.
 - **v0.11.0 multi-platform release**: Windows NativeAOT (`Awam.exe`), macOS `.app` (arm64 / x64, NativeAOT) and Linux x64 (`Awam-linux-x64.tar.gz`, NativeAOT, live `/proc` sampler) are published from one tag. Redesigned monitoring UI (metric rail with mini charts, windowed process table over 100 rows, bounded render caches and cached chart geometry), launch at login, start hidden, background low-power sampling when hidden/minimized, macOS menu-bar hover trend card with dock menu-bar-only mode, and click a CPU core to inspect its single-core chart. Keeps the v0.10.1 Atom-feed updater (no REST API 403).
 - **Process page**: app grouping with parent/group aggregation, real exe process icons, 10 columns including **Commit memory**, sorting, drag-to-reorder, right-edge resizing, and a horizontal scrollbar when columns exceed the viewport.
@@ -30,6 +31,16 @@ Current version: **v0.12.0**
 
 ## Argus replica-validation notice
 
+### Reproducible performance evaluation
+
+The repository includes `scripts/compare-performance.ps1`. It reruns the AWAM Release sampler/core microbenchmarks locally, consumes `result.json` from Argus's official window probe, and produces a standalone HTML report:
+
+```powershell
+scripts/compare-performance.ps1 -ArgusResult F:\path\to\argus\target\native-validation\run\result.json -ArgusCommit <source commit SHA>
+```
+
+The report keeps AWAM sampler benchmarks separate from Argus UI-scene measurements. If an AWAM page-control adapter, matching fixture, or valid graphics capture is unavailable, paired A/B, FPS, and P95 are marked unpaired/missing rather than used to infer a winner. Build Argus and its probe from the official repository using its documentation; this repository does not include Argus source or binaries. See [`scripts/compare-performance.ps1`](scripts/compare-performance.ps1) and the [official Argus performance guide](https://github.com/Ray-lea/Argus/blob/main/docs/development/performance.md) for inputs and methodology.
+
 - **Argus** is a modern Windows task manager by [Ray-lea](https://github.com/Ray-lea) built with **Rust + GPUI Kit** under **AGPL-3.0-or-later**: <https://github.com/Ray-lea/Argus>.
 - **Awam** only references Argus's public product shape, page information architecture, and interaction layout for an independent implementation. No Rust source, icons, or image assets from Argus are copied into this repository. The name "Argus" and related links are used only to describe the replica target and give credit; all rights belong to their original author. If you are the Argus author and want the reference adjusted, please open an Issue.
 
@@ -39,15 +50,15 @@ Headless previews are rendered by `tools/Awam.Preview` (1600×1000, `HeadlessPla
 
 | Process page (default light · app icon + commit memory) | Process page (app context menu) |
 | --- | --- |
-| ![Process page light](https://github.com/mrsealhh/awam/releases/download/v0.12.0/processes-light.png) | ![App context menu](https://raw.githubusercontent.com/mrsealhh/awam/8ef020f5b20120675dc1eee75f5d567e7111d476/artifacts/processes-context.png) |
+| ![Process page light](https://github.com/mrsealhh/awam/releases/download/v0.12.1/processes-light.png) | ![App context menu](https://raw.githubusercontent.com/mrsealhh/awam/8ef020f5b20120675dc1eee75f5d567e7111d476/artifacts/processes-context.png) |
 
 | Tray hover mini trend card (Bento Grid preview) | Real desktop · tray hover card (NativeAOT window) |
 | --- | --- |
-| ![Tray hover card](https://github.com/mrsealhh/awam/releases/download/v0.12.0/tray-card.png) | ![Desktop tray hover card](https://github.com/mrsealhh/awam/releases/download/v0.12.0/desktop-tray-card.png) |
+| ![Tray hover card](https://github.com/mrsealhh/awam/releases/download/v0.12.1/tray-card.png) | ![Desktop tray hover card](https://github.com/mrsealhh/awam/releases/download/v0.12.1/desktop-tray-card.png) |
 
 | Real desktop · narrow window horizontal scrollbar | Real desktop · demo window |
 | --- | --- |
-| ![Horizontal scrollbar](https://github.com/mrsealhh/awam/releases/download/v0.12.0/desktop-table-scroll.png) | ![Desktop demo](https://github.com/mrsealhh/awam/releases/download/v0.12.0/desktop-demo.png) |
+| ![Horizontal scrollbar](https://github.com/mrsealhh/awam/releases/download/v0.12.1/desktop-table-scroll.png) | ![Desktop demo](https://github.com/mrsealhh/awam/releases/download/v0.12.1/desktop-demo.png) |
 
 | Korean settings | Software update center |
 | --- | --- |
@@ -139,15 +150,16 @@ tools/Awam.Bench/     performance probe / allocation benchmarks
 scripts/              verify, perf gate, screenshot renderer, macOS packaging
 ```
 
-## Verification (v0.12.0)
+## Verification (v0.12.1)
 
 | Item | Result |
 | --- | --- |
-| Automated tests | **123 / 123 passed** in Release and Debug, including the new `ProcessInspectorTests` (SHA-256 fingerprint cache hit/invalidation and bound, executable signature metadata, handle inspection of the current process, invalid PID, detail-tab rendering and localized demo messages with selection reset) |
+| Automated tests | **127 / 127 passed** in Release and Debug, including `PerformancePageTests` (rail device switching and separate Disk/Network bottom sections) and History chunk-boundary/wrap/out-of-order regression tests |
 | Localization audit | static audit `missing=0`; three-language `LocalizationTests` pass |
-| `scripts/verify.ps1` | Exit code 0; Release build 0 warnings 0 errors; perf gate PASSED (PDH 2.57 ms / 0 B per sample; native 11.75 ms / 112.6 B per process, 557 processes); **23** headless screenshots with `warnings=0, errors=0` |
-| NativeAOT (win-x64) | `artifacts/publish-aot/Awam.exe` — **14,912,512 bytes (~14.2 MiB)**, version 0.12.0.0 |
-| Multi-platform release | `Awam-macos-arm64.zip`, `Awam-macos-x64.zip` (NativeAOT `.app`) and `Awam-linux-x64.tar.gz` (NativeAOT single binary) built by the `platforms` workflow and attached to the v0.12.0 release |
+| `scripts/verify.ps1` | Exit code 0; Release build 0 warnings 0 errors; perf gate PASSED (PDH 2.69 ms / 0 B per sample; native 11.12 ms / 112.6 B per process, 569 processes); **23** headless screenshots with `warnings=0, errors=0` |
+| NativeAOT (win-x64) | `artifacts/publish-aot/Awam.exe` — **13,161,472 bytes (~12.6 MiB)**, version 0.12.1.0 (AwAUI SizeOptimized preset active: `--Ot` speed codegen, `--dehydrate`, no stack-trace metadata, VxSort enabled; −11.7% vs v0.12.0's 14,912,512 B) |
+| Performance | History 60s/240 buckets ~11.5→4.2 µs (−63%), 24h/320 buckets ~1.5→0.9 ms (−42%); ProcessViewLogic Apps 10k ~15.8→4.3 ms with ~14.3→5.0 MB allocations; real desktop + 23 previews confirm full bottom stats and separate Disk/Network sections |
+| Multi-platform release | `Awam-macos-arm64.zip`, `Awam-macos-x64.zip` (NativeAOT `.app`) and `Awam-linux-x64.tar.gz` (NativeAOT single binary) built by the `platforms` workflow and attached to the v0.12.1 release |
 | GitHub Actions | `main` CI green; `platforms` workflow builds all three platforms |
 
 ## Roadmap
