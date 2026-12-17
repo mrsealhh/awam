@@ -56,6 +56,7 @@ try {
         @('--page', 'plugins', '--plugin-demo', '--out', 'artifacts\plugins.png', '--frames', '6'),
         @('--page', 'plugins', '--plugin-demo', '--theme', 'glass-rose', '--out', 'artifacts\plugins-glass-rose.png', '--frames', '8'),
         @('--plugin-pet', '--out', 'artifacts\plugin-pet.png', '--frames', '6'),
+        @('--plugin-pet', '--plugin-pet-poke', '--out', 'artifacts\plugin-pet-poke.png', '--frames', '6'),
         @('--plugin-pet', '--dark', '--out', 'artifacts\plugin-pet-dark.png', '--frames', '6'),
         @('--page', 'processes', '--plugin-demo', '--out', 'artifacts\processes-plugin-bg.png', '--frames', '6')
     )

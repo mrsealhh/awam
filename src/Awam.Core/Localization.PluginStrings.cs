@@ -127,5 +127,24 @@ public static partial class Localizer
         Add("总开关", "Master switch", "마스터 스위치");
         Add("总体：CPU {0}%（{1} 逻辑处理器）；内存 {2}%（已用 {3} / 总共 {4}）；GPU {5}；磁盘读 {6} 写 {7}；网络接收 {8} 发送 {9}；进程数 {10}。", "Overall: CPU {0}% ({1} logical processors); memory {2}% ({3} used / {4} total); GPU {5}; disk read {6} write {7}; network receive {8} send {9}; processes {10}.", "전체: CPU {0}%({1} 논리 프로세서); 메모리 {2}%(사용 {3} / 전체 {4}); GPU {5}; 디스크 읽기 {6} 쓰기 {7}; 네트워크 수신 {8} 송신 {9}; 프로세스 {10}개.");
         Add("最近分析 · {0} · {1} · {2}", "Latest analysis · {0} · {1} · {2}", "최근 분석 · {0} · {1} · {2}");
+        // v2 pet (roaming big-fat-fish mascot) and plugin-2 preview additions.
+        Add("主人好～我会在桌面自由游动，点我就能打开主页面，点气泡查看分析报告哦～", "Hello, master~ I will swim around your desktop freely. Click me to open the main page, or click the bubble to view analysis reports.", "주인님 안녕하세요~ 바탕 화면을 자유롭게 헤엄칠게요. 저를 클릭하면 메인 페이지가 열리고 말풍선을 클릭하면 분석 보고서를 볼 수 있어요.");
+        Add("咕噜咕噜～打闹中", "Blub blub~ playing around", "보글보글~ 장난치는 중");
+        Add("大肥鱼待命中", "Chubby fish standing by", "뚱뚱 물고기 대기 중");
+        Add("大肥鱼看板娘", "Chubby fish mascot", "뚱뚱 물고기 마스코트");
+        Add("Awam 大肥鱼看板娘", "Awam chubby fish mascot", "Awam 뚱뚱 물고기 마스코트");
+        Add("拖动我搬家 · 点我打开主页面", "Drag me to move · click me to open the main page", "끌어서 이동 · 클릭하면 메인 페이지 열기");
+        Add("咕噜咕噜～游来游去好开心！", "Blub blub~ swimming around is so fun!", "보글보글~ 이리저리 헤엄쳐서 신나!");
+        Add("噗噜噗噜～抓个泡泡玩！", "Puru puru~ let's chase some bubbles!", "푸루푸루~ 거품 잡으러 가자!");
+        Add("摆摆尾巴～巡视一下桌面！", "Wiggle wiggle~ patrolling the desktop!", "꼬리 흔들흔들~ 바탕 화면을 순찰 중!");
+        Add("咕嘟！主人要记得休息哦～", "Glug! Master, remember to take a break~", "꿀꺽! 주인님, 휴식도 잊지 마세요~");
+        Add("咕噜咕噜～主人点到我啦！", "Blub blub~ master poked me!", "보글보글~ 주인님이 저를 눌렀어요!");
+        Add("噗噜噗噜～这就打开主页面！", "Puru puru~ opening the main page now!", "푸루푸루~ 지금 메인 페이지를 열게요!");
+        Add("咕嘟！大肥鱼来陪你啦～", "Glug! The chubby fish is here to keep you company~", "꿀꺽! 뚱뚱 물고기가 함께할게요~");
+        Add("扑通！一起看系统状态吧～", "Splash! Let's check the system together~", "풍덩! 함께 시스템 상태를 살펴봐요~");
+        Add("实时预览", "Live preview", "실시간 미리보기");
+        Add("背景层不透明度 {0}% · 越低越透出主题底色", "Background layer opacity {0}% · lower shows more theme base color", "배경 레이어 불투명도 {0}% · 낮을수록 테마 기본색이 더 보임");
+        Add("点击气泡打开插件页", "Click the bubble to open the Plugins page", "말풍선을 클릭해 플러그인 페이지 열기");
+        Add("在桌面上放置一位像大肥鱼一样的二次元看板娘桌宠：会在桌面自由游动、偶尔打闹，可拖动位置并配置 AI 接口。点击大肥鱼会触发互动并打开主页面；当 CPU 或内存指标超过设定阈值时，自动在后台静默调用 AI 分析当前性能快照，完成后通过桌宠气泡、应用提示和可交互分析报告主动通知主人。", "Places a cute chubby-fish mascot on your desktop: it swims freely, plays around, can be dragged, and has configurable AI settings. Clicking the fish reacts and opens the main page; when CPU or memory crosses its threshold, Awam silently analyzes the current snapshot in the background and notifies you via the pet bubble, toast and interactive report.", "바탕 화면에 뚱뚱한 물고기 마스코트를 표시합니다. 자유롭게 헤엄치고 장난치며 드래그와 AI 설정을 지원합니다. 물고기를 클릭하면 반응하며 메인 페이지가 열리고, CPU 또는 메모리가 임계값을 넘으면 백그라운드에서 조용히 분석해 말풍선, 알림 및 대화형 보고서로 알려 드립니다.");
     }
 }

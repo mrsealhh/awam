@@ -1103,5 +1103,34 @@ public static class AppStyles
         .plugin-analysis-sub { color: var(--muted); font-size: 10.5px; line-height: 16px; white-space: normal; }
         .plugin-analysis-actions { display: flex; align-items: center; justify-content: flex-end; gap: 7px; flex-wrap: wrap; }
         .plugin-preview-swatch { height: 42px; flex: 1; min-width: 140px; border-radius: 8px; border: 1px solid var(--border); overflow: hidden; }
+        /* Plugin 2 visible background palettes: stronger theme tint so the opacity slider clearly changes the backdrop. */
+        .app.plugin-bg-on { --plugin-bg-a: #132033; --plugin-bg-b: #1a2c42; --plugin-bg-c: #2a2140; }
+        .app.plugin-bg-on.theme-light { --plugin-bg-a: #d8e7fa; --plugin-bg-b: #eef4fc; --plugin-bg-c: #f3e4ef; }
+        .app.plugin-bg-on.glass-aurora { --plugin-bg-a: #0e1b31; --plugin-bg-b: #1b3658; --plugin-bg-c: #302552; }
+        .app.plugin-bg-on.glass-obsidian { --plugin-bg-a: #211a10; --plugin-bg-b: #3a2c1a; --plugin-bg-c: #1e1b24; }
+        .app.plugin-bg-on.glass-ocean { --plugin-bg-a: #08242d; --plugin-bg-b: #124852; --plugin-bg-c: #162f45; }
+        .app.plugin-bg-on.glass-frost { --plugin-bg-a: #dbe9fb; --plugin-bg-b: #f1f6fd; --plugin-bg-c: #e6e4f7; }
+        .app.plugin-bg-on.glass-rose { --plugin-bg-a: #f7e0ea; --plugin-bg-b: #fdf2f5; --plugin-bg-c: #e9e4f8; }
+        .app.plugin-bg-on.glass-mint { --plugin-bg-a: #d9f3e9; --plugin-bg-b: #f0fbf6; --plugin-bg-c: #e1eff6; }
+        .app.plugin-bg-on .app-bg-layer.bg-style-auto .app-bg-fill,
+        .app.plugin-bg-on .app-bg-layer.bg-style-mesh .app-bg-fill,
+        .app.plugin-bg-on .app-bg-layer.bg-style-image .app-bg-fill {
+            background-image: linear-gradient(140deg, var(--plugin-bg-a), var(--plugin-bg-b) 52%, var(--plugin-bg-c));
+        }
+        .app.plugin-bg-on .app-bg-layer.bg-style-solid .app-bg-fill { background-color: var(--plugin-bg-a); }
+        .app.plugin-bg-on .app-bg-blob { opacity: 0.56; }
+        .app.plugin-bg-on .app-bg-grid { opacity: 0.9; }
+        .app.plugin-bg-on .titlebar, .app.plugin-bg-on .nav, .app.plugin-bg-on .footer {
+            background-color: transparent;
+        }
+        .app.plugin-bg-on .nav-item.is-active { background-color: var(--card); }
+        .plugin-bg-preview {
+            position: relative; height: 58px; flex: 1; min-width: 180px; border-radius: 10px;
+            border: 1px solid var(--border); overflow: hidden; background-color: var(--bg);
+        }
+        .plugin-bg-preview-layer {
+            position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+            background-image: linear-gradient(140deg, var(--plugin-bg-a, #9ec5f0), var(--plugin-bg-b, #c9def5) 52%, var(--plugin-bg-c, #e4d8ef));
+        }
         """;
 }

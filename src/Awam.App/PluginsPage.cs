@@ -216,7 +216,7 @@ public sealed partial class PluginsPage : Component
         }
         scroll.Children.Add(Card(
             Loc.T("插件 1 · 个人任务看板娘桌宠"),
-            Loc.T("在桌面上放置一位看板娘桌宠：可拖动位置，并可配置 AI 接口。当 CPU 或内存指标超过设定阈值时，自动在后台静默调用 AI 分析当前性能快照，完成后通过桌宠气泡、应用提示和可交互分析报告主动通知主人。"),
+            Loc.T("在桌面上放置一位像大肥鱼一样的二次元看板娘桌宠：会在桌面自由游动、偶尔打闹，可拖动位置并配置 AI 接口。点击大肥鱼会触发互动并打开主页面；当 CPU 或内存指标超过设定阈值时，自动在后台静默调用 AI 分析当前性能快照，完成后通过桌宠气泡、应用提示和可交互分析报告主动通知主人。"),
             petChildren));
 
         // ---- Plugin 2: custom theme background opacity ----------------------------------------------------
@@ -260,6 +260,29 @@ public sealed partial class PluginsPage : Component
                 },
                 new Text($"{opacityPct:0}%") { Class = (ClassValue)"settings-slider-value" },
             ]));
+            bgChildren.Add(new Div
+            {
+                Class = (ClassValue)"option-row",
+                Children =
+                [
+                    new Text(Loc.T("实时预览")) { Class = (ClassValue)"option-label" },
+                    new Div
+                    {
+                        Id = "plugin-bg-preview",
+                        Class = (ClassValue)"plugin-bg-preview",
+                        Children =
+                        [
+                            new Div
+                            {
+                                Id = "plugin-bg-preview-layer",
+                                Class = (ClassValue)"plugin-bg-preview-layer",
+                                Style = $"opacity:{store.PluginThemeBackgroundOpacity.Value:0.##};",
+                            },
+                        ],
+                    },
+                    new Text(Loc.F("背景层不透明度 {0}% · 越低越透出主题底色", opacityPct)) { Class = (ClassValue)"settings-desc" },
+                ],
+            });
             bgChildren.Add(new Text(Loc.T("开启后，经典主题与玻璃主题都会启用主题背景层（主题渐变、流光、网格、纯色或本地背景图片），并按上面的不透明度叠在主题底色上：数值越低背景层越透明，露出主题底色；卡片仍保持清晰可读。")) { Class = (ClassValue)"settings-desc" });
             bgChildren.Add(new Text(Loc.T("背景风格与本地图片沿用“设置 → 磨砂玻璃与背景”中的选项；该插件不会改变卡片不透明度。")) { Class = (ClassValue)"settings-desc" });
         }

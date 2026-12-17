@@ -108,7 +108,12 @@ public static class Program
         {
             store.PluginModeEnabled.Value = true;
             store.PluginPetEnabled.Value = true;
-            store.PluginPetSpeech.Value = Loc.T("主人好～我会安静地守着性能指标，超过阈值就悄悄帮你分析。");
+            store.PluginPetSpeech.Value = Loc.T("主人好～我会在桌面自由游动，点我就能打开主页面，点气泡查看分析报告哦～");
+            if (Has("--plugin-pet-poke"))
+            {
+                store.PluginPetReaction.Value = "poke";
+                store.PluginPetSpeech.Value = Loc.T("咕噜咕噜～主人点到我啦！");
+            }
         }
 
         Application application = pluginPet

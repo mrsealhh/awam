@@ -331,6 +331,81 @@ public class V017PluginTests
     }
 
     [Fact]
+    public void DesktopPetRoamer_WandersIdlesPlaysAndStaysWithinWorkArea()
+    {
+        var roamer = new DesktopPetRoamer(new DesktopRect(0, 0, 1000, 700), 1.0, 300, 340, 24, 24, seed: 12345);
+        Assert.Equal(24, roamer.MinX);
+        Assert.Equal(676, roamer.MaxX);
+        Assert.Equal(24, roamer.MinY);
+        Assert.Equal(336, roamer.MaxY);
+        double minX = roamer.X, maxX = roamer.X, minY = roamer.Y, maxY = roamer.Y;
+        bool sawLeft = roamer.FacingLeft, sawRight = !roamer.FacingLeft;
+        bool sawIdle = false, sawPlayful = false, sawJustPlayful = false;
+        for (int i = 0; i < 1500; i++)
+        {
+            roamer.Step(0.04);
+            Assert.InRange(roamer.X, roamer.MinX - 0.001, roamer.MaxX + 0.001);
+            Assert.InRange(roamer.Y, roamer.MinY - 0.001, roamer.MaxY + 0.001);
+            minX = Math.Min(minX, roamer.X); maxX = Math.Max(maxX, roamer.X);
+            minY = Math.Min(minY, roamer.Y); maxY = Math.Max(maxY, roamer.Y);
+            if (roamer.FacingLeft) sawLeft = true; else sawRight = true;
+            if (roamer.Mood == PluginPetMood.Idle) sawIdle = true;
+            if (roamer.Mood == PluginPetMood.Playful) sawPlayful = true;
+            if (roamer.JustEnteredPlayful) sawJustPlayful = true;
+        }
+        Assert.True(maxX - minX > 150, $"pet roamed only {maxX - minX:0.#} px horizontally");
+        Assert.True(sawIdle, "pet should pause occasionally");
+        Assert.True(sawPlayful && sawJustPlayful, "pet should enter playful dashes");
+        Assert.True(sawLeft && sawRight, "pet should face both directions while wandering");
+
+        roamer.PlaceAt(-999, 9999);
+        Assert.Equal(roamer.MinX, roamer.X);
+        Assert.Equal(roamer.MaxY, roamer.Y);
+        roamer.Startle();
+        Assert.Equal(PluginPetMood.Playful, roamer.Mood);
+        roamer.Step(0.04);
+        Assert.InRange(roamer.X, roamer.MinX, roamer.MaxX);
+
+        // Drag-throw momentum bounces inside the work area, decays, then settles back into calm swimming.
+        roamer.PlaceAt(300, 200);
+        roamer.Throw(900, -650);
+        Assert.Equal(PluginPetMood.Playful, roamer.Mood);
+        double startX = roamer.X, startY = roamer.Y;
+        for (int i = 0; i < 100; i++)
+        {
+            roamer.Step(0.04);
+            Assert.InRange(roamer.X, roamer.MinX - 0.001, roamer.MaxX + 0.001);
+            Assert.InRange(roamer.Y, roamer.MinY - 0.001, roamer.MaxY + 0.001);
+        }
+        Assert.True(Math.Abs(roamer.X - startX) + Math.Abs(roamer.Y - startY) > 50);
+        Assert.Equal(PluginPetMood.Swim, roamer.Mood);
+    }
+
+    [Fact]
+    public void PokePet_ReactsWithEffectAndOpensMainPage()
+    {
+        using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
+        store.SetPluginModeEnabled(true);
+        store.SetPluginPetEnabled(true);
+        store.Navigate(AwamPage.Settings);
+        int beforeShow = store.ShowWindowRequests;
+        store.PokePluginPet();
+        Assert.Equal(AwamPage.Processes, store.Page.Peek());
+        Assert.True(store.ShowWindowRequests > beforeShow);
+        Assert.Equal("poke", store.PluginPetReaction.Peek());
+        Assert.False(string.IsNullOrWhiteSpace(store.PluginPetSpeech.Peek()));
+        store.ClearPluginPetReaction();
+        Assert.Null(store.PluginPetReaction.Peek());
+
+        store.Navigate(AwamPage.Performance);
+        store.OnPluginPetAntic();
+        Assert.True(store.PluginPetSpeech.Peek()!.Length > 0);
+        store.SetPluginPetMotion(facingLeft: true, playing: true);
+        Assert.True(store.PluginPetFacingLeft.Peek());
+        Assert.True(store.PluginPetPlaying.Peek());
+    }
+
+    [Fact]
     public void PetPlacement_DefaultsBottomRight_AndClampsSavedPositions()
     {
         var work = new DesktopRect(0, 0, 1920, 1040);
@@ -371,6 +446,7 @@ public class V017PluginTests
         store.SetPluginThemeTransparencyEnabled(true);
         store.SetPluginThemeBackgroundOpacity(0.55);
         session.Settle(2);
+        Assert.Contains("plugin-bg-on", session.FindById("app-root")!.GetAttribute("class") ?? "");
         var layer = session.FindById("app-bg-layer");
         Assert.NotNull(layer);
         Assert.Contains("opacity:0.55", layer!.InlineStyle ?? "");
@@ -428,6 +504,13 @@ public class V017PluginTests
         Assert.NotNull(session.FindById("plugin-ai-memory-threshold"));
         Assert.NotNull(session.FindById("plugin-ai-cooldown"));
         Assert.NotNull(session.FindById("plugin-theme-bg-opacity"));
+        store.SetPluginThemeTransparencyEnabled(true);
+        store.SetPluginThemeBackgroundOpacity(0.5);
+        session.Settle(2);
+        var previewLayer = session.FindById("plugin-bg-preview-layer");
+        Assert.NotNull(previewLayer);
+        Assert.Contains("opacity:0.5", previewLayer!.InlineStyle ?? "");
+        Assert.Contains("plugin-bg-on", session.FindById("app-root")!.GetAttribute("class") ?? "");
 
         session.Click(session.FindById("plugin-ai-save")!);
         session.Settle(2);
@@ -469,6 +552,18 @@ public class V017PluginTests
             Assert.NotNull(session.FindById("plugin-pet-bubble"));
             Assert.NotNull(session.FindById("plugin-pet-status"));
             Assert.NotNull(session.Window.Framebuffer);
+            if (light)
+            {
+                // Real pointer click on the fish triggers interaction bubbles and opens the main page.
+                session.Click(session.FindById("plugin-pet-avatar")!);
+                session.Settle(2);
+                Assert.NotNull(store.PluginPetReaction.Peek());
+                Assert.NotNull(session.FindById("plugin-pet-effect"));
+                Assert.Equal(AwamPage.Processes, store.Page.Peek());
+                store.ClearPluginPetReaction();
+                session.Settle(2);
+                Assert.Null(session.FindById("plugin-pet-effect"));
+            }
         }
     }
 
@@ -508,6 +603,10 @@ public class V017PluginTests
                 petStore.PluginPetSpeech.Value = Loc.T("看板娘正在分析中，请稍候。");
                 using var petSession = HeadlessSession.Start(petStore, AwamPage.Processes, light: true, frames: 4, pluginPet: true);
                 Assert.Equal(0, petSession.ErrorCount);
+                petStore.OnPluginPetAntic();
+                petStore.SetPluginPetMotion(facingLeft: true, playing: true);
+                petStore.PokePluginPet();
+                petStore.ClearPluginPetReaction();
                 Assert.Empty(Localizer.MissingKeys);
             }
         }

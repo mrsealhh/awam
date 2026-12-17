@@ -118,7 +118,9 @@ public sealed partial class AwamApp : Component
         if (hasNotice)
             rootChildren.Add(new Portal { Children = [new ToastView()] });
 
-        string appClass = "app" + (string.IsNullOrEmpty(themeClass) ? "" : " " + themeClass) + (animate ? " motion" : "");
+        bool pluginBgOn = _store.PluginModeEnabled.Value && _store.PluginThemeTransparencyEnabled.Value;
+        string appClass = "app" + (string.IsNullOrEmpty(themeClass) ? "" : " " + themeClass)
+            + (pluginBgOn ? " plugin-bg-on" : "") + (animate ? " motion" : "");
         return Provide(_store, new Div
         {
             Id = "app-root",
