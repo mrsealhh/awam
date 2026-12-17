@@ -56,7 +56,8 @@ public static class ThemeRuntime
 
     public static bool HasBackgroundImage(AwamStore store)
     {
-        if (store.BackgroundStyle.Value != AppBackgroundStyle.Image || !store.ActiveTheme.IsGlass()) return false;
+        if (store.BackgroundStyle.Value != AppBackgroundStyle.Image) return false;
+        if (!store.ActiveTheme.IsGlass() && !store.IsPluginBackgroundActive) return false;
         string path = store.BackgroundImagePath.Value;
         if (string.IsNullOrWhiteSpace(path)) return false;
         try { return File.Exists(path); }
@@ -68,17 +69,17 @@ public static class ThemeRuntime
 
     public static string BackgroundFillStyle(AwamStore store)
     {
-        if (store.ActiveTheme.IsGlass())
+        if (store.ActiveTheme.IsGlass() || store.IsPluginBackgroundActive)
         {
-            var theme = store.ActiveTheme;
             var sb = new StringBuilder(160);
-            if (store.BackgroundStyle.Value == AppBackgroundStyle.Solid)
+            bool solid = store.BackgroundStyle.Value == AppBackgroundStyle.Solid;
+            bool hasColor = ThemeCatalog.TryNormalizeHexColor(store.BackgroundColor.Value, out var color);
+            if (solid)
             {
-                string? hex = ThemeCatalog.TryNormalizeHexColor(store.BackgroundColor.Value, out var normalized) ? normalized : null;
                 Append(sb, "background-image", "none");
-                if (hex is not null) Append(sb, "background-color", hex);
+                if (hasColor) Append(sb, "background-color", color);
             }
-            else if (ThemeCatalog.TryNormalizeHexColor(store.BackgroundColor.Value, out var color))
+            else if (hasColor)
             {
                 // Custom color blends as the base tone of the gradient when not in solid mode.
                 Append(sb, "--glass-bg-custom", color);
@@ -86,6 +87,14 @@ public static class ThemeRuntime
             return sb.ToString();
         }
         return string.Empty;
+    }
+
+    /// <summary>Plugin 2: custom opacity of the theme background layer (classic and glass themes).</summary>
+    public static string BackgroundLayerStyle(AwamStore store)
+    {
+        if (!store.IsPluginBackgroundActive) return string.Empty;
+        double opacity = Math.Clamp(store.PluginThemeBackgroundOpacity.Value, 0.05, 1.0);
+        return "opacity:" + opacity.ToString("0.##", CultureInfo.InvariantCulture) + ";";
     }
 
     public static string BackgroundDimStyle(AwamStore store)
@@ -103,11 +112,18 @@ public sealed partial class AppBackgroundView : Component
     {
         var store = Use<AwamStore>();
         var theme = store.ActiveTheme;
-        if (!theme.IsGlass()) return new Div { Class = (ClassValue)"app-bg-layer hidden" };
+        bool pluginBackground = store.PluginModeEnabled.Value && store.PluginThemeTransparencyEnabled.Value;
+        _ = store.PluginThemeBackgroundOpacity.Value;
+        if (!theme.IsGlass() && !pluginBackground) return new Div { Class = (ClassValue)"app-bg-layer hidden" };
 
         var style = store.BackgroundStyle.Value;
         string styleName = style.ToString().ToLowerInvariant();
-        var layer = new Div { Id = "app-bg-layer", Class = (ClassValue)("app-bg-layer bg-style-" + styleName) };
+        var layer = new Div
+        {
+            Id = "app-bg-layer",
+            Class = (ClassValue)("app-bg-layer bg-style-" + styleName + (theme.IsGlass() ? "" : " plugin-bg-classic")),
+            Style = ThemeRuntime.BackgroundLayerStyle(store),
+        };
 
         string? imagePath = ThemeRuntime.ResolvedBackgroundImagePath(store);
         if (imagePath is not null)

@@ -532,6 +532,7 @@ public sealed class AwamDesktopApplication : Application
     TrayCardHost? _cardHost;
     TrayMenuHost? _trayMenuHost;
     DesktopWidgetHost? _desktopWidgetHost;
+    PluginPetHost? _pluginPetHost;
 
     public AwamDesktopApplication(AwamStore store, bool autoStart = true, bool probeStartHidden = false, bool probeVisible = false)
     {
@@ -573,11 +574,14 @@ public sealed class AwamDesktopApplication : Application
                 _store.AttachTrayMenuHost(_trayMenuHost);
                 _desktopWidgetHost = new DesktopWidgetHost(_store);
                 _store.AttachDesktopWidgetHost(_desktopWidgetHost);
+                _pluginPetHost = new PluginPetHost(_store);
+                _store.AttachPluginPetHost(_pluginPetHost);
                 _store.IsMaximized.Value = window.WindowState == WindowState.Maximized;
                 window.Opened += w =>
                 {
                     MacWindowCorners.Apply(w, MacWindowCorners.MainWindowRadius);
                     _desktopWidgetHost?.ApplyVisibility();
+                    _pluginPetHost?.ApplyVisibility();
                 };
                 window.StateChanged += w =>
                 {
@@ -635,6 +639,11 @@ public sealed class AwamDesktopApplication : Application
         {
             _store.DetachDesktopWidgetHost(_desktopWidgetHost);
             _desktopWidgetHost.CloseWindow();
+        }
+        if (_pluginPetHost is not null)
+        {
+            _store.DetachPluginPetHost(_pluginPetHost);
+            _pluginPetHost.CloseWindow();
         }
         _store.Dispose();
         base.OnExit(exitCode);

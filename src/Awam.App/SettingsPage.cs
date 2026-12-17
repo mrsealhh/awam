@@ -483,6 +483,20 @@ public sealed partial class SettingsPage : Component
                 ]),
             ]));
 
+        scroll.Children.Add(Card(
+            Loc.T("插件模式"),
+            Loc.T("实验性路线探索：个人任务看板娘桌宠与 AI 性能分析通知、自定义主题背景透明度。启用插件模式可能存在额外性能损耗，可在插件页单独开关每个插件。"),
+            [
+                Row(Loc.T("插件与扩展"), [
+                    Ui.IconTextButton("settings-open-plugins", UiIcons.Plugin, Loc.T("打开插件与扩展"), _ => store.Navigate(AwamPage.Plugins), "btn sm", iconSize: "13px"),
+                    new Div
+                    {
+                        Class = (ClassValue)(store.PluginModeEnabled.Value ? "plugin-state-pill on" : "plugin-state-pill"),
+                        Children = [new Text(store.PluginModeEnabled.Value ? Loc.T("插件模式已启用") : Loc.T("插件模式未启用"))],
+                    },
+                ]),
+            ]));
+
         scroll.Children.Add(glassCard);
 
         return new Div

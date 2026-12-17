@@ -272,7 +272,7 @@ public class StoreTests
         using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
         store.Page.Value = AwamPage.Processes;
         store.CyclePage(-1);
-        Assert.Equal(AwamPage.Favorites, store.Page.Peek());
+        Assert.Equal(AwamPage.Plugins, store.Page.Peek());
         store.CyclePage(1);
         Assert.Equal(AwamPage.Processes, store.Page.Peek());
         store.CyclePage(2);

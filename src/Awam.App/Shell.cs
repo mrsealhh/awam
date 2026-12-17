@@ -56,6 +56,7 @@ public sealed partial class AwamApp : Component
         bool hasNotice = _store.NoticeText.Value is not null;
         bool hasContextMenu = _store.ContextMenu.Value is not null;
         bool hasUpdateDialog = _store.UpdateDialogOpen.Value;
+        bool hasPluginAnalysis = _store.PluginAnalysisOpen.Value;
         bool hasHeaderMenu = _store.OpenMenu.Value is not null;
 
         Node body = page switch
@@ -76,6 +77,7 @@ public sealed partial class AwamApp : Component
                 Class = (AwAUI.UI.ClassValue)"content-page",
                 Children = [new ProcessPage()],
             },
+            AwamPage.Plugins => new PluginsPage(),
             AwamPage.Settings => new SettingsPage(),
             _ => new AboutPage(),
         };
@@ -109,6 +111,8 @@ public sealed partial class AwamApp : Component
             rootChildren.Add(new Portal { Children = [new HeaderMenuOverlay()] });
         if (hasUpdateDialog)
             rootChildren.Add(new Portal { Children = [new UpdateDialogView()] });
+        if (hasPluginAnalysis)
+            rootChildren.Add(new Portal { Children = [new PluginAnalysisOverlay()] });
         if (hasModal)
             rootChildren.Add(new Portal { Children = [new ModalView()] });
         if (hasNotice)
@@ -300,6 +304,11 @@ public sealed partial class NavView : Component
         favButton.Attributes["data-favorite-count"] = favoriteCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (onFavorites) favButton.Attributes["aria-current"] = "page";
         children.Add(favButton);
+        bool onPlugins = current == AwamPage.Plugins;
+        bool pluginModeOn = store.PluginModeEnabled.Value;
+        children.Add(Ui.IconButton("nav-plugins", UiIcons.Plugin, pluginModeOn ? Loc.T("插件与扩展 · 已启用") : Loc.T("插件与扩展"),
+            _ => store.Navigate(AwamPage.Plugins),
+            (onPlugins ? "nav-icon is-active" : "nav-icon") + (pluginModeOn ? " has-plugin" : ""), size: "15px"));
         children.Add(Ui.IconButton("more-menu", UiIcons.Ellipsis, hasUpdate ? Loc.T("更多 · 有可用更新") : Loc.T("更多"), _ => store.ToggleMenu(AwamStore.MoreMenuId),
             (openMenu == AwamStore.MoreMenuId ? "nav-icon is-active" : "nav-icon") + (hasUpdate ? " has-badge" : ""), size: "16px"));
 
@@ -380,6 +389,8 @@ public sealed partial class HeaderMenuOverlay : Component
                 _ => "简体中文",
             };
             items.Add(Item("open-settings", Loc.T("设置"), UiIcons.Settings, () => store.Navigate(AwamPage.Settings)));
+            items.Add(Item("open-plugins", Loc.T("插件与扩展"), UiIcons.Plugin, () => store.Navigate(AwamPage.Plugins),
+                hint: store.PluginModeEnabled.Value ? Loc.T("已启用") : null));
             items.Add(Item("lang-switch", Loc.T("语言"), UiIcons.Globe, () => store.CycleLanguage(), hint: language));
             items.Add(Item("toggle-theme", Loc.T("外观"), store.IsLight.Value ? UiIcons.Sun : UiIcons.Moon, () => store.ToggleTheme(),
                 hint: store.IsLight.Value ? Loc.T("浅色") : Loc.T("深色")));

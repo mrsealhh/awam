@@ -15,6 +15,7 @@ public enum AwamPage
     Settings,
     About,
     Favorites,
+    Plugins,
 }
 
 public enum ProcessViewMode

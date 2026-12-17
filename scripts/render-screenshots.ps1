@@ -52,7 +52,12 @@ try {
         @('--page', 'processes', '--theme', 'glass-aurora', '--menu', '11020', '--out', 'artifacts\processes-context-glass.png', '--frames', '14'),
         @('--page', 'processes', '--theme', 'glass-aurora', '--menu', '11020', '--menu-x', '1560', '--menu-y', '940', '--out', 'artifacts\processes-context-bottom-right.png', '--frames', '14'),
         @('--page', 'favorites', '--favorites', 'msedge.exe,chrome.exe,Code.exe,notepad.exe', '--out', 'artifacts\favorites.png', '--frames', '10'),
-        @('--page', 'favorites', '--favorites', 'msedge.exe,chrome.exe', '--theme', 'glass-rose', '--out', 'artifacts\favorites-glass-rose.png', '--frames', '10')
+        @('--page', 'favorites', '--favorites', 'msedge.exe,chrome.exe', '--theme', 'glass-rose', '--out', 'artifacts\favorites-glass-rose.png', '--frames', '10'),
+        @('--page', 'plugins', '--plugin-demo', '--out', 'artifacts\plugins.png', '--frames', '6'),
+        @('--page', 'plugins', '--plugin-demo', '--theme', 'glass-rose', '--out', 'artifacts\plugins-glass-rose.png', '--frames', '8'),
+        @('--plugin-pet', '--out', 'artifacts\plugin-pet.png', '--frames', '6'),
+        @('--plugin-pet', '--dark', '--out', 'artifacts\plugin-pet-dark.png', '--frames', '6'),
+        @('--page', 'processes', '--plugin-demo', '--out', 'artifacts\processes-plugin-bg.png', '--frames', '6')
     )
     foreach ($job in $jobs) {
         & $exe @job

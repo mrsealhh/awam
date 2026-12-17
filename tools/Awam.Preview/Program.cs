@@ -42,8 +42,10 @@ public static class Program
             initialTheme = dark ? AppTheme.ClassicDark : AppTheme.ClassicLight;
         bool trayCard = Has("--tray-card");
         bool trayMenu = Has("--tray-menu");
-        int width = Option("--width") is null && trayCard ? 448 : Option("--width") is null && trayMenu ? 460 : Dimension("--width", 1600);
-        int height = Option("--height") is null && trayCard ? 384 : Option("--height") is null && trayMenu ? 600 : Dimension("--height", 1000);
+        bool pluginPet = Has("--plugin-pet");
+        bool pluginDemo = Has("--plugin-demo");
+        int width = Option("--width") is null && pluginPet ? 300 : Option("--width") is null && trayCard ? 448 : Option("--width") is null && trayMenu ? 460 : Dimension("--width", 1600);
+        int height = Option("--height") is null && pluginPet ? 340 : Option("--height") is null && trayCard ? 384 : Option("--height") is null && trayMenu ? 600 : Dimension("--height", 1000);
         double scale = 1.0;
         int frames = Dimension("--frames", 6);
 
@@ -86,12 +88,36 @@ public static class Program
             store.BackgroundDim.Value = Math.Clamp(dimValue, 0, 0.85);
         if (Option("--select") is { } selectText && int.TryParse(selectText, out int pid)) store.SelectedPid.Value = pid;
         if (Option("--perf") is { } perfText && int.TryParse(perfText, out int device)) store.PerformanceDevice.Value = device;
+        if (pluginDemo)
+        {
+            store.PluginModeEnabled.Value = true;
+            store.PluginPetEnabled.Value = true;
+            store.PluginThemeTransparencyEnabled.Value = true;
+            store.PluginThemeBackgroundOpacity.Value = 0.65;
+            store.PluginAiAutoAnalyze.Value = true;
+            store.PluginAiCpuThreshold.Value = 85;
+            store.PluginAiMemoryThreshold.Value = 90;
+            store.PluginAiStatus.Value = Loc.T("自动分析已开启：性能指标超过阈值时会后台静默分析。");
+            store.PluginLatestAnalysis.Value = new PluginAnalysisRecord(
+                Loc.T("主人，检测到 CPU 占用超过设定阈值。建议先检查占用最高的几个进程；如果是持续高负载，可考虑降低采样频率或暂停不必要的后台程序。"),
+                Loc.T("CPU 91.2%（阈值 85%）"), "gpt-4o-mini", DateTimeOffset.Now, true);
+            store.PluginPetSpeech.Value = Loc.T("主人，CPU 91% 已超过阈值，我已在后台悄悄分析完成～");
+            store.PluginPetUnread.Value = true;
+        }
+        if (pluginPet && !pluginDemo)
+        {
+            store.PluginModeEnabled.Value = true;
+            store.PluginPetEnabled.Value = true;
+            store.PluginPetSpeech.Value = Loc.T("主人好～我会安静地守着性能指标，超过阈值就悄悄帮你分析。");
+        }
 
-        Application application = trayCard
-            ? new AwamTrayCardPreviewApplication(store)
-            : trayMenu
-                ? new AwamTrayMenuPreviewApplication(store)
-                : new AwamDesktopApplication(store, autoStart: false);
+        Application application = pluginPet
+            ? new AwamPluginPetPreviewApplication(store)
+            : trayCard
+                ? new AwamTrayCardPreviewApplication(store)
+                : trayMenu
+                    ? new AwamTrayMenuPreviewApplication(store)
+                    : new AwamDesktopApplication(store, autoStart: false);
         var platform = new HeadlessPlatform { DefaultScale = scale };
         if (trayMenu) store.AttachPlatform(platform);
         var window = (HeadlessWindow)platform.CreateWindow(new WindowOptions

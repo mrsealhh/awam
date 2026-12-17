@@ -926,22 +926,23 @@ public static class AppStyles
         .app-content { position: relative; z-index: 1; flex: 1; min-height: 0; display: flex; flex-direction: column; }
         .app-bg-layer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 0; overflow: hidden; pointer-events: none; }
         .app-bg-layer.hidden { display: none; }
-        .app-bg-fill { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-image: linear-gradient(140deg, var(--glass-bg-a), var(--glass-bg-b) 52%, var(--glass-bg-c)); }
+        .app-bg-fill { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-image: linear-gradient(140deg, var(--glass-bg-a, var(--bg-elev)), var(--glass-bg-b, var(--bg)) 52%, var(--glass-bg-c, var(--card-2))); }
         .app-bg-image { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.04); }
         .app-bg-dim { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
         /* No CSS blur filters (large blurred layers flicker and force expensive software re-rasterization);
            blobs already use soft radial falloff controlled by --glass-softness. */
         .app-bg-blob { position: absolute; opacity: 0.26; }
-        .app-bg-blob.blob-a { width: 620px; height: 620px; left: -140px; top: -180px; background-image: radial-gradient(circle, var(--glass-glow-a), transparent var(--glass-softness, 68%)); }
-        .app-bg-blob.blob-b { width: 560px; height: 560px; right: -120px; top: -80px; background-image: radial-gradient(circle, var(--glass-glow-b), transparent var(--glass-softness, 68%)); }
-        .app-bg-blob.blob-c { width: 720px; height: 720px; right: 8%; bottom: -340px; background-image: radial-gradient(circle, var(--glass-glow-c), transparent var(--glass-softness, 68%)); }
+        .app-bg-blob.blob-a { width: 620px; height: 620px; left: -140px; top: -180px; background-image: radial-gradient(circle, var(--glass-glow-a, var(--accent-soft)), transparent var(--glass-softness, 68%)); }
+        .app-bg-blob.blob-b { width: 560px; height: 560px; right: -120px; top: -80px; background-image: radial-gradient(circle, var(--glass-glow-b, var(--accent-border)), transparent var(--glass-softness, 68%)); }
+        .app-bg-blob.blob-c { width: 720px; height: 720px; right: 8%; bottom: -340px; background-image: radial-gradient(circle, var(--glass-glow-c, var(--row-selected)), transparent var(--glass-softness, 68%)); }
         .bg-style-mesh .app-bg-blob { opacity: 0.38; }
-        .bg-style-solid .app-bg-fill { background-image: none; background-color: var(--glass-bg-a); }
+        .bg-style-solid .app-bg-fill { background-image: none; background-color: var(--glass-bg-a, var(--bg-elev)); }
         .bg-style-grid .app-bg-grid {
             position: absolute; left: 0; top: 0; right: 0; bottom: 0;
-            background-image: linear-gradient(var(--glass-grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--glass-grid-line) 1px, transparent 1px);
+            background-image: linear-gradient(var(--glass-grid-line, var(--border-soft)) 1px, transparent 1px), linear-gradient(90deg, var(--glass-grid-line, var(--border-soft)) 1px, transparent 1px);
             background-size: 34px 34px;
         }
+        .app.plugin-bg-classic { background-color: var(--bg); }
         .app.glass { background-color: var(--glass-bg-a); }
         /* Opaque fallback root + near-opaque cards: avoids translucent-root/partial-damage flicker and
            keeps every non-classic theme readable without per-frame backdrop or blur layers. */
@@ -1069,5 +1070,38 @@ public static class AppStyles
         }
         .settings-text-input:focus { border-color: var(--accent); }
         .settings-note { color: var(--muted); font-size: 10.5px; line-height: 16px; white-space: normal; }
+        /* ===== Plugin mode (route exploration) ===== */
+        .plugin-warning {
+            display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px;
+            border: 1px solid rgba(245, 165, 36, 0.30); border-radius: 10px;
+            background-color: rgba(245, 165, 36, 0.09); color: var(--warn);
+        }
+        .plugin-warning-icon { width: 17px; height: 17px; flex-shrink: 0; margin-top: 1px; }
+        .plugin-warning-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+        .plugin-warning-title { color: var(--text); font-size: 11.5px; font-weight: 700; }
+        .plugin-warning-desc { color: var(--text-2); font-size: 10.5px; line-height: 16px; white-space: normal; }
+        .plugin-state-pill {
+            height: 20px; padding: 0 8px; display: inline-flex; align-items: center; border-radius: 999px;
+            font-size: 10px; font-weight: 600; white-space: nowrap; border: 1px solid var(--border);
+            color: var(--text-2); background-color: var(--card-2);
+        }
+        .plugin-state-pill.on { color: var(--success); border-color: rgba(52, 211, 153, 0.28); background-color: rgba(52, 211, 153, 0.10); }
+        .plugin-ai-input { flex: 1; min-width: 220px; }
+        .plugin-analysis-panel {
+            display: flex; flex-direction: column; gap: 7px; padding: 10px 12px;
+            border: 1px solid var(--border-soft); border-radius: 10px; background-color: var(--card-2);
+        }
+        .plugin-analysis-meta { color: var(--muted); font-size: 10px; line-height: 15px; white-space: normal; }
+        .plugin-analysis-text { color: var(--text); font-size: 11.5px; line-height: 18px; white-space: pre-wrap; }
+        .plugin-analysis-scroll { max-height: 240px; overflow-y: auto; }
+        .plugin-analysis-modal {
+            width: 580px; max-width: 100%; max-height: 84vh; display: flex; flex-direction: column; gap: 10px; padding: 17px 18px;
+            border: 1px solid var(--border-strong); border-radius: 14px; background-color: var(--card); box-shadow: var(--shadow);
+        }
+        .plugin-analysis-head { display: flex; align-items: flex-start; gap: 10px; }
+        .plugin-analysis-title { color: var(--text); font-size: 16px; font-weight: 700; }
+        .plugin-analysis-sub { color: var(--muted); font-size: 10.5px; line-height: 16px; white-space: normal; }
+        .plugin-analysis-actions { display: flex; align-items: center; justify-content: flex-end; gap: 7px; flex-wrap: wrap; }
+        .plugin-preview-swatch { height: 42px; flex: 1; min-width: 140px; border-radius: 8px; border: 1px solid var(--border); overflow: hidden; }
         """;
 }

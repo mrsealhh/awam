@@ -1,0 +1,519 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+using Awam.App;
+using Awam.Core;
+using AwAUI.Platform;
+
+namespace Awam.Tests;
+
+public class V017PluginTests
+{
+    static MonitorSnapshot DemoSnapshot(AwamStore store) => store.Snapshot.Peek();
+
+    static Task<PluginAiResponse> Ok(string content) =>
+        Task.FromResult(new PluginAiResponse(true, content, null, "fake-model"));
+
+    [Fact]
+    public void PerformanceThresholdMonitor_EdgeTriggersCooldownRecoveryAndBothMetrics()
+    {
+        var monitor = new PerformanceThresholdMonitor();
+        Assert.Null(monitor.Observe(50, 50, 80, 90, 0, 60));
+
+        var first = monitor.Observe(81, 50, 80, 90, 1_000, 60);
+        Assert.NotNull(first);
+        Assert.True(first!.CpuBreached);
+        Assert.False(first.MemoryBreached);
+
+        // Same spike stays latched (no repeated requests every sample).
+        Assert.Null(monitor.Observe(95, 95, 80, 90, 2_000, 60));
+        Assert.Null(monitor.Observe(70, 80, 80, 90, 3_000, 60));
+
+        // Metrics recover, re-arming the edge; cooldown still holds inside its window.
+        Assert.Null(monitor.Observe(85, 50, 80, 90, 30_000, 60));
+        Assert.Null(monitor.Observe(85, 50, 80, 90, 60_000, 60));
+        var second = monitor.Observe(85, 50, 80, 90, 62_000, 60);
+        Assert.NotNull(second);
+
+        // Memory-only breach; zero threshold disables a metric.
+        monitor.Reset();
+        var memoryOnly = monitor.Observe(10, 91, 0, 90, 100, 60);
+        Assert.NotNull(memoryOnly);
+        Assert.False(memoryOnly!.CpuBreached);
+        Assert.True(memoryOnly.MemoryBreached);
+
+        monitor.Reset();
+        var both = monitor.Observe(92, 93, 80, 90, 100, 0);
+        Assert.NotNull(both);
+        Assert.True(both!.CpuBreached && both.MemoryBreached);
+    }
+
+    [Fact]
+    public void PluginAiConfig_ValidatesAndSanitizes()
+    {
+        var normalized = PluginAiConfig.Normalize("  https://example.test/v1/chat/completions\r\n", " sk-a\nb ", " model-x\t");
+        Assert.Equal("https://example.test/v1/chat/completions", normalized.Endpoint);
+        Assert.Equal("sk-ab", normalized.ApiKey);
+        Assert.Equal("model-x", normalized.Model);
+        Assert.True(normalized.TryValidate(out _));
+
+        Assert.False(new PluginAiConfig("", "k", "m").TryValidate(out var emptyError));
+        Assert.Contains("AI", emptyError!);
+        Assert.False(new PluginAiConfig("ftp://example.test", "k", "m").TryValidate(out var schemeError));
+        Assert.Contains("http", schemeError!);
+        Assert.False(new PluginAiConfig("https://example.test", "k", "").TryValidate(out var modelError));
+        Assert.Contains("模型", modelError!);
+    }
+
+    [Fact]
+    public void PluginAiPrompt_RequestJsonEscapesAndIncludesSnapshot()
+    {
+        using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
+        var snapshot = DemoSnapshot(store);
+        var trigger = new PerformanceTrigger(91.2, 42.5, 85, 90);
+        var config = new PluginAiConfig("https://example.test/v1/chat/completions", "sk-test", "model \"x\"");
+        string system = PluginAiText.BuildSystemPrompt(AppLanguage.English);
+        string user = PluginAiText.BuildUserPrompt(snapshot, trigger, AppLanguage.English, DateTimeOffset.UnixEpoch);
+        Assert.Contains("English", system);
+        Assert.Contains("91.2%", PluginAiText.DescribeTrigger(trigger));
+        Assert.Contains("CPU", user);
+        Assert.Contains("PID", user);
+        Assert.Contains("进程", user);
+
+        string json = PluginAiText.BuildRequestJson(config, system, user);
+        using var doc = JsonDocument.Parse(json);
+        Assert.Equal("model \"x\"", doc.RootElement.GetProperty("model").GetString());
+        var messages = doc.RootElement.GetProperty("messages");
+        Assert.Equal(2, messages.GetArrayLength());
+        Assert.Equal("system", messages[0].GetProperty("role").GetString());
+        Assert.Contains("English", messages[0].GetProperty("content").GetString()!);
+        Assert.Equal("user", messages[1].GetProperty("role").GetString());
+        Assert.Contains("CPU", messages[1].GetProperty("content").GetString()!);
+    }
+
+    [Fact]
+    public void PluginAiText_ParsesOpenAiResponsesAndErrors()
+    {
+        var ok = PluginAiText.ParseResponse("""{"choices":[{"message":{"content":"  建议检查高占用进程。  "}}]}""", "gpt-test");
+        Assert.True(ok.Success);
+        Assert.Equal("建议检查高占用进程。", ok.Content);
+        Assert.Equal("gpt-test", ok.Model);
+
+        var parts = PluginAiText.ParseResponse("""{"choices":[{"message":{"content":[{"type":"text","text":"第一行"},{"type":"text","text":"第二行"}]}}]}""", "m");
+        Assert.True(parts.Success);
+        Assert.Contains("第一行", parts.Content);
+        Assert.Contains("第二行", parts.Content);
+
+        var legacy = PluginAiText.ParseResponse("""{"choices":[{"text":"old completions"}]}""", "m");
+        Assert.True(legacy.Success);
+        Assert.Equal("old completions", legacy.Content);
+
+        var apiError = PluginAiText.ParseResponse("""{"error":{"message":"invalid api key"}}""", "m");
+        Assert.False(apiError.Success);
+        Assert.Contains("invalid api key", apiError.Error!);
+
+        Assert.False(PluginAiText.ParseResponse("not-json", "m").Success);
+        Assert.False(PluginAiText.ParseResponse("""{"choices":[]}""", "m").Success);
+        Assert.False(PluginAiText.ParseResponse("", "m").Success);
+        Assert.Equal("12345…", PluginAiText.Shorten("1234567890", 6));
+    }
+
+    [Fact]
+    public async Task PluginAiClient_UsesTransportAndValidatesBeforeCalling()
+    {
+        using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
+        var snapshot = DemoSnapshot(store);
+        var config = new PluginAiConfig("https://example.test/v1/chat/completions", "sk-test", "fake-model");
+        int calls = 0;
+        string? seenBody = null;
+        PluginAiConfig? seenConfig = null;
+        var result = await PluginAiClient.AnalyzeAsync(config, snapshot, null, AppLanguage.ZhHans,
+            (cfg, body, _) =>
+            {
+                calls++;
+                seenConfig = cfg;
+                seenBody = body;
+                return Task.FromResult("""{"choices":[{"message":{"content":"分析建议"}}]}""");
+            });
+        Assert.True(result.Success);
+        Assert.Equal("分析建议", result.Content);
+        Assert.Equal(1, calls);
+        Assert.Equal("sk-test", seenConfig!.ApiKey);
+        Assert.Contains("\"model\":\"fake-model\"", seenBody);
+
+        int invalidCalls = 0;
+        var invalid = await PluginAiClient.AnalyzeAsync(new PluginAiConfig("not-a-url", "", "m"), snapshot, null, AppLanguage.ZhHans,
+            (_, _, _) => { invalidCalls++; return Task.FromResult("{}"); });
+        Assert.False(invalid.Success);
+        Assert.Equal(0, invalidCalls);
+
+        var failed = await PluginAiClient.AnalyzeAsync(config, snapshot, null, AppLanguage.ZhHans,
+            (_, _, _) => Task.FromException<string>(new InvalidOperationException("network down")));
+        Assert.False(failed.Success);
+        Assert.Contains("network down", failed.Error!);
+    }
+
+    [Fact]
+    public void Preferences_PluginFieldsRoundTrip_AndInvalidConfigRejected()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "awam-plugins-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        string path = Path.Combine(dir, "preferences.txt");
+        try
+        {
+            var prefs = UserPreferences.Load(path);
+            Assert.False(prefs.PluginModeEnabled);
+            Assert.False(prefs.PluginPetEnabled);
+            Assert.False(prefs.PluginThemeTransparencyEnabled);
+            Assert.Equal(PluginAiConfig.DefaultEndpoint, prefs.PluginAiEndpoint);
+            Assert.Equal(PluginAiConfig.DefaultModel, prefs.PluginAiModel);
+            Assert.Equal(85, prefs.PluginAiCpuThreshold);
+            Assert.Equal(90, prefs.PluginAiMemoryThreshold);
+            Assert.Equal(120, prefs.PluginAiCooldownSeconds);
+            Assert.Equal(0.7, prefs.PluginThemeBackgroundOpacity, 3);
+
+            using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
+            store.AttachPreferences(prefs);
+            store.SetPluginModeEnabled(true);
+            store.SetPluginPetEnabled(true);
+            store.SetPluginThemeTransparencyEnabled(true);
+            Assert.True(store.SavePluginAiConfig("  https://example.test/v1/chat/completions ", " sk-test ", " model-a "));
+            store.SetPluginAiCpuThreshold(78.5);
+            store.SetPluginAiMemoryThreshold(86);
+            store.SetPluginAiCooldownSeconds(45);
+            store.SetPluginThemeBackgroundOpacity(0.55);
+            store.SavePluginPetPosition(321.5, 210.25);
+            store.SetPluginAiAutoAnalyze(false);
+
+            var loaded = UserPreferences.Load(path);
+            Assert.True(loaded.PluginModeEnabled);
+            Assert.True(loaded.PluginPetEnabled);
+            Assert.True(loaded.PluginThemeTransparencyEnabled);
+            Assert.False(loaded.PluginAiAutoAnalyze);
+            Assert.Equal("https://example.test/v1/chat/completions", loaded.PluginAiEndpoint);
+            Assert.Equal("sk-test", loaded.PluginAiApiKey);
+            Assert.Equal("model-a", loaded.PluginAiModel);
+            Assert.Equal(78.5, loaded.PluginAiCpuThreshold, 2);
+            Assert.Equal(86, loaded.PluginAiMemoryThreshold, 2);
+            Assert.Equal(45, loaded.PluginAiCooldownSeconds);
+            Assert.Equal(0.55, loaded.PluginThemeBackgroundOpacity, 2);
+            Assert.Equal(321.5, loaded.PluginPetX, 2);
+            Assert.Equal(210.25, loaded.PluginPetY, 2);
+
+            using var reloaded = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
+            reloaded.AttachPreferences(loaded);
+            Assert.True(reloaded.PluginModeEnabled.Peek());
+            Assert.True(reloaded.IsPluginPetActive);
+            Assert.True(reloaded.IsPluginBackgroundActive);
+            Assert.Equal(78.5, reloaded.PluginAiCpuThreshold.Peek(), 2);
+            Assert.Equal(45, reloaded.PluginAiCooldownSeconds.Peek());
+            Assert.Equal(0.55, reloaded.PluginThemeBackgroundOpacity.Peek(), 2);
+            Assert.Equal(321.5, reloaded.PluginPetX, 2);
+            Assert.Equal(210.25, reloaded.PluginPetY, 2);
+
+            // Invalid endpoint/model are rejected without changing the saved config.
+            Assert.False(reloaded.SavePluginAiConfig("ftp://bad", "k", "m"));
+            Assert.Contains("无效", reloaded.PluginAiStatus.Peek()!);
+            Assert.Equal("https://example.test/v1/chat/completions", reloaded.PluginAiEndpoint.Peek());
+            Assert.False(reloaded.SavePluginAiConfig("https://example.test", "k", ""));
+            Assert.Equal("model-a", reloaded.PluginAiModel.Peek());
+        }
+        finally
+        {
+            try { Directory.Delete(dir, true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void PluginMode_WarnsBeforeEnabling_AndGatesPluginToggles()
+    {
+        using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
+        store.SetPluginPetEnabled(true);
+        Assert.False(store.PluginPetEnabled.Peek());
+        Assert.Contains("请先启用插件模式", store.NoticeText.Peek()!);
+
+        store.RequestPluginMode(true);
+        Assert.False(store.PluginModeEnabled.Peek());
+        var pending = store.Pending.Peek();
+        Assert.NotNull(pending);
+        Assert.Contains("性能损耗", pending!.Message);
+        Assert.Equal("仍然启用", pending.ConfirmLabel);
+
+        store.ConfirmPending();
+        Assert.Null(store.Pending.Peek());
+        Assert.True(store.PluginModeEnabled.Peek());
+
+        store.SetPluginPetEnabled(true);
+        store.SetPluginThemeTransparencyEnabled(true);
+        Assert.True(store.PluginPetEnabled.Peek());
+        Assert.True(store.PluginThemeTransparencyEnabled.Peek());
+        Assert.True(store.IsPluginPetActive);
+        Assert.True(store.IsPluginBackgroundActive);
+
+        store.SetPluginModeEnabled(false);
+        Assert.False(store.IsPluginPetActive);
+        Assert.False(store.IsPluginBackgroundActive);
+        // Individual toggles are retained; re-enabling master restores the active state.
+        Assert.True(store.PluginPetEnabled.Peek());
+        store.SetPluginModeEnabled(true);
+        Assert.True(store.IsPluginPetActive);
+        store.SetPluginThemeTransparencyEnabled(false);
+        store.SetPluginModeEnabled(false);
+        Assert.False(store.PluginThemeTransparencyEnabled.Peek());
+    }
+
+    [Fact]
+    public void PetThresholdTrigger_RunsBackgroundAnalysis_NotifiesAndOpensReport()
+    {
+        using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
+        var snapshot = DemoSnapshot(store);
+        store.SetPluginModeEnabled(true);
+        store.SetPluginPetEnabled(true);
+        Assert.True(store.SavePluginAiConfig("https://example.test/v1/chat/completions", "k", "fake-model"));
+        store.SetPluginAiCpuThreshold(30);
+        store.SetPluginAiMemoryThreshold(30);
+        store.SetPluginAiCooldownSeconds(10);
+
+        int calls = 0;
+        store.PluginAnalysisRunner = (_, _, _) =>
+        {
+            calls++;
+            return Ok("建议优先检查高占用进程，并关闭不必要的后台程序。");
+        };
+
+        Assert.True(store.EvaluatePluginThresholds(snapshot, 1_000));
+        Assert.Equal(1, calls);
+        var latest = store.PluginLatestAnalysis.Peek();
+        Assert.NotNull(latest);
+        Assert.Contains("高占用进程", latest!.Content);
+        Assert.Contains("CPU", latest.TriggerSummary);
+        Assert.Contains("阈值", latest.TriggerSummary);
+        Assert.Equal("fake-model", latest.Model);
+        Assert.True(store.PluginPetUnread.Peek());
+        Assert.False(store.PluginAnalysisBusy.Peek());
+        Assert.Contains("主人", store.PluginPetSpeech.Peek()!);
+        Assert.Contains("看板娘发来分析结果", store.NoticeText.Peek()!);
+        Assert.Contains("分析完成", store.PluginAiStatus.Peek()!);
+
+        // Still-high spike is latched; recovery re-arms, cooldown blocks an immediate re-trigger.
+        Assert.False(store.EvaluatePluginThresholds(snapshot, 2_000));
+        Assert.Equal(1, calls);
+        var calm = snapshot with { CpuPercent = 10, MemoryPercent = 10 };
+        Assert.False(store.EvaluatePluginThresholds(calm, 3_000));
+        Assert.False(store.EvaluatePluginThresholds(snapshot, 4_000));
+        Assert.Equal(1, calls);
+        Assert.True(store.EvaluatePluginThresholds(snapshot, 12_000));
+        Assert.Equal(2, calls);
+
+        // Manual analysis bypasses the threshold latch.
+        store.ManualPluginAnalysis();
+        Assert.Equal(3, calls);
+
+        int beforeShow = store.ShowWindowRequests;
+        store.OpenPluginAnalysis();
+        Assert.True(store.PluginAnalysisOpen.Peek());
+        Assert.False(store.PluginPetUnread.Peek());
+        Assert.True(store.ShowWindowRequests > beforeShow);
+        store.ClosePluginAnalysis();
+        Assert.False(store.PluginAnalysisOpen.Peek());
+        store.OpenPluginAnalysis();
+        Assert.True(store.PluginAnalysisOpen.Peek());
+        store.ClosePluginAnalysis();
+
+        // Failure is reported without replacing the last successful report.
+        store.PluginAnalysisRunner = (_, _, _) => Task.FromResult(new PluginAiResponse(false, "", "quota exceeded", "fake-model"));
+        store.ManualPluginAnalysis();
+        Assert.Equal(latest.Content, store.PluginLatestAnalysis.Peek()!.Content);
+        Assert.Contains("quota exceeded", store.PluginAiStatus.Peek()!);
+        Assert.Contains("AI 分析失败", store.NoticeText.Peek()!);
+    }
+
+    [Fact]
+    public void PetPlacement_DefaultsBottomRight_AndClampsSavedPositions()
+    {
+        var work = new DesktopRect(0, 0, 1920, 1040);
+        var origin = PluginPetPlacement.Resolve(work, 1.0, double.NaN, double.NaN, 300, 340);
+        Assert.Equal(1920f - 24f - 300f, origin.X, 3);
+        Assert.Equal(1040f - 24f - 340f, origin.Y, 3);
+
+        var scaled = PluginPetPlacement.Resolve(new DesktopRect(0, 0, 3840, 2080), 2.0, double.NaN, double.NaN, 300, 340);
+        Assert.Equal(1920f - 24f - 300f, scaled.X, 3);
+        Assert.Equal(1040f - 24f - 340f, scaled.Y, 3);
+
+        var saved = PluginPetPlacement.Resolve(work, 1.0, 420.5, 180.25, 300, 340);
+        Assert.Equal(420.5f, saved.X, 3);
+        Assert.Equal(180.25f, saved.Y, 3);
+
+        var clamped = PluginPetPlacement.Resolve(work, 1.0, 99_999, -99_999, 300, 340);
+        Assert.Equal(1920f - 24f - 300f, clamped.X, 3);
+        Assert.Equal(24f, clamped.Y, 3);
+
+        var leftMonitor = new DesktopRect(-1920, 0, 0, 1040);
+        var leftOrigin = PluginPetPlacement.Resolve(leftMonitor, 1.0, double.NaN, double.NaN, 300, 340);
+        Assert.Equal(-24f - 300f, leftOrigin.X, 3);
+        Assert.Equal(1040f - 24f - 340f, leftOrigin.Y, 3);
+
+        var invalidScale = PluginPetPlacement.Resolve(work, 0, 100, 200, 300, 340);
+        Assert.Equal(100f, invalidScale.X, 3);
+        Assert.Equal(200f, invalidScale.Y, 3);
+    }
+
+    [Fact]
+    public void PluginBackground_OpacityAppliedForClassicAndGlassThemes()
+    {
+        using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
+        using var session = HeadlessSession.Start(store, AwamPage.Processes, light: true, frames: 4);
+        Assert.Null(session.FindById("app-bg-layer"));
+
+        store.SetPluginModeEnabled(true);
+        store.SetPluginThemeTransparencyEnabled(true);
+        store.SetPluginThemeBackgroundOpacity(0.55);
+        session.Settle(2);
+        var layer = session.FindById("app-bg-layer");
+        Assert.NotNull(layer);
+        Assert.Contains("opacity:0.55", layer!.InlineStyle ?? "");
+        Assert.NotNull(session.FindById("app-bg-fill"));
+        Assert.Equal(0, session.ErrorCount);
+
+        store.SetPluginThemeBackgroundOpacity(1.0);
+        session.Settle(2);
+        Assert.Contains("opacity:1", session.FindById("app-bg-layer")!.InlineStyle ?? "");
+
+        store.SetTheme(AppTheme.GlassAurora);
+        store.SetPluginThemeBackgroundOpacity(0.4);
+        session.Settle(2);
+        Assert.Contains("opacity:0.4", session.FindById("app-bg-layer")!.InlineStyle ?? "");
+
+        store.SetPluginThemeTransparencyEnabled(false);
+        session.Settle(2);
+        var glassLayer = session.FindById("app-bg-layer");
+        Assert.NotNull(glassLayer);
+        Assert.DoesNotContain("opacity", glassLayer!.InlineStyle ?? "");
+        store.SetTheme(AppTheme.ClassicLight);
+        session.Settle(2);
+        Assert.Null(session.FindById("app-bg-layer"));
+        Assert.Equal(0, session.ErrorCount);
+    }
+
+    [Fact]
+    public void PluginPage_Ui_WarningConfirmationControlsAndReportInteraction()
+    {
+        using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
+        store.PluginAnalysisRunner = (_, _, _) => Ok("建议关闭不必要的后台程序，并观察 CPU 是否回落。");
+        using var session = HeadlessSession.Start(store, AwamPage.Plugins, light: true, frames: 6);
+        Assert.Equal(0, session.ErrorCount);
+        Assert.NotNull(session.FindById("plugin-mode-warning"));
+        Assert.NotNull(session.FindById("nav-plugins"));
+        Assert.NotNull(session.FindById("plugin-mode-toggle"));
+        Assert.NotNull(session.FindById("plugin-pet-locked"));
+        Assert.NotNull(session.FindById("plugin-theme-locked"));
+        Assert.Contains(session.Descendants(), e => e.TextContent?.Contains("性能损耗") == true);
+
+        store.RequestPluginMode(true);
+        session.Settle(2);
+        Assert.NotNull(session.FindById("modal-confirm"));
+        Assert.Contains(session.Descendants(), e => e.TextContent?.Contains("性能损耗") == true);
+        session.Click(session.FindById("modal-confirm")!);
+        session.Settle(3);
+        Assert.True(store.PluginModeEnabled.Peek());
+        Assert.Null(session.FindById("plugin-pet-locked"));
+        Assert.NotNull(session.FindById("plugin-pet-toggle"));
+        Assert.NotNull(session.FindById("plugin-theme-transparency-toggle"));
+        Assert.NotNull(session.FindById("plugin-ai-endpoint"));
+        Assert.NotNull(session.FindById("plugin-ai-key"));
+        Assert.NotNull(session.FindById("plugin-ai-model"));
+        Assert.NotNull(session.FindById("plugin-ai-cpu-threshold"));
+        Assert.NotNull(session.FindById("plugin-ai-memory-threshold"));
+        Assert.NotNull(session.FindById("plugin-ai-cooldown"));
+        Assert.NotNull(session.FindById("plugin-theme-bg-opacity"));
+
+        session.Click(session.FindById("plugin-ai-save")!);
+        session.Settle(2);
+        Assert.Contains("AI 配置已保存", store.NoticeText.Peek()!);
+
+        store.SetPluginPetEnabled(true);
+        session.Settle(2);
+        session.Click(session.FindById("plugin-analyze-now")!);
+        session.Settle(3);
+        Assert.NotNull(store.PluginLatestAnalysis.Peek());
+        Assert.NotNull(session.FindById("plugin-latest-analysis"));
+
+        session.Click(session.FindById("plugin-open-latest")!);
+        session.Settle(2);
+        Assert.True(store.PluginAnalysisOpen.Peek());
+        Assert.NotNull(session.FindById("plugin-analysis-modal"));
+        Assert.Contains("建议关闭", session.FindById("plugin-analysis-content")!.TextContent ?? "");
+        session.Click(session.FindById("plugin-analysis-close")!);
+        session.Settle(2);
+        Assert.False(store.PluginAnalysisOpen.Peek());
+        Assert.Null(session.FindById("plugin-analysis-modal"));
+        Assert.Equal(0, session.ErrorCount);
+    }
+
+    [Fact]
+    public void PluginPetPreview_RendersHeadlessLightAndDark()
+    {
+        foreach (bool light in new[] { true, false })
+        {
+            using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
+            store.PluginModeEnabled.Value = true;
+            store.PluginPetEnabled.Value = true;
+            store.PluginPetSpeech.Value = Loc.T("主人，CPU 91% 已超过阈值，我已在后台悄悄分析完成～");
+            store.PluginPetUnread.Value = true;
+            store.PluginLatestAnalysis.Value = new PluginAnalysisRecord("建议检查高占用进程。", Loc.T("CPU 91.2%（阈值 85%）"), "gpt-4o-mini", DateTimeOffset.Now, true);
+            using var session = HeadlessSession.Start(store, AwamPage.Processes, light, frames: 5, pluginPet: true);
+            Assert.Equal(0, session.ErrorCount);
+            Assert.NotNull(session.FindById("plugin-pet-view"));
+            Assert.NotNull(session.FindById("plugin-pet-bubble"));
+            Assert.NotNull(session.FindById("plugin-pet-status"));
+            Assert.NotNull(session.Window.Framebuffer);
+        }
+    }
+
+    [Fact]
+    public void PluginLocalization_ActivePagePetAndReport_HaveNoMissingKeys()
+    {
+        try
+        {
+            foreach (var language in new[] { AppLanguage.English, AppLanguage.Korean })
+            {
+                Loc.Set(language);
+                Localizer.ClearMissingKeys();
+                using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
+                store.SetPluginModeEnabled(true);
+                store.SetPluginPetEnabled(true);
+                store.SetPluginThemeTransparencyEnabled(true);
+                store.SavePluginAiConfig("https://example.test/v1/chat/completions", "k", "m");
+                store.SetPluginAiCpuThreshold(50);
+                store.SetPluginAiMemoryThreshold(50);
+                store.SetPluginAiCooldownSeconds(30);
+                store.SetPluginThemeBackgroundOpacity(0.6);
+                store.RequestPluginMode(true); // already enabled; also exercises warning/dialog table paths below
+                store.PluginAnalysisRunner = (_, _, _) => Ok("Check top CPU consumers and retry.");
+                store.ManualPluginAnalysis();
+                Assert.NotNull(store.PluginLatestAnalysis.Peek());
+                using (store)
+                {
+                    using var session = HeadlessSession.Start(store, AwamPage.Plugins, light: true, frames: 5);
+                    Assert.Equal(0, session.ErrorCount);
+                    store.OpenPluginAnalysis();
+                    session.Settle(2);
+                    Assert.NotNull(session.FindById("plugin-analysis-modal"));
+                }
+                using var petStore = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
+                petStore.PluginModeEnabled.Value = true;
+                petStore.PluginPetEnabled.Value = true;
+                petStore.PluginPetSpeech.Value = Loc.T("看板娘正在分析中，请稍候。");
+                using var petSession = HeadlessSession.Start(petStore, AwamPage.Processes, light: true, frames: 4, pluginPet: true);
+                Assert.Equal(0, petSession.ErrorCount);
+                Assert.Empty(Localizer.MissingKeys);
+            }
+        }
+        finally
+        {
+            Loc.Set(AppLanguage.ZhHans);
+        }
+    }
+}
