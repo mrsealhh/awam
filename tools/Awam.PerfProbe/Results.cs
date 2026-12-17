@@ -60,6 +60,11 @@ internal sealed class RunResult
     public int StressAcks { get; set; }
     public int StressIntervalAcks { get; set; }
     public int StressAppIntervalMs { get; set; }
+    public bool VisibleRequested { get; set; }
+    public bool GpuCountersAvailable { get; set; }
+    public string GpuCountersReason { get; set; } = "";
+    public List<FrameSample> Frames { get; set; } = [];
+    public List<NavigationAck> NavigationAcks { get; set; } = [];
 }
 
 internal sealed class Sample
@@ -87,6 +92,7 @@ internal sealed class ProcessMetric
     public string Name { get; set; } = "";
     public double CpuTotalMs { get; set; }
     public double CpuPercent { get; set; }
+    public double GpuPercent { get; set; }
     public long PrivateBytes { get; set; }
     public long WorkingSetBytes { get; set; }
     public long PeakWorkingSetBytes { get; set; }
@@ -106,6 +112,33 @@ internal sealed class SystemSample
     public ProcessMetric[] ProcessTree { get; set; } = [];
 }
 
+internal sealed class FrameSample
+{
+    public DateTimeOffset TimestampUtc { get; set; }
+    public long Number { get; set; }
+    public bool Visible { get; set; }
+    public bool Rendered { get; set; }
+    public double BuildMs { get; set; }
+    public double PaintMs { get; set; }
+    public double LayoutMs { get; set; }
+    public double StyleMs { get; set; }
+    public double RasterMs { get; set; }
+    public double TotalMs { get; set; }
+    public long DroppedFrames { get; set; }
+}
+
+internal sealed class NavigationAck
+{
+    public long Id { get; set; }
+    public string Page { get; set; } = "";
+    public DateTimeOffset TimestampUtc { get; set; }
+    public double DispatchMs { get; set; }
+    public double RenderMs { get; set; }
+    public double TotalMs { get; set; }
+    public bool Rendered { get; set; }
+    public bool TimedOut { get; set; }
+}
+
 internal sealed class MissingMetric
 {
     public bool Available { get; set; }
@@ -114,7 +147,7 @@ internal sealed class MissingMetric
 
 internal sealed class AggregateReport
 {
-    public string ProbeVersion { get; set; } = "0.1.0";
+    public string ProbeVersion { get; set; } = "0.2.0";
     public string Mode { get; set; } = "";
     public DateTimeOffset GeneratedAtUtc { get; set; }
     public string Machine { get; set; } = "";
@@ -124,6 +157,7 @@ internal sealed class AggregateReport
     public List<RunResult> Runs { get; set; } = [];
     public MissingMetric Wgc { get; set; } = new();
     public MissingMetric GpuCounters { get; set; } = new();
+    public MissingMetric GpuFrameCost { get; set; } = new();
 }
 
 internal static class JsonOptions

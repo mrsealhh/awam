@@ -51,7 +51,7 @@ internal static class Program
         string outDir = Path.GetFullPath(options.Get("--out", Path.Combine("artifacts", "perf-probe", DateTime.Now.ToString("yyyy-MM-dd-HHmmss", CultureInfo.InvariantCulture))));
         var run = RunScenario(exe, options.Get("--label", Path.GetFileNameWithoutExtension(exe)), outDir,
             options.Number("--seconds", 30, 1, 3600), (int)options.Number("--warmup", 5, 0, 300),
-            (int)options.Number("--interval-ms", 1000, 250, 10000), options.Flag("--demo"), options.Flag("--gpu"));
+            (int)options.Number("--interval-ms", 1000, 250, 10000), options.Flag("--demo"), options.Flag("--gpu"), options.Flag("--visible"));
         WriteAggregateReport(outDir, [run], "collect");
         Console.WriteLine($"Captured {run.Samples.Count} app samples (pipe snapshots: {run.PipeSnapshots}). Report: {Path.Combine(outDir, "report.html")}");
         return 0;
@@ -74,7 +74,7 @@ internal static class Program
             foreach (string side in sides)
             {
                 string path = side == "base" ? baseExe : candidateExe;
-                var run = RunScenario(path, side, Path.Combine(outDir, $"pair-{pair:00}-{side}"), seconds, warmup, interval, options.Flag("--demo"), options.Flag("--gpu"));
+                var run = RunScenario(path, side, Path.Combine(outDir, $"pair-{pair:00}-{side}"), seconds, warmup, interval, options.Flag("--demo"), options.Flag("--gpu"), options.Flag("--visible"));
                 run.Pair = pair;
                 run.Side = side;
                 runs.Add(run);
@@ -94,13 +94,13 @@ internal static class Program
         var plan = new StressPlan { CycleMs = cycleMs, AppIntervalMs = appIntervalMs };
         var run = RunScenario(exe, options.Get("--label", "stress-" + Path.GetFileNameWithoutExtension(exe)), outDir,
             options.Number("--seconds", 30, 1, 3600), (int)options.Number("--warmup", 2, 0, 300),
-            (int)options.Number("--interval-ms", 1000, 250, 10000), options.Flag("--demo"), options.Flag("--gpu"), plan);
+            (int)options.Number("--interval-ms", 1000, 250, 10000), options.Flag("--demo"), options.Flag("--gpu"), options.Flag("--visible"), plan);
         WriteAggregateReport(outDir, [run], "stress");
         Console.WriteLine($"Stress complete: {run.StressCommandsSent} navigation commands sent, {run.StressAcks} acknowledged, {run.Samples.Count} app samples. Report: {Path.Combine(outDir, "report.html")}");
         return 0;
     }
 
-    static RunResult RunScenario(string exe, string label, string outDir, double seconds, int warmup, int intervalMs, bool demo, bool gpu, StressPlan? stress = null)
+    static RunResult RunScenario(string exe, string label, string outDir, double seconds, int warmup, int intervalMs, bool demo, bool gpu, bool visible, StressPlan? stress = null)
     {
         if (!File.Exists(exe)) throw new FileNotFoundException("AWAM executable not found.", exe);
         Directory.CreateDirectory(outDir);
@@ -111,7 +111,7 @@ internal static class Program
         string pref = "language=en\nlight=false\nreduceMotion=true\nautoUpdate=false\nallowPrerelease=false\nbackgroundLowPower=false\nstartHidden=false\ncloseToTray=false\n";
         File.WriteAllText(Path.Combine(profile, "preferences.txt"), pref, new UTF8Encoding(false));
         using var pipe = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
-        string args = $"--perf-probe-pipe {Quote(pipeName)} --perf-probe-id {Quote(id)} --perf-probe-profile {Quote(profile)} {(demo ? "--perf-probe-demo" : "")} --no-history --software{(gpu ? " --gpu" : "")}";
+        string args = $"--perf-probe-pipe {Quote(pipeName)} --perf-probe-id {Quote(id)} --perf-probe-profile {Quote(profile)} {(demo ? "--perf-probe-demo" : "")}{(visible ? " --perf-probe-visible" : "")} --no-history --software{(gpu ? " --gpu" : "")}";
         var psi = new ProcessStartInfo(exe, args)
         {
             WorkingDirectory = Path.GetDirectoryName(exe)!,
@@ -143,6 +143,8 @@ internal static class Program
         int intervalAcks = 0;
         var pipeEvents = new List<string>();
         var pipeSamples = new List<Sample>();
+        var pipeFrames = new List<FrameSample>();
+        var pipeNavAcks = new List<NavigationAck>();
         var pipeGate = new object();
         using var pipeFile = new StreamWriter(Path.Combine(outDir, "pipe.jsonl"), false, new UTF8Encoding(false)) { AutoFlush = true };
         Task pipePump = Task.Run(() =>
@@ -163,13 +165,26 @@ internal static class Program
                             var sample = ParseSample(root);
                             lock (pipeGate) { pipeSnapshots++; pipeSamples.Add(sample); }
                         }
-                        else
+                        else if (type == "frame")
                         {
-                            string name = type == "scenario" ? GetString(root, "name") : "";
+                            var frame = ParseFrame(root);
+                            lock (pipeGate) pipeFrames.Add(frame);
+                        }
+                        else if (type == "navigate-ack")
+                        {
+                            var ack = ParseNavigationAck(root);
                             lock (pipeGate)
                             {
-                                if (type == "scenario" && name.StartsWith("page:", StringComparison.Ordinal)) stressAcks++;
-                                else if (type == "interval-ack") intervalAcks++;
+                                pipeNavAcks.Add(ack);
+                                if (!ack.TimedOut) stressAcks++;
+                                if (pipeEvents.Count < 200) pipeEvents.Add(line);
+                            }
+                        }
+                        else
+                        {
+                            lock (pipeGate)
+                            {
+                                if (type == "interval-ack") intervalAcks++;
                                 if (pipeEvents.Count < 200) pipeEvents.Add(line);
                             }
                         }
@@ -195,13 +210,19 @@ internal static class Program
             WarmupSeconds = warmup,
             Samples = [],
             SystemSamples = [],
+            VisibleRequested = visible,
         };
         using var tree = new ProcessTreeSampler(process.Id);
+        using var gpuSampler = new PdhGpuSampler();
+        var gpuByPid = new Dictionary<int, double>();
+        run.GpuCountersAvailable = gpuSampler.IsAvailable;
+        run.GpuCountersReason = gpuSampler.Reason;
         SystemMetrics.Reset();
         var deadline = DateTimeOffset.UtcNow.AddSeconds(warmup + seconds);
         var nextTree = DateTimeOffset.MinValue;
         var nextNavigate = DateTimeOffset.UtcNow;
         int pageIndex = 0;
+        long navId = 0;
         if (stress is not null)
         {
             run.StressAppIntervalMs = stress.AppIntervalMs;
@@ -212,6 +233,8 @@ internal static class Program
             if (DateTimeOffset.UtcNow >= nextTree)
             {
                 var processes = tree.Sample();
+                if (gpuSampler.IsAvailable) _ = gpuSampler.Sample(gpuByPid, out _);
+                foreach (var proc in processes) proc.GpuPercent = gpuByPid.TryGetValue(proc.ProcessId, out double gpuValue) ? gpuValue : 0;
                 run.Metrics = processes;
                 var system = SystemMetrics.Read();
                 system.ProcessTree = processes;
@@ -224,7 +247,8 @@ internal static class Program
             if (stress is not null && DateTimeOffset.UtcNow >= nextNavigate)
             {
                 string page = stress.Pages[pageIndex++ % stress.Pages.Length];
-                try { writer.WriteLine("{\"command\":\"navigate\",\"page\":\"" + page + "\"}"); run.StressCommandsSent++; } catch { }
+                long currentNavId = ++navId;
+                try { writer.WriteLine("{\"command\":\"navigate\",\"id\":" + currentNavId.ToString(CultureInfo.InvariantCulture) + ",\"page\":\"" + page + "\"}"); run.StressCommandsSent++; } catch { }
                 nextNavigate = DateTimeOffset.UtcNow.AddMilliseconds(stress.CycleMs);
             }
             Thread.Sleep(stress is null ? 100 : 25);
@@ -249,13 +273,22 @@ internal static class Program
         run.StandardError = stderr.GetAwaiter().GetResult();
         try { pipePump.Wait(1500); } catch { }
         Sample[] allSamples;
-        lock (pipeGate) allSamples = pipeSamples.ToArray();
+        FrameSample[] allFrames;
+        NavigationAck[] allNavAcks;
+        lock (pipeGate)
+        {
+            allSamples = pipeSamples.ToArray();
+            allFrames = pipeFrames.ToArray();
+            allNavAcks = pipeNavAcks.ToArray();
+        }
         var warmupEnd = run.StartedAtUtc.AddSeconds(warmup);
         run.PipeSnapshots = pipeSnapshots;
         run.StressAcks = stressAcks;
         run.StressIntervalAcks = intervalAcks;
         run.PipeEvents = pipeEvents.ToArray();
         run.Samples = allSamples.Where(s => s.TimestampUtc >= warmupEnd).OrderBy(s => s.Sequence).ToList();
+        run.Frames = allFrames.Where(f => f.TimestampUtc >= warmupEnd).OrderBy(f => f.Number).ToList();
+        run.NavigationAcks = allNavAcks.ToList();
         File.WriteAllLines(Path.Combine(outDir, "samples.jsonl"), allSamples.OrderBy(s => s.Sequence).Select(s => JsonSerializer.Serialize(s)), new UTF8Encoding(false));
         File.WriteAllText(Path.Combine(outDir, "run.json"), JsonSerializer.Serialize(run, JsonOptions.Indented), new UTF8Encoding(false));
         return run;
@@ -285,6 +318,42 @@ internal static class Program
         };
     }
 
+    static FrameSample ParseFrame(JsonElement root)
+    {
+        DateTimeOffset ts = DateTimeOffset.TryParse(GetString(root, "timestampUtc"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed) ? parsed : DateTimeOffset.UtcNow;
+        return new FrameSample
+        {
+            TimestampUtc = ts,
+            Number = GetLong(root, "number"),
+            Visible = GetBool(root, "visible"),
+            Rendered = GetBool(root, "rendered"),
+            BuildMs = GetDouble(root, "buildMs"),
+            PaintMs = GetDouble(root, "paintMs"),
+            LayoutMs = GetDouble(root, "layoutMs"),
+            StyleMs = GetDouble(root, "styleMs"),
+            RasterMs = GetDouble(root, "rasterMs"),
+            TotalMs = GetDouble(root, "totalMs"),
+            DroppedFrames = GetLong(root, "droppedFrames"),
+        };
+    }
+
+    static NavigationAck ParseNavigationAck(JsonElement root)
+    {
+        DateTimeOffset ts = DateTimeOffset.TryParse(GetString(root, "utc"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed) ? parsed : DateTimeOffset.UtcNow;
+        return new NavigationAck
+        {
+            Id = GetLong(root, "id"),
+            Page = GetString(root, "page"),
+            TimestampUtc = ts,
+            DispatchMs = GetDouble(root, "dispatchMs"),
+            RenderMs = GetDouble(root, "renderMs"),
+            TotalMs = GetDouble(root, "totalMs"),
+            Rendered = GetBool(root, "rendered"),
+            TimedOut = GetBool(root, "timedOut"),
+        };
+    }
+
+    static bool GetBool(JsonElement root, string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
     static string GetString(JsonElement root, string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
     static long GetLong(JsonElement root, string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out long n) ? n : 0;
     static double GetDouble(JsonElement root, string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out double d) ? d : 0;
@@ -292,8 +361,13 @@ internal static class Program
     static void WriteAggregateReport(string outDir, List<RunResult> runs, string mode)
     {
         Directory.CreateDirectory(outDir);
+        bool gpuAvailable = runs.Any(r => r.GpuCountersAvailable);
+        string gpuReason = runs.FirstOrDefault(r => r.GpuCountersAvailable)?.GpuCountersReason is { Length: > 0 } okReason
+            ? okReason
+            : (runs.FirstOrDefault(r => r.GpuCountersReason.Length > 0)?.GpuCountersReason ?? "GPU engine counters unavailable.");
         var report = new AggregateReport
         {
+            ProbeVersion = "0.2.0",
             Mode = mode,
             GeneratedAtUtc = DateTimeOffset.UtcNow,
             Machine = Environment.MachineName,
@@ -301,8 +375,9 @@ internal static class Program
             OsArchitecture = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture.ToString(),
             ProcessorCount = Environment.ProcessorCount,
             Runs = runs,
-            Wgc = new MissingMetric { Available = false, Reason = "WGC/D3D frame timing (FPS, frame P95, GPU frame cost) is not implemented in probe v1.0." },
-            GpuCounters = new MissingMetric { Available = false, Reason = "Per-process GPU engine counters are not collected by this probe; app snapshot gpuPercent is AWAM's own sampler value." },
+            Wgc = new MissingMetric { Available = false, Reason = "未接入外部 WGC/截屏抓帧；可见窗口的 FPS / Frame P95 来自 AWAM 进程内 AwAUI UIHost.FrameCompleted 帧遥测（--visible）。隐藏窗口不产生渲染帧。" },
+            GpuCounters = new MissingMetric { Available = gpuAvailable, Reason = gpuReason },
+            GpuFrameCost = new MissingMetric { Available = false, Reason = "GPU 硬件执行级单帧耗时未测（AwAUI 未暴露 GPU timestamp query）；报告提供 UI 帧工作耗时（Build/Paint/Layout/Raster/Total）与逐进程 GPU Engine 利用率。" },
         };
         File.WriteAllText(Path.Combine(outDir, "results.json"), JsonSerializer.Serialize(report, JsonOptions.Indented), new UTF8Encoding(false));
         File.WriteAllText(Path.Combine(outDir, "report.html"), HtmlReport.Build(report), new UTF8Encoding(false));
@@ -317,6 +392,16 @@ internal static class Program
             }
         }
         File.WriteAllLines(Path.Combine(outDir, "samples.csv"), csv, new UTF8Encoding(false));
+        var frameCsv = new List<string> { "run,pair,side,timestamp_utc,number,visible,rendered,build_ms,paint_ms,layout_ms,style_ms,raster_ms,total_ms,dropped_frames" };
+        foreach (var run in runs)
+            foreach (var f in run.Frames)
+                frameCsv.Add(string.Join(',', ProbeCsv.Escape(run.Label), run.Pair?.ToString(CultureInfo.InvariantCulture) ?? "", ProbeCsv.Escape(run.Side ?? ""), f.TimestampUtc.ToString("O", CultureInfo.InvariantCulture), f.Number.ToString(CultureInfo.InvariantCulture), f.Visible ? "1" : "0", f.Rendered ? "1" : "0", f.BuildMs.ToString("0.###", CultureInfo.InvariantCulture), f.PaintMs.ToString("0.###", CultureInfo.InvariantCulture), f.LayoutMs.ToString("0.###", CultureInfo.InvariantCulture), f.StyleMs.ToString("0.###", CultureInfo.InvariantCulture), f.RasterMs.ToString("0.###", CultureInfo.InvariantCulture), f.TotalMs.ToString("0.###", CultureInfo.InvariantCulture), f.DroppedFrames.ToString(CultureInfo.InvariantCulture)));
+        File.WriteAllLines(Path.Combine(outDir, "frames.csv"), frameCsv, new UTF8Encoding(false));
+        var navCsv = new List<string> { "run,pair,side,id,page,timestamp_utc,dispatch_ms,render_ms,total_ms,rendered,timed_out" };
+        foreach (var run in runs)
+            foreach (var n in run.NavigationAcks)
+                navCsv.Add(string.Join(',', ProbeCsv.Escape(run.Label), run.Pair?.ToString(CultureInfo.InvariantCulture) ?? "", ProbeCsv.Escape(run.Side ?? ""), n.Id.ToString(CultureInfo.InvariantCulture), ProbeCsv.Escape(n.Page), n.TimestampUtc.ToString("O", CultureInfo.InvariantCulture), n.DispatchMs.ToString("0.###", CultureInfo.InvariantCulture), n.RenderMs.ToString("0.###", CultureInfo.InvariantCulture), n.TotalMs.ToString("0.###", CultureInfo.InvariantCulture), n.Rendered ? "1" : "0", n.TimedOut ? "1" : "0"));
+        File.WriteAllLines(Path.Combine(outDir, "navigation.csv"), navCsv, new UTF8Encoding(false));
     }
 
     static string FindAwamExe()
@@ -334,14 +419,16 @@ internal static class Program
     static void PrintHelp()
     {
         Console.WriteLine("""
-            Awam.PerfProbe 0.1.0 (MIT)
-              collect [--exe PATH] [--out DIR] [--seconds N] [--warmup N] [--interval-ms N] [--demo] [--gpu]
-              stress  [--exe PATH] [--out DIR] [--seconds N] [--warmup N] [--cycle-ms N] [--app-interval-ms N] [--demo] [--gpu]
-              ab --base EXE --candidate EXE [--pairs N] [--seconds N] [--warmup N] [--out DIR] [--demo] [--gpu]
+            Awam.PerfProbe 0.2.0 (MIT)
+              collect [--exe PATH] [--out DIR] [--seconds N] [--warmup N] [--interval-ms N] [--demo] [--gpu] [--visible]
+              stress  [--exe PATH] [--out DIR] [--seconds N] [--warmup N] [--cycle-ms N] [--app-interval-ms N] [--demo] [--gpu] [--visible]
+              ab --base EXE --candidate EXE [--pairs N] [--seconds N] [--warmup N] [--out DIR] [--demo] [--gpu] [--visible]
             Collects startup wall time, AWAM app snapshot stream (opt-in named-pipe adapter),
-            target process-tree CPU/private bytes/working set/threads/handles, and system CPU/memory.
-            'stress' cycles hidden-window page navigation and sets AWAM sampling interval (500/1000/2000/5000 ms).
-            WGC/FPS/frame P95/GPU frame cost and per-process GPU engine counters are MISSING in v1.
+            target process-tree CPU/GPU/private bytes/working set/threads/handles, and system CPU/memory.
+            --visible shows the test window and records AwAUI host frame metrics (FPS, frame interval P95,
+            Build/Paint/Raster/Total ms) plus navigation dispatch/render latency; default hidden mode takes no focus.
+            'stress' cycles page navigation and sets AWAM sampling interval (500/1000/2000/5000 ms).
+            External WGC capture and GPU-hardware-only frame execution time remain unimplemented; they are marked missing.
             """);
     }
 }

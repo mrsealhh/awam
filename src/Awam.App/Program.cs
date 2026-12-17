@@ -26,13 +26,14 @@ public static class Program
         string? perfProbePipe = OptionValue(args, "--perf-probe-pipe");
         string? perfProbeId = OptionValue(args, "--perf-probe-id");
         bool perfProbeDemo = Array.IndexOf(args, "--perf-probe-demo") >= 0;
+        bool perfProbeVisible = Array.IndexOf(args, "--perf-probe-visible") >= 0;
         bool demo = perfProbePipe is null ? Array.IndexOf(args, "--demo") >= 0 : perfProbeDemo;
         bool noHistory = Array.IndexOf(args, "--no-history") >= 0 || perfProbePipe is not null;
         using var singleInstance = new SingleInstanceGuard(perfProbeId is null ? "Awam.SingleInstance.v1" : "Awam.SingleInstance.PerfProbe." + perfProbeId);
         if (!singleInstance.IsOwner) return 0;
         string? profilePath = perfProbePipe is null ? null : OptionValue(args, "--perf-probe-profile");
         var preferences = UserPreferences.Load(profilePath is null ? null : Path.Combine(profilePath, "preferences.txt"));
-        if (perfProbePipe is not null) preferences.StartHidden = true;
+        if (perfProbePipe is not null && !perfProbeVisible) preferences.StartHidden = true;
         if (OptionValue(args, "--lang") is { } langText && Localizer.TryParseLanguage(langText, out var language))
         {
             preferences.Language = language;
@@ -66,11 +67,12 @@ public static class Program
                 host.UseFluentTheme();
                 ArcDesign.Attach(host.Root, store);
                 store.AttachPlatform(ctx.Platform);
+                perfProbe?.AttachHost(host);
                 if (store.StartHidden.Peek())
                     ctx.Platform.Dispatcher.Post(() =>
                     {
                         if (perfProbe is null) store.ApplyStartupVisibility();
-                        else store.HostWindow?.Hide();
+                        else if (!perfProbeVisible) store.HostWindow?.Hide();
                     });
                 hosts.Add(host);
             });
@@ -99,6 +101,11 @@ internal sealed class AwamPerfProbeBridge : IDisposable
     readonly StreamWriter _writer;
     readonly Thread _thread;
     readonly object _writeGate = new();
+    readonly object _frameGate = new();
+    readonly FrameRecord[] _frameRing = new FrameRecord[4096];
+    readonly object _navGate = new();
+    readonly List<PendingNav> _pendingNavs = new();
+    int _frameHead, _frameCount;
     Timer? _pollTimer;
     AwamStore? _store;
     long _lastSequence;
@@ -127,19 +134,121 @@ internal sealed class AwamPerfProbeBridge : IDisposable
         _pollTimer = new Timer(_ => Poll(), null, 50, 50);
     }
 
+    public void AttachHost(UIHost host)
+    {
+        host.FrameCompleted += OnFrameCompleted;
+    }
+
+    void OnFrameCompleted(UIHost host)
+    {
+        try
+        {
+            HostFrameStatistics stats = host.LastFrame;
+            FrameTimings pipeline = stats.Pipeline;
+            var record = new FrameRecord
+            {
+                Timestamp = DateTimeOffset.UtcNow,
+                Ticks = Stopwatch.GetTimestamp(),
+                Number = stats.Frame,
+                Visible = _store?.HostWindow?.IsVisible == true,
+                Rendered = stats.Rendered,
+                BuildMs = stats.BuildMs,
+                RasterMs = stats.RasterMs,
+                TotalMs = stats.TotalMs,
+                PaintMs = pipeline.PaintMs,
+                LayoutMs = pipeline.LayoutMs,
+                StyleMs = pipeline.StyleMs,
+                DroppedFrames = host.DroppedFrames,
+            };
+            lock (_frameGate)
+            {
+                _frameRing[_frameHead] = record;
+                _frameHead = (_frameHead + 1) % _frameRing.Length;
+                if (_frameCount < _frameRing.Length) _frameCount++;
+            }
+        }
+        catch { }
+    }
+
     void Poll()
     {
         if (_stopping || _disposed || _store is null) return;
         try
         {
             MonitorSnapshot? snapshot = _store.Engine.LastSnapshot;
-            if (snapshot is null) return;
-            long previous = Interlocked.Exchange(ref _lastSequence, snapshot.Sequence);
-            if (previous == snapshot.Sequence) return;
-            _sawEngineSample = true;
-            WriteSnapshot(snapshot);
+            if (snapshot is not null)
+            {
+                long previous = Interlocked.Exchange(ref _lastSequence, snapshot.Sequence);
+                if (previous != snapshot.Sequence)
+                {
+                    _sawEngineSample = true;
+                    WriteSnapshot(snapshot);
+                }
+            }
         }
         catch (Exception ex) { try { WriteDiagnostic("poll error: " + ex.Message); } catch { } }
+        try { DrainFramesAndNavigation(); }
+        catch (Exception ex) { try { WriteDiagnostic("frame poll error: " + ex.Message); } catch { } }
+    }
+
+    void DrainFramesAndNavigation()
+    {
+        FrameRecord[] frames;
+        lock (_frameGate)
+        {
+            if (_frameCount == 0) frames = [];
+            else
+            {
+                frames = new FrameRecord[_frameCount];
+                int start = _frameCount == _frameRing.Length ? _frameHead : (_frameHead - _frameCount + _frameRing.Length) % _frameRing.Length;
+                for (int i = 0; i < _frameCount; i++) frames[i] = _frameRing[(start + i) % _frameRing.Length];
+                _frameHead = 0;
+                _frameCount = 0;
+            }
+        }
+        foreach (var frame in frames) WriteFrame(frame);
+
+        long now = Stopwatch.GetTimestamp();
+        var acks = new List<(PendingNav Nav, bool Rendered, bool TimedOut, long FrameTicks)>();
+        lock (_navGate)
+        {
+            for (int i = _pendingNavs.Count - 1; i >= 0; i--)
+            {
+                PendingNav nav = _pendingNavs[i];
+                if (nav.AppliedTicks == 0)
+                {
+                    if ((now - nav.RequestTicks) * 1000.0 / Stopwatch.Frequency > 5000)
+                    {
+                        acks.Add((nav, false, true, now));
+                        _pendingNavs.RemoveAt(i);
+                    }
+                    continue;
+                }
+                if (!nav.Visible)
+                {
+                    acks.Add((nav, false, false, nav.AppliedTicks));
+                    _pendingNavs.RemoveAt(i);
+                    continue;
+                }
+                long best = 0;
+                foreach (var frame in frames)
+                {
+                    if (!frame.Visible || !frame.Rendered || frame.Ticks < nav.AppliedTicks) continue;
+                    if (best == 0 || frame.Ticks < best) best = frame.Ticks;
+                }
+                if (best != 0)
+                {
+                    acks.Add((nav, true, false, best));
+                    _pendingNavs.RemoveAt(i);
+                }
+                else if ((now - nav.RequestTicks) * 1000.0 / Stopwatch.Frequency > 5000)
+                {
+                    acks.Add((nav, false, true, nav.AppliedTicks));
+                    _pendingNavs.RemoveAt(i);
+                }
+            }
+        }
+        foreach (var ack in acks) WriteNavigateAck(ack.Nav, ack.Rendered, ack.TimedOut, ack.FrameTicks);
     }
 
     void Loop()
@@ -172,15 +281,34 @@ internal sealed class AwamPerfProbeBridge : IDisposable
                     else if (command == "navigate" && doc.RootElement.TryGetProperty("page", out var pageValue))
                     {
                         string? pageName = pageValue.GetString();
+                        long navId = doc.RootElement.TryGetProperty("id", out var idValue) && idValue.TryGetInt64(out long parsedId) ? parsedId : 0;
                         if (Enum.TryParse<AwamPage>(pageName, ignoreCase: true, out var page))
                         {
                             var store = _store;
-                            if (store is null) WriteScenario("page:" + page);
+                            var nav = new PendingNav { Id = navId, Page = page.ToString(), RequestTicks = Stopwatch.GetTimestamp() };
+                            lock (_navGate) _pendingNavs.Add(nav);
+                            if (store is null)
+                            {
+                                nav.AppliedTicks = Stopwatch.GetTimestamp();
+                                nav.Visible = false;
+                                WriteScenario("page:" + page);
+                            }
                             else
                             {
                                 void ApplyPage()
                                 {
-                                    try { store.Navigate(page); WriteScenario("page:" + page); } catch { }
+                                    try
+                                    {
+                                        nav.Visible = store.HostWindow?.IsVisible == true;
+                                        nav.AppliedTicks = Stopwatch.GetTimestamp();
+                                        store.Navigate(page);
+                                        WriteScenario("page:" + page);
+                                    }
+                                    catch
+                                    {
+                                        nav.Visible = false;
+                                        nav.AppliedTicks = Stopwatch.GetTimestamp();
+                                    }
                                 }
                                 if (store.Dispatcher is { } dispatcher && !dispatcher.CheckAccess()) dispatcher.Post(ApplyPage);
                                 else ApplyPage();
@@ -270,6 +398,68 @@ internal sealed class AwamPerfProbeBridge : IDisposable
         writer.WriteString("type", "interval-ack"); writer.WriteNumber("milliseconds", interval);
         writer.WriteString("note", note);
     });
+
+    void WriteFrame(FrameRecord frame) => WriteJson(writer =>
+    {
+        writer.WriteString("type", "frame");
+        writer.WriteString("timestampUtc", frame.Timestamp.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
+        writer.WriteNumber("number", frame.Number);
+        writer.WriteBoolean("visible", frame.Visible);
+        writer.WriteBoolean("rendered", frame.Rendered);
+        writer.WriteNumber("buildMs", frame.BuildMs);
+        writer.WriteNumber("paintMs", frame.PaintMs);
+        writer.WriteNumber("layoutMs", frame.LayoutMs);
+        writer.WriteNumber("styleMs", frame.StyleMs);
+        writer.WriteNumber("rasterMs", frame.RasterMs);
+        writer.WriteNumber("totalMs", frame.TotalMs);
+        writer.WriteNumber("droppedFrames", frame.DroppedFrames);
+    });
+
+    void WriteNavigateAck(PendingNav nav, bool rendered, bool timedOut, long frameTicks)
+    {
+        double dispatchMs = nav.AppliedTicks > 0 ? Math.Max(0, (nav.AppliedTicks - nav.RequestTicks) * 1000.0 / Stopwatch.Frequency) : 0;
+        double renderMs = rendered && frameTicks >= nav.AppliedTicks ? Math.Max(0, (frameTicks - nav.AppliedTicks) * 1000.0 / Stopwatch.Frequency) : 0;
+        double totalMs = rendered ? Math.Max(0, (frameTicks - nav.RequestTicks) * 1000.0 / Stopwatch.Frequency) : dispatchMs;
+        WriteJson(writer =>
+        {
+            writer.WriteString("type", "navigate-ack");
+            writer.WriteNumber("id", nav.Id);
+            writer.WriteString("page", nav.Page);
+            writer.WriteString("utc", DateTimeOffset.UtcNow.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
+            writer.WriteNumber("dispatchMs", dispatchMs);
+            writer.WriteNumber("renderMs", renderMs);
+            writer.WriteNumber("totalMs", totalMs);
+            writer.WriteBoolean("rendered", rendered);
+            writer.WriteBoolean("timedOut", timedOut);
+            writer.WriteBoolean("visible", nav.Visible);
+        });
+    }
+
+    struct FrameRecord
+    {
+        public DateTimeOffset Timestamp;
+        public long Ticks;
+        public long Number;
+        public bool Visible;
+        public bool Rendered;
+        public double BuildMs;
+        public double RasterMs;
+        public double TotalMs;
+        public double PaintMs;
+        public double LayoutMs;
+        public double StyleMs;
+        public long DroppedFrames;
+    }
+
+    sealed class PendingNav
+    {
+        long _appliedTicks;
+        public long Id;
+        public string Page = "";
+        public long RequestTicks;
+        public long AppliedTicks { get => Volatile.Read(ref _appliedTicks); set => Volatile.Write(ref _appliedTicks, value); }
+        public volatile bool Visible;
+    }
 
     void WriteJson(Action<Utf8JsonWriter> write)
     {

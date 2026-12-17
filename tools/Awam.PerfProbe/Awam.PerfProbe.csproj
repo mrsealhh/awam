@@ -3,7 +3,8 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>Awam.PerfProbe</RootNamespace>
     <AssemblyName>Awam.PerfProbe</AssemblyName>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsAotCompatible>true</IsAotCompatible>
     <NoWarn>$(NoWarn);IL2026;IL3050</NoWarn>
   </PropertyGroup>
