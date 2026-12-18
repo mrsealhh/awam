@@ -42,8 +42,10 @@ public static class Program
             initialTheme = dark ? AppTheme.ClassicDark : AppTheme.ClassicLight;
         bool trayCard = Has("--tray-card");
         bool trayMenu = Has("--tray-menu");
-        int width = Option("--width") is null && trayCard ? 448 : Option("--width") is null && trayMenu ? 460 : Dimension("--width", 1600);
-        int height = Option("--height") is null && trayCard ? 384 : Option("--height") is null && trayMenu ? 600 : Dimension("--height", 1000);
+        bool pluginPet = Has("--plugin-pet");
+        bool pluginDemo = Has("--plugin-demo");
+        int width = Option("--width") is null && pluginPet ? 300 : Option("--width") is null && trayCard ? 448 : Option("--width") is null && trayMenu ? 460 : Dimension("--width", 1600);
+        int height = Option("--height") is null && pluginPet ? 340 : Option("--height") is null && trayCard ? 384 : Option("--height") is null && trayMenu ? 600 : Dimension("--height", 1000);
         double scale = 1.0;
         int frames = Dimension("--frames", 6);
 
@@ -86,12 +88,88 @@ public static class Program
             store.BackgroundDim.Value = Math.Clamp(dimValue, 0, 0.85);
         if (Option("--select") is { } selectText && int.TryParse(selectText, out int pid)) store.SelectedPid.Value = pid;
         if (Option("--perf") is { } perfText && int.TryParse(perfText, out int device)) store.PerformanceDevice.Value = device;
+        if (pluginDemo)
+        {
+            store.PluginModeEnabled.Value = true;
+            store.PluginPetEnabled.Value = true;
+            store.PluginThemeTransparencyEnabled.Value = true;
+            store.PluginThemeBackgroundOpacity.Value = 0.65;
+            store.PluginAiAutoAnalyze.Value = true;
+            store.PluginAiCpuThreshold.Value = 85;
+            store.PluginAiMemoryThreshold.Value = 90;
+            store.PluginAiStatus.Value = Loc.T("自动分析已开启：性能指标超过阈值时会后台静默分析。");
+            store.PluginLatestAnalysis.Value = new PluginAnalysisRecord(
+                Loc.T("主人，检测到 CPU 占用超过设定阈值。建议先检查占用最高的几个进程；如果是持续高负载，可考虑降低采样频率或暂停不必要的后台程序。"),
+                Loc.T("CPU 91.2%（阈值 85%）"), "gpt-4o-mini", DateTimeOffset.Now, true);
+            store.PluginPetSpeech.Value = Loc.T("主人，CPU 91% 已超过阈值，我已在后台悄悄分析完成～");
+            store.PluginPetUnread.Value = true;
+            if (Has("--plugin-pet-dismissed")) store.PluginPetSessionDismissed.Value = true;
+            if (Has("--plugin-pet-closed")) store.PluginPetEnabled.Value = false;
+        }
+        if (pluginPet && !pluginDemo)
+        {
+            store.PluginModeEnabled.Value = true;
+            store.PluginPetEnabled.Value = true;
+            store.PluginPetSpeech.Value = Loc.T("主人好～我会在桌面自由游动，点我就能打开主页面，点气泡查看分析报告哦～");
+            if (Has("--plugin-pet-poke"))
+            {
+                store.PluginPetReaction.Value = "poke";
+                store.PluginPetSpeech.Value = Loc.T("咕噜咕噜～主人点到我啦！");
+            }
+            if (Has("--plugin-pet-menu")) store.PluginPetMenuOpen.Value = true;
+            if (Option("--plugin-pet-pose") is { } poseText && Enum.TryParse<PluginPetViewKind>(poseText, ignoreCase: true, out var petPose))
+            {
+                store.PluginPetPose.Value = petPose;
+                store.PluginPetMoodState.Value = petPose == PluginPetViewKind.Front ? PluginPetMood.Idle : PluginPetMood.Swim;
+                store.PluginPetMenuOpen.Value = false;
+            }
+            if (Has("--plugin-pet-quiet")) store.PluginPetBubbleVisible.Value = false;
+            if (Has("--plugin-pet-unread-badge"))
+            {
+                store.PluginPetUnread.Value = true;
+                store.PluginPetBubbleVisible.Value = false;
+            }
+            if (Option("--plugin-pet-clip") is { } clipText)
+            {
+                string clipName = clipText.ToLowerInvariant();
+                store.PluginPetPose.Value = PluginPetViewKind.Front;
+                store.PluginPetMoodState.Value = PluginPetMood.Idle;
+                store.PluginPetPlaying.Value = false;
+                store.PluginPetDragging.Value = false;
+                store.PluginAnalysisBusy.Value = false;
+                store.PluginPetReaction.Value = null;
+                switch (clipName)
+                {
+                    case "walk":
+                        store.PluginPetPose.Value = PluginPetViewKind.Left;
+                        store.PluginPetMoodState.Value = PluginPetMood.Swim;
+                        break;
+                    case "float":
+                        store.PluginPetMoodState.Value = PluginPetMood.Swim;
+                        break;
+                    case "wave":
+                        store.PluginPetReaction.Value = "poke";
+                        break;
+                    case "happy":
+                        store.PluginPetPlaying.Value = true;
+                        break;
+                    case "drag":
+                        store.PluginPetDragging.Value = true;
+                        break;
+                    case "think":
+                        store.PluginAnalysisBusy.Value = true;
+                        break;
+                }
+            }
+        }
 
-        Application application = trayCard
-            ? new AwamTrayCardPreviewApplication(store)
-            : trayMenu
-                ? new AwamTrayMenuPreviewApplication(store)
-                : new AwamDesktopApplication(store, autoStart: false);
+        Application application = pluginPet
+            ? new AwamPluginPetPreviewApplication(store)
+            : trayCard
+                ? new AwamTrayCardPreviewApplication(store)
+                : trayMenu
+                    ? new AwamTrayMenuPreviewApplication(store)
+                    : new AwamDesktopApplication(store, autoStart: false);
         var platform = new HeadlessPlatform { DefaultScale = scale };
         if (trayMenu) store.AttachPlatform(platform);
         var window = (HeadlessWindow)platform.CreateWindow(new WindowOptions

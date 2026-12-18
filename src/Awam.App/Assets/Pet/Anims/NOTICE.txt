@@ -1,0 +1,26 @@
+Awam desktop pet animated WebP clips
+====================================
+
+Source project: https://github.com/Bai-Cute/big-blue-fish-desktop-pet
+Source folder : code/BigBlueFish.Windows/assets/fish/compat/
+Upstream credit: animations from https://github.com/PC2005-cloud/dsh-pet
+License: MIT (see LICENSE.txt in this directory; Copyright (c) 2026 PC2005-cloud)
+Attribution: source project and PC2005-cloud/dsh-pet are credited in the Plugins page and project report.
+
+Files adapted (source compat/<Chinese action name>.webm -> Awam clip):
+- idle.webp  <- 待机呼吸休闲.webm  (0.0s..10.0s, 8 fps, 80 frames, loop)
+- walk.webp  <- 螃蟹走路.webm      (1.2s..7.8s, 10 fps, 66 frames, loop; faces left, mirrored at runtime for right movement)
+- float.webp <- 原地漂浮踏步.webm  (0.0s..10.0s, 8 fps, 80 frames, loop)
+- wave.webp  <- 点击回应-元气挥手.webm (2.5s..4.8s, 12 fps, 28 frames, play once)
+- happy.webp <- 点击回应-开心跃动.webm (3.2s..6.0s, 12 fps, 34 frames, play once)
+- drag.webp  <- 被鼠标拖拽悬空反馈.webm (0.4s..5.4s, 10 fps, 50 frames, loop)
+- think.webp <- 工作状态-思考冒泡.webm (0.0s..10.0s, 8 fps, 80 frames, loop)
+
+Processing performed by tools/build-pet-anims.py:
+- Extract frames with ffmpeg (imageio-ffmpeg) from the compat 640x360 source WebMs.
+- Chroma-key the black background to transparent straight-alpha RGBA.
+- Crop each clip to its union foreground box; scale all clips identically (0.625x) with premultiplied-alpha Lanczos filtering.
+- Composite every frame into a fixed 220x208 transparent cell, anchored bottom-center.
+- Encode one animated WebP per clip with libwebp_anim (lossy quality 72, alpha retained, per-clip loop count).
+
+Awam plays these embedded WebP animations through its own AwAUI Image pipeline; no WebView, GStreamer, or ffmpeg runtime is included in the application.

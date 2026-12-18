@@ -47,6 +47,7 @@ public static class UiIcons
     public static SvgDocument Pause { get; } = Stroke("<path d=\"M9 5v14M15 5v14\"/>");
     public static SvgDocument Play { get; } = Fill("<path d=\"M7 4l13 8-13 8z\"/>");
     public static SvgDocument Leaf { get; } = Stroke("<path d=\"M20 4c-8 0-16 4-16 12 0 2 2 4 4 4 8 0 12-8 12-16zM4 20l8-8\"/>");
+    public static SvgDocument Plugin { get; } = Stroke("<path d=\"M9 4h6v3.2a1.8 1.8 0 1 0 3.6 0H20v5.2a1.8 1.8 0 1 0 0 3.6V20h-5.4a1.8 1.8 0 1 0-3.6 0H4v-5.2a1.8 1.8 0 1 0 0-3.6V8.2h3.2V4z\"/>");
     public static SvgDocument Maximize { get; } = Stroke("<rect x=\"5\" y=\"5\" width=\"14\" height=\"14\" rx=\"1\"/>");
     public static SvgDocument Restore { get; } = Stroke("<rect x=\"5\" y=\"9\" width=\"10\" height=\"10\" rx=\"1\"/><path d=\"M9 5h10v10\"/>");
     public static SvgDocument Download { get; } = Stroke("<path d=\"M12 3v13M7 11l5 5 5-5M5 20h14\"/>");

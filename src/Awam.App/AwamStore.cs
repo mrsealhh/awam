@@ -79,6 +79,21 @@ public sealed class AwamStore : IDisposable
     IDesktopWidgetHost? _desktopWidgetHost;
     public double DesktopWidgetX { get; private set; } = double.NaN;
     public double DesktopWidgetY { get; private set; } = double.NaN;
+    IPluginPetHost? _pluginPetHost;
+    readonly PerformanceThresholdMonitor _pluginThresholdMonitor = new();
+    int _pluginAnalyzingFlag;
+    int _pluginRunVersion;
+    Timer? _pluginPetReactionTimer;
+    Timer? _pluginPetBubbleTimer;
+    int _pluginPetBubbleVersion;
+    bool _pluginPetHovered;
+    int _pluginPetReactionVersion;
+    int _pluginPetReactionIndex;
+    int _pluginPetAnticIndex;
+    /// <summary>Optional AI transport override used by tests to complete analyses without network access.</summary>
+    internal Func<PluginAiConfig, MonitorSnapshot, PerformanceTrigger?, Task<PluginAiResponse>>? PluginAnalysisRunner { get; set; }
+    public double PluginPetX { get; private set; } = double.NaN;
+    public double PluginPetY { get; private set; } = double.NaN;
 
     public AwamStore(MonitorEngine engine, HardwareInfo hardware, bool primeSnapshot = false, HistoryJournal? journal = null)
     {
@@ -107,6 +122,8 @@ public sealed class AwamStore : IDisposable
         if (_platformAttached || _disposed) return;
         _platformAttached = true;
         _dispatcher = platform.Dispatcher;
+        if (IsPluginPetActive && PluginPetBubbleVisible.Peek())
+            SchedulePluginPetBubbleHide(5200);
         ITraySurface? surface = null;
         try
         {
@@ -174,6 +191,12 @@ public sealed class AwamStore : IDisposable
     public void DetachDesktopWidgetHost(IDesktopWidgetHost host)
     {
         if (ReferenceEquals(_desktopWidgetHost, host)) _desktopWidgetHost = null;
+    }
+
+    public void AttachPluginPetHost(IPluginPetHost host) => _pluginPetHost = host;
+    public void DetachPluginPetHost(IPluginPetHost host)
+    {
+        if (ReferenceEquals(_pluginPetHost, host)) _pluginPetHost = null;
     }
 
     // ---- Modern card-style tray right-click menu ------------------------------------------------------------
@@ -461,6 +484,37 @@ public sealed class AwamStore : IDisposable
     public State<double> GlassBlur { get; } = new(22);
     public State<double> BackgroundDim { get; } = new(0.12);
     public State<bool> ShowDesktopWidget { get; } = new(false);
+    // ---- Optional plugin mode (route exploration; disabled by default) ----
+    public State<bool> PluginModeEnabled { get; } = new(false);
+    public State<bool> PluginPetEnabled { get; } = new(false);
+    public State<bool> PluginThemeTransparencyEnabled { get; } = new(false);
+    public State<bool> PluginAiAutoAnalyze { get; } = new(true);
+    public State<string> PluginAiEndpoint { get; } = new(PluginAiConfig.DefaultEndpoint);
+    public State<string> PluginAiApiKey { get; } = new(string.Empty);
+    public State<string> PluginAiModel { get; } = new(PluginAiConfig.DefaultModel);
+    public State<double> PluginAiCpuThreshold { get; } = new(PluginAiConfig.DefaultCpuThreshold);
+    public State<double> PluginAiMemoryThreshold { get; } = new(PluginAiConfig.DefaultMemoryThreshold);
+    public State<int> PluginAiCooldownSeconds { get; } = new(PluginAiConfig.DefaultCooldownSeconds);
+    public State<double> PluginThemeBackgroundOpacity { get; } = new(PluginAiConfig.DefaultBackgroundOpacity);
+    public State<string> PluginPetCustomPath { get; } = new(string.Empty);
+    public State<bool> PluginAnalysisBusy { get; } = new(false);
+    public State<PluginAnalysisRecord?> PluginLatestAnalysis { get; } = new((PluginAnalysisRecord?)null);
+    public State<string?> PluginPetSpeech { get; } = new((string?)null);
+    public State<bool> PluginPetBubbleVisible { get; } = new(true);
+    public State<bool> PluginPetUnread { get; } = new(false);
+    public State<PluginPetViewKind> PluginPetPose { get; } = new(PluginPetViewKind.Front);
+    public State<PluginPetMood> PluginPetMoodState { get; } = new(PluginPetMood.Idle);
+    public State<int> PluginPetLean { get; } = new(0);
+    public State<bool> PluginPetDragging { get; } = new(false);
+    public State<bool> PluginPetPlaying { get; } = new(false);
+    public State<string?> PluginPetReaction { get; } = new((string?)null);
+    public State<bool> PluginPetMenuOpen { get; } = new(false);
+    public State<bool> PluginPetSessionDismissed { get; } = new(false);
+    public State<bool> PluginAnalysisOpen { get; } = new(false);
+    public State<string?> PluginAiStatus { get; } = new((string?)null);
+    public State<int> PluginVersion { get; } = new(0);
+    public bool IsPluginPetActive => !_disposed && PluginModeEnabled.Peek() && PluginPetEnabled.Peek() && !PluginPetSessionDismissed.Peek();
+    public bool IsPluginBackgroundActive => !_disposed && PluginModeEnabled.Peek() && PluginThemeTransparencyEnabled.Peek();
     public State<bool> Paused { get; } = new(false);
     public State<int> IntervalMs { get; } = new(1000);
     public State<bool> IsDemo { get; }
@@ -470,7 +524,7 @@ public sealed class AwamStore : IDisposable
     public State<ContextMenuRequest?> ContextMenu { get; } = new((ContextMenuRequest?)null);
     public State<bool> ContextPriorityOpen { get; } = new(false);
     public State<bool> ContextRulePriorityOpen { get; } = new(false);
-    public const string AppVersion = "0.16.0";
+    public const string AppVersion = "0.17.0";
     public State<bool> IsMaximized { get; } = new(false);
     public State<bool> IsTopmost { get; } = new(false);
 
@@ -682,6 +736,45 @@ public sealed class AwamStore : IDisposable
         ShowDesktopWidget.Value = preferences.ShowDesktopWidget;
         DesktopWidgetX = double.IsFinite(preferences.DesktopWidgetX) ? preferences.DesktopWidgetX : double.NaN;
         DesktopWidgetY = double.IsFinite(preferences.DesktopWidgetY) ? preferences.DesktopWidgetY : double.NaN;
+        PluginModeEnabled.Value = preferences.PluginModeEnabled;
+        PluginPetEnabled.Value = preferences.PluginPetEnabled;
+        PluginThemeTransparencyEnabled.Value = preferences.PluginThemeTransparencyEnabled;
+        PluginAiAutoAnalyze.Value = preferences.PluginAiAutoAnalyze;
+        PluginAiEndpoint.Value = PluginAiConfig.Normalize(preferences.PluginAiEndpoint, null, null).Endpoint;
+        PluginAiApiKey.Value = PluginAiConfig.Normalize(null, preferences.PluginAiApiKey, null).ApiKey;
+        PluginAiModel.Value = PluginAiConfig.Normalize(null, null, preferences.PluginAiModel).Model;
+        PluginAiCpuThreshold.Value = Math.Clamp(preferences.PluginAiCpuThreshold, 30, 99);
+        PluginAiMemoryThreshold.Value = Math.Clamp(preferences.PluginAiMemoryThreshold, 30, 99);
+        PluginAiCooldownSeconds.Value = Math.Clamp(preferences.PluginAiCooldownSeconds, 10, 600);
+        PluginThemeBackgroundOpacity.Value = Math.Clamp(preferences.PluginThemeBackgroundOpacity, 0.05, 1.0);
+        PluginPetX = double.IsFinite(preferences.PluginPetX) ? preferences.PluginPetX : double.NaN;
+        PluginPetY = double.IsFinite(preferences.PluginPetY) ? preferences.PluginPetY : double.NaN;
+        PluginPetCustomPath.Value = preferences.PluginPetCustomPath ?? string.Empty;
+        PluginLatestAnalysis.Value = null;
+        PluginAnalysisBusy.Value = false;
+        PluginAnalysisOpen.Value = false;
+        PluginPetUnread.Value = false;
+        PluginPetPose.Value = PluginPetViewKind.Front;
+        PluginPetMoodState.Value = PluginPetMood.Idle;
+        PluginPetLean.Value = 0;
+        PluginPetDragging.Value = false;
+        PluginPetPlaying.Value = false;
+        PluginPetMenuOpen.Value = false;
+        PluginPetSessionDismissed.Value = false;
+        _pluginPetHovered = false;
+        HidePluginPetBubble();
+        ClearPluginPetReaction();
+        _pluginThresholdMonitor.Reset();
+        Interlocked.Exchange(ref _pluginAnalyzingFlag, 0);
+        Interlocked.Increment(ref _pluginRunVersion);
+        if (preferences.PluginModeEnabled && preferences.PluginPetEnabled)
+            ShowPluginPetSpeech(Loc.T("主人好～我会在桌面自由游动，点我就能打开主页面，点气泡查看分析报告哦～"), 5200);
+        else
+        {
+            PluginPetSpeech.Value = null;
+            PluginPetBubbleVisible.Value = false;
+        }
+        PluginVersion.Value = PluginVersion.Peek() + 1;
         ReduceMotion.Value = preferences.ReduceMotion;
         UpdateAutoUpdate.Value = preferences.AutoUpdate;
         UpdateAllowPrerelease.Value = preferences.AllowPrerelease;
@@ -719,6 +812,20 @@ public sealed class AwamStore : IDisposable
         _preferences.ShowDesktopWidget = ShowDesktopWidget.Peek();
         _preferences.DesktopWidgetX = DesktopWidgetX;
         _preferences.DesktopWidgetY = DesktopWidgetY;
+        _preferences.PluginModeEnabled = PluginModeEnabled.Peek();
+        _preferences.PluginPetEnabled = PluginPetEnabled.Peek();
+        _preferences.PluginThemeTransparencyEnabled = PluginThemeTransparencyEnabled.Peek();
+        _preferences.PluginAiAutoAnalyze = PluginAiAutoAnalyze.Peek();
+        _preferences.PluginAiEndpoint = PluginAiConfig.Normalize(PluginAiEndpoint.Peek(), null, null).Endpoint;
+        _preferences.PluginAiApiKey = PluginAiConfig.Normalize(null, PluginAiApiKey.Peek(), null).ApiKey;
+        _preferences.PluginAiModel = PluginAiConfig.Normalize(null, null, PluginAiModel.Peek()).Model;
+        _preferences.PluginAiCpuThreshold = PluginAiCpuThreshold.Peek();
+        _preferences.PluginAiMemoryThreshold = PluginAiMemoryThreshold.Peek();
+        _preferences.PluginAiCooldownSeconds = PluginAiCooldownSeconds.Peek();
+        _preferences.PluginPetX = PluginPetX;
+        _preferences.PluginPetY = PluginPetY;
+        _preferences.PluginPetCustomPath = PluginPetCustomPath.Peek();
+        _preferences.PluginThemeBackgroundOpacity = PluginThemeBackgroundOpacity.Peek();
         _preferences.ReduceMotion = ReduceMotion.Peek();
         _preferences.AutoUpdate = UpdateAutoUpdate.Peek();
         _preferences.AllowPrerelease = UpdateAllowPrerelease.Peek();
@@ -907,6 +1014,7 @@ public sealed class AwamStore : IDisposable
         ApplyProcessRules(snapshot);
         _journal?.Enqueue(snapshot);
         _tray?.Update(snapshot);
+        if (!snapshot.IsEmpty) EvaluatePluginThresholds(snapshot, Environment.TickCount64);
     }
 
     MonitorSnapshot? _publishing;
@@ -1218,6 +1326,588 @@ public sealed class AwamStore : IDisposable
         Notify(Loc.T("桌面常驻卡片已回到屏幕右上角。"), NoticeKind.Success);
     }
 
+    // ---- Plugin mode (route exploration) ------------------------------------------------------------------
+    public bool PluginAutoAnalysisConfigured
+    {
+        get
+        {
+            var config = PluginAiConfig.Normalize(PluginAiEndpoint.Peek(), PluginAiApiKey.Peek(), PluginAiModel.Peek());
+            return config.TryValidate(out _);
+        }
+    }
+
+    /// <summary>Asks for confirmation (warning about possible performance overhead) before enabling plugin mode.</summary>
+    public void RequestPluginMode(bool enabled)
+    {
+        if (_disposed) return;
+        if (!enabled)
+        {
+            SetPluginModeEnabled(false);
+            return;
+        }
+        if (PluginModeEnabled.Peek()) return;
+        RequestConfirm(
+            Loc.T("启用配件模式"),
+            Loc.T("配件模式用于路线探索：启用后桌面宠物窗口、后台 AI 网络请求以及自定义透明背景层可能带来额外性能损耗。是否仍要启用？"),
+            Loc.T("仍然启用"),
+            false,
+            () => { SetPluginModeEnabled(true); return Task.CompletedTask; });
+    }
+
+    public void SetPluginModeEnabled(bool enabled)
+    {
+        if (_disposed || PluginModeEnabled.Peek() == enabled) return;
+        PluginModeEnabled.Value = enabled;
+        if (enabled && PluginPetEnabled.Peek())
+            ShowPluginPetSpeech(Loc.T("主人好～我会在桌面自由游动，点我就能打开主页面，点气泡查看分析报告哦～"), 5200);
+        SavePreferences();
+        UpdatePluginRuntimeState();
+        Notify(enabled
+            ? Loc.T("配件模式已启用：如出现卡顿或额外资源占用，可随时关闭配件模式。")
+            : Loc.T("配件模式已关闭，所有配件已暂停。"), NoticeKind.Info);
+    }
+
+    public void SetPluginPetEnabled(bool enabled)
+    {
+        if (_disposed) return;
+        if (!PluginModeEnabled.Peek() && enabled)
+        {
+            Notify(Loc.T("请先启用配件模式，再启用看板娘桌宠。"), NoticeKind.Info);
+            return;
+        }
+        if (PluginPetEnabled.Peek() == enabled) return;
+        if (enabled) PluginPetSessionDismissed.Value = false;
+        PluginPetEnabled.Value = enabled;
+        if (enabled)
+        {
+            ShowPluginPetSpeech(Loc.T("主人好～我会在桌面自由游动，点我就能打开主页面，点气泡查看分析报告哦～"), 5200);
+            PluginAiStatus.Value = PluginAutoAnalysisConfigured ? null : Loc.T("AI 配置尚未填写完整，可点击气泡打开配件页完成配置。");
+        }
+        else
+        {
+            PluginPetSpeech.Value = null;
+            HidePluginPetBubble();
+            PluginAnalysisOpen.Value = false;
+            PluginPetUnread.Value = false;
+            PluginPetMenuOpen.Value = false;
+            ClearPluginPetReaction();
+            PluginPetPlaying.Value = false;
+        }
+        SavePreferences();
+        UpdatePluginRuntimeState();
+        Notify(enabled
+            ? Loc.T("看板娘桌宠已上线，默认位于屏幕右下角，可拖动调整位置。")
+            : Loc.T("看板娘桌宠已隐藏。"), enabled ? NoticeKind.Success : NoticeKind.Info);
+    }
+
+    public void SetPluginAiAutoAnalyze(bool enabled)
+    {
+        if (_disposed || PluginAiAutoAnalyze.Peek() == enabled) return;
+        PluginAiAutoAnalyze.Value = enabled;
+        _pluginThresholdMonitor.Reset();
+        SavePreferences();
+        PluginAiStatus.Value = enabled ? Loc.T("自动分析已开启：性能指标超过阈值时会后台静默分析。") : Loc.T("自动分析已暂停，仍可手动点击“立即分析”。");
+    }
+
+    public bool SavePluginAiConfig(string? endpoint, string? apiKey, string? model)
+    {
+        var config = PluginAiConfig.Normalize(endpoint, apiKey, model);
+        if (!config.TryValidate(out string? error))
+        {
+            string message = Loc.F("AI 配置无效：{0}", error ?? Loc.T("请检查配置"));
+            PluginAiStatus.Value = message;
+            Notify(message, NoticeKind.Error);
+            return false;
+        }
+        PluginAiEndpoint.Value = config.Endpoint;
+        PluginAiApiKey.Value = config.ApiKey;
+        PluginAiModel.Value = config.Model;
+        string savedMessage = Loc.T("AI 配置已保存：性能指标超过阈值时将后台静默分析并通知主人。");
+        PluginAiStatus.Value = savedMessage;
+        SavePreferences();
+        Notify(savedMessage, NoticeKind.Success);
+        return true;
+    }
+
+    public void SetPluginAiCpuThreshold(double percent)
+    {
+        double value = Math.Round(Math.Clamp(percent, 30, 99), 1);
+        if (Math.Abs(PluginAiCpuThreshold.Peek() - value) < 0.0001) return;
+        PluginAiCpuThreshold.Value = value;
+        _pluginThresholdMonitor.Reset();
+        SavePreferences();
+    }
+
+    public void SetPluginAiMemoryThreshold(double percent)
+    {
+        double value = Math.Round(Math.Clamp(percent, 30, 99), 1);
+        if (Math.Abs(PluginAiMemoryThreshold.Peek() - value) < 0.0001) return;
+        PluginAiMemoryThreshold.Value = value;
+        _pluginThresholdMonitor.Reset();
+        SavePreferences();
+    }
+
+    public void SetPluginAiCooldownSeconds(int seconds)
+    {
+        int value = Math.Clamp(seconds, 10, 600);
+        if (PluginAiCooldownSeconds.Peek() == value) return;
+        PluginAiCooldownSeconds.Value = value;
+        SavePreferences();
+    }
+
+    public void ManualPluginAnalysis()
+    {
+        if (_disposed) return;
+        if (!IsPluginPetActive)
+        {
+            Notify(Loc.T("请先启用配件模式和看板娘桌宠，再让看板娘分析。"), NoticeKind.Info);
+            return;
+        }
+        StartPluginAnalysis(null, automatic: false);
+    }
+
+    internal bool EvaluatePluginThresholds(MonitorSnapshot snapshot, long nowMs)
+    {
+        if (_disposed || snapshot.IsEmpty || !IsPluginPetActive || !PluginAiAutoAnalyze.Peek()) return false;
+        var trigger = _pluginThresholdMonitor.Observe(snapshot.CpuPercent, snapshot.MemoryPercent,
+            PluginAiCpuThreshold.Peek(), PluginAiMemoryThreshold.Peek(), nowMs, PluginAiCooldownSeconds.Peek());
+        if (trigger is null) return false;
+        var dispatcher = _dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess())
+            dispatcher.Post(() => StartPluginAnalysis(trigger, automatic: true));
+        else
+            StartPluginAnalysis(trigger, automatic: true);
+        return true;
+    }
+
+    void StartPluginAnalysis(PerformanceTrigger? trigger, bool automatic)
+    {
+        if (_disposed) return;
+        if (!IsPluginPetActive)
+        {
+            if (!automatic) Notify(Loc.T("请先启用配件模式和看板娘桌宠，再让看板娘分析。"), NoticeKind.Info);
+            return;
+        }
+        if (Interlocked.Exchange(ref _pluginAnalyzingFlag, 1) == 1)
+        {
+            if (!automatic) Notify(Loc.T("看板娘正在分析中，请稍候。"), NoticeKind.Info);
+            return;
+        }
+        var config = PluginAiConfig.Normalize(PluginAiEndpoint.Peek(), PluginAiApiKey.Peek(), PluginAiModel.Peek());
+        if (!config.TryValidate(out string? validationError))
+        {
+            Interlocked.Exchange(ref _pluginAnalyzingFlag, 0);
+            string message = Loc.F("AI 配置不可用：{0}", validationError ?? Loc.T("请检查配置"));
+            PluginAiStatus.Value = message;
+            if (IsPluginPetActive) ShowPluginPetSpeech(Loc.T("请先点击气泡，在配件页填写 AI 配置哦～"), 6000);
+            if (!automatic) Notify(message, NoticeKind.Error);
+            return;
+        }
+        var snapshot = Snapshot.Peek();
+        if (snapshot.IsEmpty)
+        {
+            Interlocked.Exchange(ref _pluginAnalyzingFlag, 0);
+            if (!automatic) Notify(Loc.T("当前还没有可分析的性能快照，请稍候再试。"), NoticeKind.Info);
+            return;
+        }
+        int generation = Interlocked.Increment(ref _pluginRunVersion);
+        PluginAnalysisBusy.Value = true;
+        PluginAiStatus.Value = trigger is null
+            ? Loc.T("正在后台分析当前性能快照…")
+            : Loc.F("指标已超过阈值（{0}），正在后台静默分析…", PluginAiText.DescribeTrigger(trigger));
+        if (IsPluginPetActive) ShowPluginPetSpeech(Loc.T("让我悄悄看一眼性能数据…"), 5000);
+        _ = RunPluginAnalysisAsync(generation, config, snapshot, trigger, automatic);
+    }
+
+    async Task RunPluginAnalysisAsync(int generation, PluginAiConfig config, MonitorSnapshot snapshot, PerformanceTrigger? trigger, bool automatic)
+    {
+        PluginAiResponse result;
+        try
+        {
+            var runner = PluginAnalysisRunner;
+            result = runner is not null
+                ? await runner(config, snapshot, trigger).ConfigureAwait(false)
+                : await PluginAiClient.AnalyzeAsync(config, snapshot, trigger, Loc.Current).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            result = PluginAiResponse.Fail(ex.Message, config.Model);
+        }
+        void Finish()
+        {
+            if (_disposed || generation != Volatile.Read(ref _pluginRunVersion)) return;
+            Interlocked.Exchange(ref _pluginAnalyzingFlag, 0);
+            PluginAnalysisBusy.Value = false;
+            if (result.Success)
+            {
+                string content = result.Content.Trim();
+                var record = new PluginAnalysisRecord(
+                    content,
+                    trigger is null ? Loc.T("手动分析") : PluginAiText.DescribeTrigger(trigger),
+                    config.Model,
+                    DateTimeOffset.Now,
+                    automatic);
+                PluginLatestAnalysis.Value = record;
+                PluginPetUnread.Value = true;
+                PluginAnalysisOpen.Value = false;
+                string preview = PluginAiText.Shorten(content, 72);
+                ShowPluginPetSpeech(Loc.F("主人，{0}", preview), 6500);
+                PluginAiStatus.Value = Loc.F("分析完成 · {0}", record.Timestamp.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture));
+                Notify(Loc.F("看板娘发来分析结果：{0}", preview), NoticeKind.Success);
+            }
+            else
+            {
+                string error = result.Error ?? Loc.T("未知错误");
+                PluginAiStatus.Value = Loc.F("分析失败：{0}", error);
+                if (IsPluginPetActive) ShowPluginPetSpeech(Loc.F("分析没成功：{0}", PluginAiText.Shorten(error, 56)), 5200);
+                if (!automatic) Notify(Loc.F("AI 分析失败：{0}", error), NoticeKind.Error);
+            }
+            PluginVersion.Value = PluginVersion.Peek() + 1;
+        }
+        var dispatcher = _dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess()) dispatcher.Post(Finish);
+        else Finish();
+    }
+
+    public void OpenPluginAnalysis()
+    {
+        if (_disposed) return;
+        HidePluginPetBubble();
+        if (PluginPetUnread.Peek()) PluginPetUnread.Value = false;
+        if (PluginLatestAnalysis.Peek() is null)
+        {
+            PluginAnalysisOpen.Value = false;
+            Page.Value = AwamPage.Plugins;
+            ShowMainWindow();
+            return;
+        }
+        PluginAnalysisOpen.Value = true;
+        ShowMainWindow();
+    }
+
+    public void ClosePluginAnalysis()
+    {
+        if (!PluginAnalysisOpen.Peek()) return;
+        PluginAnalysisOpen.Value = false;
+    }
+
+    public void InteractWithPet()
+    {
+        if (_disposed) return;
+        HidePluginPetBubble();
+        if (PluginLatestAnalysis.Peek() is not null)
+        {
+            OpenPluginAnalysis();
+            return;
+        }
+        PluginAnalysisOpen.Value = false;
+        Page.Value = AwamPage.Plugins;
+        ShowMainWindow();
+    }
+
+    /// <summary>Updates the pet speech bubble text and starts its auto-hide countdown.</summary>
+    public void ShowPluginPetSpeech(string? text, int autoHideMs = 5200)
+    {
+        if (_disposed) return;
+        PluginPetSpeech.Value = text;
+        PluginPetBubbleVisible.Value = true;
+        SchedulePluginPetBubbleHide(autoHideMs);
+    }
+
+    void SchedulePluginPetBubbleHide(int autoHideMs)
+    {
+        int version = Interlocked.Increment(ref _pluginPetBubbleVersion);
+        _pluginPetBubbleTimer?.Dispose();
+        _pluginPetBubbleTimer = null;
+        var dispatcher = _dispatcher;
+        if (autoHideMs <= 0 || dispatcher is null) return;
+        _pluginPetBubbleTimer = new Timer(_ =>
+        {
+            if (_disposed || version != Volatile.Read(ref _pluginPetBubbleVersion)) return;
+            void Hide()
+            {
+                if (!_disposed && version == Volatile.Read(ref _pluginPetBubbleVersion))
+                    PluginPetBubbleVisible.Value = false;
+            }
+            if (dispatcher.CheckAccess()) Hide();
+            else dispatcher.Post(Hide);
+        }, null, autoHideMs, Timeout.Infinite);
+    }
+
+    /// <summary>Immediately hides the speech bubble while keeping the latest text for hover reminders.</summary>
+    public void HidePluginPetBubble()
+    {
+        Interlocked.Increment(ref _pluginPetBubbleVersion);
+        _pluginPetBubbleTimer?.Dispose();
+        _pluginPetBubbleTimer = null;
+        if (PluginPetBubbleVisible.Peek()) PluginPetBubbleVisible.Value = false;
+    }
+
+    /// <summary>Hovering the pet temporarily reveals its latest speech bubble / report hint.</summary>
+    public void SetPluginPetHovered(bool hovered)
+    {
+        if (_disposed || _pluginPetHovered == hovered) return;
+        _pluginPetHovered = hovered;
+        if (hovered && IsPluginPetActive && !PluginPetBubbleVisible.Peek() && !PluginPetUnread.Peek())
+            ShowPluginPetSpeech(PluginPetSpeech.Peek() ?? Loc.T("主人好～我会在桌面自由游动，点我就能打开主页面，点气泡查看分析报告哦～"), 3200);
+    }
+
+    /// <summary>Dragging state shown by the pet view so the "suspended" animation plays while the user carries it.</summary>
+    public void SetPluginPetDragging(bool dragging)
+    {
+        if (_disposed) return;
+        if (PluginPetDragging.Peek() != dragging) PluginPetDragging.Value = dragging;
+    }
+
+    /// <summary>Cursor proximity reaction: -1 leans left, +1 leans right, 0 stays centered.</summary>
+    public void SetPluginPetLean(int lean)
+    {
+        if (_disposed) return;
+        int value = Math.Clamp(lean, -1, 1);
+        if (PluginPetLean.Peek() != value) PluginPetLean.Value = value;
+    }
+
+    /// <summary>Roaming pose pushed by the desktop pet host only when the three-view sprite, mood or playfulness changes.</summary>
+    public void SetPluginPetMotion(PluginPetViewKind pose, bool playing, PluginPetMood mood = PluginPetMood.Idle)
+    {
+        if (_disposed) return;
+        if (PluginPetPose.Peek() != pose) PluginPetPose.Value = pose;
+        if (PluginPetMoodState.Peek() != mood) PluginPetMoodState.Value = mood;
+        if (PluginPetPlaying.Peek() != playing) PluginPetPlaying.Value = playing;
+    }
+
+    public void OpenPluginPetMenu()
+    {
+        if (_disposed || !IsPluginPetActive) return;
+        PluginPetMenuOpen.Value = true;
+    }
+
+    public void ClosePluginPetMenu()
+    {
+        if (PluginPetMenuOpen.Peek()) PluginPetMenuOpen.Value = false;
+    }
+
+    public void OpenMainFromPetMenu()
+    {
+        ClosePluginPetMenu();
+        Navigate(AwamPage.Processes);
+        ShowMainWindow();
+    }
+
+    public void OpenPluginSettingsFromPetMenu()
+    {
+        ClosePluginPetMenu();
+        Navigate(AwamPage.Plugins);
+        ShowMainWindow();
+    }
+
+    /// <summary>Right-click "exit this session": hides the pet until reopened from the Plugins page or app restart.</summary>
+    public void DismissPluginPetForSession()
+    {
+        if (_disposed) return;
+        PluginPetMenuOpen.Value = false;
+        if (!IsPluginPetActive) return;
+        PluginPetSessionDismissed.Value = true;
+        UpdatePluginRuntimeState();
+        Notify(Loc.T("桌宠已在本次运行中退出；可在「配件与扩展」中重新打开。"), NoticeKind.Info);
+    }
+
+    /// <summary>Right-click "close pet": disables the pet plugin; the Plugins page can reopen it.</summary>
+    public void ClosePluginPetFromMenu()
+    {
+        if (_disposed) return;
+        PluginPetMenuOpen.Value = false;
+        if (!PluginPetEnabled.Peek()) return;
+        SetPluginPetEnabled(false);
+    }
+
+    /// <summary>Reopens the desktop pet from the Plugins page after session exit or closing.</summary>
+    public void ReopenPluginPet()
+    {
+        if (_disposed) return;
+        if (!PluginModeEnabled.Peek())
+        {
+            Notify(Loc.T("请先启用配件模式，再重新打开桌宠。"), NoticeKind.Info);
+            return;
+        }
+        bool changed = false;
+        if (PluginPetSessionDismissed.Peek())
+        {
+            PluginPetSessionDismissed.Value = false;
+            changed = true;
+        }
+        if (!PluginPetEnabled.Peek())
+        {
+            PluginPetEnabled.Value = true;
+            changed = true;
+            SavePreferences();
+        }
+        if (!changed)
+        {
+            ClosePluginPetMenu();
+            return;
+        }
+        ShowPluginPetSpeech(Loc.T("主人好～我又回来啦！"), 5200);
+        PluginPetMenuOpen.Value = false;
+        UpdatePluginRuntimeState();
+        Notify(Loc.T("桌宠已重新打开。"), NoticeKind.Success);
+    }
+
+    /// <summary>Playful wandering line shown only when no unread AI report or analysis is in progress.</summary>
+    public void OnPluginPetAntic()
+    {
+        if (_disposed || !IsPluginPetActive || PluginAnalysisBusy.Peek() || PluginPetUnread.Peek() || PluginAnalysisOpen.Peek())
+            return;
+        string[] lines =
+        [
+            Loc.T("咕噜咕噜～游来游去好开心！"),
+            Loc.T("噗噜噗噜～抓个泡泡玩！"),
+            Loc.T("摆摆尾巴～巡视一下桌面！"),
+            Loc.T("咕嘟！主人要记得休息哦～"),
+        ];
+        int index = Math.Abs(Interlocked.Increment(ref _pluginPetAnticIndex)) % lines.Length;
+        ShowPluginPetSpeech(lines[index], 4200);
+    }
+
+    /// <summary>Clicking the big fat fish reacts with bubbles/happy face and opens the main Process page.</summary>
+    public void PokePluginPet()
+    {
+        if (_disposed || !IsPluginPetActive) return;
+        PluginPetMenuOpen.Value = false;
+        string[] lines =
+        [
+            Loc.T("咕噜咕噜～主人点到我啦！"),
+            Loc.T("噗噜噗噜～这就打开主页面！"),
+            Loc.T("咕嘟！大肥鱼来陪你啦～"),
+            Loc.T("扑通！一起看系统状态吧～"),
+        ];
+        int index = Math.Abs(Interlocked.Increment(ref _pluginPetReactionIndex)) % lines.Length;
+        ShowPluginPetSpeech(lines[index], 4200);
+        PluginPetReaction.Value = "poke";
+        int version = Interlocked.Increment(ref _pluginPetReactionVersion);
+        _pluginPetReactionTimer?.Dispose();
+        _pluginPetReactionTimer = new Timer(_ =>
+        {
+            if (version != Volatile.Read(ref _pluginPetReactionVersion) || _disposed) return;
+            void Clear()
+            {
+                if (!_disposed && version == Volatile.Read(ref _pluginPetReactionVersion))
+                    PluginPetReaction.Value = null;
+            }
+            var dispatcher = _dispatcher;
+            if (dispatcher is not null)
+            {
+                if (dispatcher.CheckAccess()) Clear();
+                else dispatcher.Post(Clear);
+            }
+        }, null, 2200, Timeout.Infinite);
+        Navigate(AwamPage.Processes);
+        ShowMainWindow();
+    }
+
+    public void ClearPluginPetReaction()
+    {
+        Interlocked.Increment(ref _pluginPetReactionVersion);
+        _pluginPetReactionTimer?.Dispose();
+        _pluginPetReactionTimer = null;
+        if (PluginPetReaction.Peek() is not null) PluginPetReaction.Value = null;
+    }
+
+    public void SetPluginThemeTransparencyEnabled(bool enabled)
+    {
+        if (_disposed) return;
+        if (!PluginModeEnabled.Peek() && enabled)
+        {
+            Notify(Loc.T("请先启用配件模式，再启用自定义主题背景透明度。"), NoticeKind.Info);
+            return;
+        }
+        if (PluginThemeTransparencyEnabled.Peek() == enabled) return;
+        PluginThemeTransparencyEnabled.Value = enabled;
+        SavePreferences();
+        UpdatePluginRuntimeState();
+        Notify(enabled
+            ? Loc.T("已启用自定义主题背景透明度：经典与玻璃主题都会显示可调透明度的背景层。")
+            : Loc.T("已关闭自定义主题背景透明度，恢复主题默认背景。"), NoticeKind.Info);
+    }
+
+    public void SetPluginThemeBackgroundOpacity(double opacity)
+    {
+        double value = Math.Round(Math.Clamp(opacity, 0.05, 1.0), 2);
+        if (Math.Abs(PluginThemeBackgroundOpacity.Peek() - value) < 0.0001) return;
+        PluginThemeBackgroundOpacity.Value = value;
+        SavePreferences();
+    }
+
+    public void SavePluginPetPosition(double x, double y)
+    {
+        if (!double.IsFinite(x) || !double.IsFinite(y)) return;
+        if (Math.Abs(PluginPetX - x) < 0.5 && Math.Abs(PluginPetY - y) < 0.5) return;
+        PluginPetX = x;
+        PluginPetY = y;
+        SavePreferences();
+    }
+
+    public void ResetPluginPetPosition()
+    {
+        PluginPetX = double.NaN;
+        PluginPetY = double.NaN;
+        SavePreferences();
+        _pluginPetHost?.ResetPosition();
+        Notify(Loc.T("看板娘桌宠已回到屏幕右下角默认位置。"), NoticeKind.Success);
+    }
+
+    /// <summary>Imports a custom pet appearance file (plus optional per-state sibling clips) into local app data.</summary>
+    public bool ImportPluginPetCustom(string sourcePath)
+    {
+        if (_disposed) return false;
+        if (!PluginPetCustomPets.TryImport(sourcePath, out string directory, out string error))
+        {
+            Notify(Loc.F("导入自定义桌宠形象失败：{0}", error), NoticeKind.Error);
+            return false;
+        }
+        PluginPetCustomPath.Value = directory;
+        SavePreferences();
+        UpdatePluginRuntimeState();
+        Notify(Loc.F("已导入自定义桌宠形象：{0}", PluginPetCustomPets.DisplayName(directory) ?? Loc.T("自定义形象")), NoticeKind.Success);
+        return true;
+    }
+
+    /// <summary>Removes the imported custom appearance and restores the embedded default animations.</summary>
+    public void ClearPluginPetCustom()
+    {
+        if (_disposed) return;
+        if (string.IsNullOrWhiteSpace(PluginPetCustomPath.Peek())) return;
+        PluginPetCustomPets.DeleteSaved(PluginPetCustomPath.Peek());
+        PluginPetCustomPath.Value = string.Empty;
+        SavePreferences();
+        UpdatePluginRuntimeState();
+        Notify(Loc.T("已恢复默认桌宠形象。"), NoticeKind.Info);
+    }
+
+    void UpdatePluginRuntimeState()
+    {
+        if (_disposed) return;
+        if (!IsPluginPetActive)
+        {
+            Interlocked.Increment(ref _pluginRunVersion);
+            Interlocked.Exchange(ref _pluginAnalyzingFlag, 0);
+            if (PluginAnalysisBusy.Peek()) PluginAnalysisBusy.Value = false;
+            PluginAnalysisOpen.Value = false;
+            ClearPluginPetReaction();
+            if (PluginPetPlaying.Peek()) PluginPetPlaying.Value = false;
+            if (PluginPetPose.Peek() != PluginPetViewKind.Front) PluginPetPose.Value = PluginPetViewKind.Front;
+            if (PluginPetMoodState.Peek() != PluginPetMood.Idle) PluginPetMoodState.Value = PluginPetMood.Idle;
+            if (PluginPetLean.Peek() != 0) PluginPetLean.Value = 0;
+            if (PluginPetDragging.Peek()) PluginPetDragging.Value = false;
+            if (PluginPetMenuOpen.Peek()) PluginPetMenuOpen.Value = false;
+            _pluginPetHovered = false;
+            HidePluginPetBubble();
+            if (!PluginPetEnabled.Peek()) PluginPetUnread.Value = false;
+        }
+        PluginVersion.Value = PluginVersion.Peek() + 1;
+        _pluginPetHost?.ApplyVisibility();
+    }
+
     public void Navigate(AwamPage page)
     {
         var previous = Page.Peek();
@@ -1256,6 +1946,7 @@ public sealed class AwamStore : IDisposable
         if (string.IsNullOrEmpty(key)) return false;
         if (key.Equals("Escape", StringComparison.OrdinalIgnoreCase))
         {
+            if (PluginAnalysisOpen.Peek()) { ClosePluginAnalysis(); return true; }
             if (OpenMenu.Peek() is not null) { CloseMenu(); return true; }
             if (ContextMenu.Peek() is not null) { CloseRowContextMenu(); return true; }
             if (Pending.Peek() is not null) { DismissPending(); return true; }
@@ -1774,6 +2465,32 @@ public sealed class AwamStore : IDisposable
         GlassOpacity.Value = 0.58;
         GlassBlur.Value = 22;
         BackgroundDim.Value = 0.12;
+        PluginModeEnabled.Value = false;
+        PluginPetEnabled.Value = false;
+        PluginThemeTransparencyEnabled.Value = false;
+        PluginAiAutoAnalyze.Value = true;
+        PluginAiCpuThreshold.Value = PluginAiConfig.DefaultCpuThreshold;
+        PluginAiMemoryThreshold.Value = PluginAiConfig.DefaultMemoryThreshold;
+        PluginAiCooldownSeconds.Value = PluginAiConfig.DefaultCooldownSeconds;
+        PluginThemeBackgroundOpacity.Value = PluginAiConfig.DefaultBackgroundOpacity;
+        PluginPetX = double.NaN;
+        PluginPetY = double.NaN;
+        PluginPetCustomPets.DeleteSaved(PluginPetCustomPath.Peek());
+        PluginPetCustomPath.Value = string.Empty;
+        PluginPetSpeech.Value = null;
+        PluginPetUnread.Value = false;
+        PluginPetSessionDismissed.Value = false;
+        PluginPetMenuOpen.Value = false;
+        _pluginPetHovered = false;
+        HidePluginPetBubble();
+        PluginAnalysisOpen.Value = false;
+        ClearPluginPetReaction();
+        PluginPetPlaying.Value = false;
+        PluginPetPose.Value = PluginPetViewKind.Front;
+        PluginPetMoodState.Value = PluginPetMood.Idle;
+        PluginPetLean.Value = 0;
+        PluginPetDragging.Value = false;
+        _pluginThresholdMonitor.Reset();
         ReduceMotion.Value = false;
         ArcDesign.Apply(this);
         UpdateAutoUpdate.Value = true;
@@ -2436,6 +3153,14 @@ public sealed class AwamStore : IDisposable
         }
         try { _trayCardHost?.Hide(); } catch { }
         try { _desktopWidgetHost?.CloseWindow(); } catch { }
+        try { _pluginPetHost?.CloseWindow(); } catch { }
+        Interlocked.Increment(ref _pluginRunVersion);
+        Interlocked.Exchange(ref _pluginAnalyzingFlag, 0);
+        _pluginPetReactionTimer?.Dispose();
+        _pluginPetReactionTimer = null;
+        Interlocked.Increment(ref _pluginPetBubbleVersion);
+        _pluginPetBubbleTimer?.Dispose();
+        _pluginPetBubbleTimer = null;
         _globalShortcut?.Dispose();
         _globalShortcut = null;
         _tray?.Dispose();

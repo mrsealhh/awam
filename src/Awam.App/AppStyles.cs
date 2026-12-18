@@ -926,22 +926,23 @@ public static class AppStyles
         .app-content { position: relative; z-index: 1; flex: 1; min-height: 0; display: flex; flex-direction: column; }
         .app-bg-layer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: 0; overflow: hidden; pointer-events: none; }
         .app-bg-layer.hidden { display: none; }
-        .app-bg-fill { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-image: linear-gradient(140deg, var(--glass-bg-a), var(--glass-bg-b) 52%, var(--glass-bg-c)); }
+        .app-bg-fill { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-image: linear-gradient(140deg, var(--glass-bg-a, var(--bg-elev)), var(--glass-bg-b, var(--bg)) 52%, var(--glass-bg-c, var(--card-2))); }
         .app-bg-image { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.04); }
         .app-bg-dim { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
         /* No CSS blur filters (large blurred layers flicker and force expensive software re-rasterization);
            blobs already use soft radial falloff controlled by --glass-softness. */
         .app-bg-blob { position: absolute; opacity: 0.26; }
-        .app-bg-blob.blob-a { width: 620px; height: 620px; left: -140px; top: -180px; background-image: radial-gradient(circle, var(--glass-glow-a), transparent var(--glass-softness, 68%)); }
-        .app-bg-blob.blob-b { width: 560px; height: 560px; right: -120px; top: -80px; background-image: radial-gradient(circle, var(--glass-glow-b), transparent var(--glass-softness, 68%)); }
-        .app-bg-blob.blob-c { width: 720px; height: 720px; right: 8%; bottom: -340px; background-image: radial-gradient(circle, var(--glass-glow-c), transparent var(--glass-softness, 68%)); }
+        .app-bg-blob.blob-a { width: 620px; height: 620px; left: -140px; top: -180px; background-image: radial-gradient(circle, var(--glass-glow-a, var(--accent-soft)), transparent var(--glass-softness, 68%)); }
+        .app-bg-blob.blob-b { width: 560px; height: 560px; right: -120px; top: -80px; background-image: radial-gradient(circle, var(--glass-glow-b, var(--accent-border)), transparent var(--glass-softness, 68%)); }
+        .app-bg-blob.blob-c { width: 720px; height: 720px; right: 8%; bottom: -340px; background-image: radial-gradient(circle, var(--glass-glow-c, var(--row-selected)), transparent var(--glass-softness, 68%)); }
         .bg-style-mesh .app-bg-blob { opacity: 0.38; }
-        .bg-style-solid .app-bg-fill { background-image: none; background-color: var(--glass-bg-a); }
+        .bg-style-solid .app-bg-fill { background-image: none; background-color: var(--glass-bg-a, var(--bg-elev)); }
         .bg-style-grid .app-bg-grid {
             position: absolute; left: 0; top: 0; right: 0; bottom: 0;
-            background-image: linear-gradient(var(--glass-grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--glass-grid-line) 1px, transparent 1px);
+            background-image: linear-gradient(var(--glass-grid-line, var(--border-soft)) 1px, transparent 1px), linear-gradient(90deg, var(--glass-grid-line, var(--border-soft)) 1px, transparent 1px);
             background-size: 34px 34px;
         }
+        .app.plugin-bg-classic { background-color: var(--bg); }
         .app.glass { background-color: var(--glass-bg-a); }
         /* Opaque fallback root + near-opaque cards: avoids translucent-root/partial-damage flicker and
            keeps every non-classic theme readable without per-frame backdrop or blur layers. */
@@ -1069,5 +1070,165 @@ public static class AppStyles
         }
         .settings-text-input:focus { border-color: var(--accent); }
         .settings-note { color: var(--muted); font-size: 10.5px; line-height: 16px; white-space: normal; }
+        /* ===== Plugin mode (route exploration) ===== */
+        .plugin-warning {
+            display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px;
+            width: 100%; max-width: 1260px; box-sizing: border-box;
+            border: 1px solid rgba(245, 165, 36, 0.30); border-radius: 10px;
+            background-color: rgba(245, 165, 36, 0.09); color: var(--warn);
+        }
+        .plugin-warning-icon { width: 17px; height: 17px; flex-shrink: 0; margin-top: 1px; }
+        .plugin-warning-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+        .plugin-warning-title { color: var(--text); font-size: 11.5px; font-weight: 700; }
+        .plugin-warning-desc { color: var(--text-2); font-size: 10.5px; line-height: 16px; white-space: normal; }
+        .plugin-state-pill {
+            height: 20px; padding: 0 8px; display: inline-flex; align-items: center; border-radius: 999px;
+            font-size: 10px; font-weight: 600; white-space: nowrap; border: 1px solid var(--border);
+            color: var(--text-2); background-color: var(--card-2);
+        }
+        .plugin-state-pill.on { color: var(--success); border-color: rgba(52, 211, 153, 0.28); background-color: rgba(52, 211, 153, 0.10); }
+        .plugin-ai-input { flex: 1; min-width: 220px; }
+        .plugin-analysis-panel {
+            display: flex; flex-direction: column; gap: 7px; padding: 10px 12px;
+            border: 1px solid var(--border-soft); border-radius: 10px; background-color: var(--card-2);
+        }
+        .plugin-analysis-meta { color: var(--muted); font-size: 10px; line-height: 15px; white-space: normal; }
+        .plugin-analysis-text { color: var(--text); font-size: 11.5px; line-height: 18px; white-space: pre-wrap; }
+        .plugin-analysis-scroll { max-height: 240px; overflow-y: auto; }
+        .plugin-analysis-modal {
+            width: 580px; max-width: 100%; max-height: 84vh; display: flex; flex-direction: column; gap: 10px; padding: 17px 18px;
+            border: 1px solid var(--border-strong); border-radius: 14px; background-color: var(--card); box-shadow: var(--shadow);
+        }
+        .plugin-analysis-head { display: flex; align-items: flex-start; gap: 10px; }
+        .plugin-analysis-title { color: var(--text); font-size: 16px; font-weight: 700; }
+        .plugin-analysis-sub { color: var(--muted); font-size: 10.5px; line-height: 16px; white-space: normal; }
+        .plugin-analysis-actions { display: flex; align-items: center; justify-content: flex-end; gap: 7px; flex-wrap: wrap; }
+        .plugin-preview-swatch { height: 42px; flex: 1; min-width: 140px; border-radius: 8px; border: 1px solid var(--border); overflow: hidden; }
+        /* Plugin 2 visible background palettes: stronger theme tint so the opacity slider clearly changes the backdrop. */
+        .app.plugin-bg-on { --plugin-bg-a: #132033; --plugin-bg-b: #1a2c42; --plugin-bg-c: #2a2140; }
+        .app.plugin-bg-on.theme-light { --plugin-bg-a: #d8e7fa; --plugin-bg-b: #eef4fc; --plugin-bg-c: #f3e4ef; }
+        .app.plugin-bg-on.glass-aurora { --plugin-bg-a: #0e1b31; --plugin-bg-b: #1b3658; --plugin-bg-c: #302552; }
+        .app.plugin-bg-on.glass-obsidian { --plugin-bg-a: #211a10; --plugin-bg-b: #3a2c1a; --plugin-bg-c: #1e1b24; }
+        .app.plugin-bg-on.glass-ocean { --plugin-bg-a: #08242d; --plugin-bg-b: #124852; --plugin-bg-c: #162f45; }
+        .app.plugin-bg-on.glass-frost { --plugin-bg-a: #dbe9fb; --plugin-bg-b: #f1f6fd; --plugin-bg-c: #e6e4f7; }
+        .app.plugin-bg-on.glass-rose { --plugin-bg-a: #f7e0ea; --plugin-bg-b: #fdf2f5; --plugin-bg-c: #e9e4f8; }
+        .app.plugin-bg-on.glass-mint { --plugin-bg-a: #d9f3e9; --plugin-bg-b: #f0fbf6; --plugin-bg-c: #e1eff6; }
+        .app.plugin-bg-on .app-bg-layer.bg-style-auto .app-bg-fill,
+        .app.plugin-bg-on .app-bg-layer.bg-style-mesh .app-bg-fill,
+        .app.plugin-bg-on .app-bg-layer.bg-style-image .app-bg-fill {
+            background-image: linear-gradient(140deg, var(--plugin-bg-a), var(--plugin-bg-b) 52%, var(--plugin-bg-c));
+        }
+        .app.plugin-bg-on .app-bg-layer.bg-style-solid .app-bg-fill { background-color: var(--plugin-bg-a); }
+        .app.plugin-bg-on .app-bg-blob { opacity: 0.56; }
+        .app.plugin-bg-on .app-bg-grid { opacity: 0.9; }
+        .app.plugin-bg-on .titlebar, .app.plugin-bg-on .nav, .app.plugin-bg-on .footer {
+            background-color: transparent;
+        }
+        .app.plugin-bg-on .nav-item.is-active { background-color: var(--card); }
+        .plugin-bg-preview {
+            position: relative; height: 58px; flex: 1; min-width: 180px; border-radius: 10px;
+            border: 1px solid var(--border); overflow: hidden; background-color: var(--bg);
+        }
+        .plugin-bg-preview-layer {
+            position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+            background-image: linear-gradient(140deg, var(--plugin-bg-a, #9ec5f0), var(--plugin-bg-b, #c9def5) 52%, var(--plugin-bg-c, #e4d8ef));
+        }
+        .settings-card .plugin-ai-input { max-width: none; }
+        .settings-card .plugin-bg-preview { flex: 1 1 180px; min-width: 140px; }
+
+        /* ===== Settings page refresh: calm control-room layout, one accent, clear hierarchy ===== */
+        .settings-page { padding-bottom: 0; }
+        .settings-scroll {
+            flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column;
+            align-items: center; gap: 12px; padding: 4px 6px 22px 6px;
+        }
+        .settings-columns {
+            width: 100%; max-width: 1260px; display: grid;
+            grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px; align-items: start;
+        }
+        .settings-column { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+        .settings-hero {
+            width: 100%; max-width: 1260px; display: flex; align-items: center; justify-content: space-between;
+            flex-wrap: wrap; gap: 18px; padding: 18px 24px; border: 1px solid var(--border-soft); border-radius: 14px;
+            background-color: var(--card);
+        }
+        .settings-hero-main { flex: 1; min-width: 260px; display: flex; flex-direction: column; gap: 4px; }
+        .settings-eyebrow { color: var(--accent); font-size: 10px; font-weight: 700; letter-spacing: 1.4px; }
+        .settings-hero-title { color: var(--text); font-size: 26px; font-weight: 600; line-height: 32px; letter-spacing: -0.5px; }
+        .settings-hero-sub { color: var(--text-2); font-size: 12px; line-height: 18px; white-space: normal; }
+        .settings-status-strip { display: flex; align-items: stretch; gap: 8px; flex-wrap: wrap; }
+        .settings-status-tile {
+            min-width: 112px; display: flex; flex-direction: column; gap: 3px; padding: 9px 12px;
+            border: 1px solid var(--border-soft); border-radius: 10px; background-color: var(--bg);
+        }
+        .settings-status-label { color: var(--muted); font-size: 10px; }
+        .settings-status-value { color: var(--text); font-size: 12px; font-weight: 600; white-space: nowrap; }
+        .settings-section-label {
+            display: flex; align-items: center; gap: 8px;
+            padding: 4px 2px 0 2px; color: var(--text-2); font-size: 11px; font-weight: 600; letter-spacing: 0.4px;
+        }
+        .settings-section-mark { width: 16px; height: 2px; border-radius: 2px; background-color: var(--accent); flex-shrink: 0; }
+        .settings-card { padding: 16px 18px 18px 18px; gap: 0; border-radius: 12px; background-color: var(--card); }
+        .settings-card-head { display: flex; align-items: flex-start; gap: 10px; }
+        .settings-card-icon {
+            width: 28px; height: 28px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+            border-radius: 8px; background-color: var(--accent-soft); color: var(--accent);
+        }
+        .settings-card-headtext { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+        .settings-title { color: var(--text); font-size: 13.5px; font-weight: 600; line-height: 18px; }
+        .settings-desc { color: var(--muted); font-size: 11px; line-height: 17px; white-space: normal; }
+        .settings-card-body { display: flex; flex-direction: column; gap: 2px; margin-top: 10px; }
+        .settings-card .option-row {
+            display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px;
+            min-height: 34px; padding: 8px 0; border-top: 1px solid var(--border-soft);
+        }
+        .settings-card .option-row.plain { border-top: none; padding: 0; min-height: 0; }
+        .settings-card .option-label { flex: 0 0 122px; color: var(--text-2); font-size: 11.5px; font-weight: 500; line-height: 16px; margin-right: 0; }
+        .settings-card .option-row > .settings-desc { flex: 1; min-width: 160px; }
+        .settings-card .chip {
+            height: 28px; padding: 0 12px; border-radius: 8px; background-color: var(--card-2);
+            border-color: var(--border-soft); color: var(--text-2); font-size: 11px;
+        }
+        .settings-card .chip:hover { background-color: var(--card-3); border-color: var(--border-strong); color: var(--text); }
+        .settings-card .chip.is-active { background-color: var(--accent-soft); border-color: var(--accent-border); color: var(--accent); font-weight: 600; }
+        .settings-card .btn.sm { height: 28px; border-radius: 8px; }
+        .settings-split { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 0 28px; align-items: start; }
+        .settings-stack { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+        .settings-field-group { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+        .settings-split .option-label { flex: 0 0 96px; }
+        .settings-field-group .settings-text-input { flex: 1 1 120px; min-width: 100px; max-width: none; }
+        .settings-text-input {
+            height: 30px; flex: 1 1 120px; min-width: 100px; max-width: 230px; padding: 0 10px; border-radius: 8px;
+            border-color: var(--border-soft); background-color: var(--card-2); font-size: 11.5px;
+        }
+        .settings-text-input:focus { border-color: var(--accent); background-color: var(--card); }
+        .settings-slider { width: 160px; }
+        .settings-slider-value { color: var(--text); font-size: 11.5px; font-weight: 600; min-width: 44px; text-align: right; white-space: nowrap; }
+        .settings-note { color: var(--muted); font-size: 10.5px; line-height: 16px; white-space: normal; padding: 2px 0; }
+        .settings-stats {
+            display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; margin-top: 4px;
+            border: 1px solid var(--border-soft); border-radius: 10px; overflow: hidden; background-color: var(--border-soft);
+        }
+        .settings-stats .kv { min-height: 44px; align-items: center; gap: 12px; padding: 9px 12px; background-color: var(--card-2); }
+        .settings-stats .kv-key { color: var(--muted); font-size: 10.5px; }
+        .settings-stats .kv-val { color: var(--text); font-size: 11px; }
+        .settings-card .theme-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+        .settings-card .theme-tile {
+            min-height: 76px; padding: 8px; gap: 6px; border-radius: 10px; flex-direction: column; align-items: stretch;
+            border-color: var(--border-soft); background-color: var(--card-2);
+        }
+        .settings-card .theme-tile:hover { border-color: var(--border-strong); background-color: var(--card-3); }
+        .settings-card .theme-tile.is-active { border-color: var(--accent); background-color: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-border); }
+        .settings-card .theme-swatch {
+            width: 100%; height: 30px; border-radius: 7px; border: 1px solid var(--border-strong);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20);
+        }
+        .settings-card .theme-tile-text { flex: 1; min-width: 0; gap: 1px; }
+        .settings-card .theme-tile-name { font-size: 11.5px; font-weight: 600; }
+        .settings-card .theme-tile-sub { font-size: 9.5px; }
+        .settings-card .about-list { color: var(--text-2); font-size: 11px; line-height: 19px; padding: 5px 0; border-top: 1px solid var(--border-soft); white-space: normal; }
+        @media (max-width: 1150px) {
+            .settings-columns { grid-template-columns: minmax(0, 1fr); }
+        }
         """;
 }

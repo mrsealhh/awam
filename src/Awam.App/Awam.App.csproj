@@ -9,8 +9,8 @@
     <OutputType>WinExe</OutputType>
     <RootNamespace>Awam.App</RootNamespace>
     <AssemblyName>Awam</AssemblyName>
-    <Version>0.16.0</Version>
-    <InformationalVersion>0.16.0</InformationalVersion>
+    <Version>0.17.0</Version>
+    <InformationalVersion>0.17.0</InformationalVersion>
     <AwAUIUseMarkup>false</AwAUIUseMarkup>
     <AwAUIUseFallbackFont>true</AwAUIUseFallbackFont>
     <IsAotCompatible>true</IsAotCompatible>
@@ -58,6 +58,13 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Assets\awam-icon.png" LogicalName="Awam.App.Assets.awam-icon.png" />
+    <EmbeddedResource Include="Assets\Pet\Anims\idle.webp" LogicalName="Awam.App.Assets.Pet.Anims.idle.webp" />
+    <EmbeddedResource Include="Assets\Pet\Anims\walk.webp" LogicalName="Awam.App.Assets.Pet.Anims.walk.webp" />
+    <EmbeddedResource Include="Assets\Pet\Anims\float.webp" LogicalName="Awam.App.Assets.Pet.Anims.float.webp" />
+    <EmbeddedResource Include="Assets\Pet\Anims\wave.webp" LogicalName="Awam.App.Assets.Pet.Anims.wave.webp" />
+    <EmbeddedResource Include="Assets\Pet\Anims\happy.webp" LogicalName="Awam.App.Assets.Pet.Anims.happy.webp" />
+    <EmbeddedResource Include="Assets\Pet\Anims\drag.webp" LogicalName="Awam.App.Assets.Pet.Anims.drag.webp" />
+    <EmbeddedResource Include="Assets\Pet\Anims\think.webp" LogicalName="Awam.App.Assets.Pet.Anims.think.webp" />
     <!-- Arc 0.1.9 only needs AwAUI graphics/controls APIs; its transitive AwAUI package references are
          excluded so all AwAUI engine assemblies come from the pinned latest source submodule. -->
     <PackageReference Include="AwAUI.Arc.Primitives" ExcludeAssets="dependencies" />

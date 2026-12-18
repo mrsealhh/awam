@@ -32,6 +32,21 @@ public sealed class UserPreferences
     public bool ShowDesktopWidget { get; set; }
     public double DesktopWidgetX { get; set; } = double.NaN;
     public double DesktopWidgetY { get; set; } = double.NaN;
+    // ---- Optional plugin mode (route exploration; disabled by default) ----
+    public bool PluginModeEnabled { get; set; }
+    public bool PluginPetEnabled { get; set; }
+    public bool PluginThemeTransparencyEnabled { get; set; }
+    public bool PluginAiAutoAnalyze { get; set; } = true;
+    public string PluginAiEndpoint { get; set; } = PluginAiConfig.DefaultEndpoint;
+    public string PluginAiApiKey { get; set; } = string.Empty;
+    public string PluginAiModel { get; set; } = PluginAiConfig.DefaultModel;
+    public double PluginAiCpuThreshold { get; set; } = PluginAiConfig.DefaultCpuThreshold;
+    public double PluginAiMemoryThreshold { get; set; } = PluginAiConfig.DefaultMemoryThreshold;
+    public int PluginAiCooldownSeconds { get; set; } = PluginAiConfig.DefaultCooldownSeconds;
+    public double PluginPetX { get; set; } = double.NaN;
+    public double PluginPetY { get; set; } = double.NaN;
+    public double PluginThemeBackgroundOpacity { get; set; } = PluginAiConfig.DefaultBackgroundOpacity;
+    public string PluginPetCustomPath { get; set; } = string.Empty;
     public List<ProcessRule> Rules { get; } = new();
     /// <summary>Normalized executable image keys (e.g. <c>chrome.exe</c>) watched on the My Favorites page.</summary>
     public List<string> Favorites { get; } = new();
@@ -82,6 +97,34 @@ public sealed class UserPreferences
                         case "widgetY" when double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var widgetY) && double.IsFinite(widgetY):
                             prefs.DesktopWidgetY = widgetY;
                             break;
+                        case "pluginMode" when bool.TryParse(value, out var pluginMode): prefs.PluginModeEnabled = pluginMode; break;
+                        case "pluginPet" when bool.TryParse(value, out var pluginPet): prefs.PluginPetEnabled = pluginPet; break;
+                        case "pluginThemeTransparency" when bool.TryParse(value, out var pluginTheme): prefs.PluginThemeTransparencyEnabled = pluginTheme; break;
+                        case "pluginAiAuto" when bool.TryParse(value, out var pluginAiAuto): prefs.PluginAiAutoAnalyze = pluginAiAuto; break;
+                        case "pluginAiEndpoint": prefs.PluginAiEndpoint = PluginAiConfig.Normalize(value, null, null).Endpoint; break;
+                        case "pluginAiKey": prefs.PluginAiApiKey = PluginAiConfig.Normalize(null, value, null).ApiKey; break;
+                        case "pluginAiModel": prefs.PluginAiModel = PluginAiConfig.Normalize(null, null, value).Model; break;
+                        case "pluginAiCpu" when double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var cpuThreshold) && double.IsFinite(cpuThreshold):
+                            prefs.PluginAiCpuThreshold = Math.Clamp(cpuThreshold, 10, 99);
+                            break;
+                        case "pluginAiMem" when double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var memThreshold) && double.IsFinite(memThreshold):
+                            prefs.PluginAiMemoryThreshold = Math.Clamp(memThreshold, 10, 99);
+                            break;
+                        case "pluginAiCooldown" when int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var cooldown):
+                            prefs.PluginAiCooldownSeconds = Math.Clamp(cooldown, 10, 600);
+                            break;
+                        case "pluginPetX" when double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var petX) && double.IsFinite(petX):
+                            prefs.PluginPetX = petX;
+                            break;
+                        case "pluginPetY" when double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var petY) && double.IsFinite(petY):
+                            prefs.PluginPetY = petY;
+                            break;
+                        case "pluginBgOpacity" when double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var pluginBgOpacity) && double.IsFinite(pluginBgOpacity):
+                            prefs.PluginThemeBackgroundOpacity = Math.Clamp(pluginBgOpacity, 0.05, 1.0);
+                            break;
+                        case "pluginPetCustom":
+                            prefs.PluginPetCustomPath = value;
+                            break;
                         case "autoUpdate" when bool.TryParse(value, out var auto): prefs.AutoUpdate = auto; break;
                         case "allowPrerelease" when bool.TryParse(value, out var pre): prefs.AllowPrerelease = pre; break;
                         case "backgroundLowPower" when bool.TryParse(value, out var lowPower): prefs.BackgroundLowPower = lowPower; break;
@@ -130,6 +173,20 @@ public sealed class UserPreferences
                 "showDesktopWidget=" + (ShowDesktopWidget ? "true" : "false"),
                 "widgetX=" + (double.IsFinite(DesktopWidgetX) ? DesktopWidgetX.ToString("0.###", CultureInfo.InvariantCulture) : ""),
                 "widgetY=" + (double.IsFinite(DesktopWidgetY) ? DesktopWidgetY.ToString("0.###", CultureInfo.InvariantCulture) : ""),
+                "pluginMode=" + (PluginModeEnabled ? "true" : "false"),
+                "pluginPet=" + (PluginPetEnabled ? "true" : "false"),
+                "pluginThemeTransparency=" + (PluginThemeTransparencyEnabled ? "true" : "false"),
+                "pluginAiAuto=" + (PluginAiAutoAnalyze ? "true" : "false"),
+                "pluginAiEndpoint=" + PluginAiConfig.Normalize(PluginAiEndpoint, null, null).Endpoint,
+                "pluginAiKey=" + PluginAiConfig.Normalize(null, PluginAiApiKey, null).ApiKey,
+                "pluginAiModel=" + PluginAiConfig.Normalize(null, null, PluginAiModel).Model,
+                "pluginAiCpu=" + PluginAiCpuThreshold.ToString("0.#", CultureInfo.InvariantCulture),
+                "pluginAiMem=" + PluginAiMemoryThreshold.ToString("0.#", CultureInfo.InvariantCulture),
+                "pluginAiCooldown=" + PluginAiCooldownSeconds.ToString(CultureInfo.InvariantCulture),
+                "pluginPetX=" + (double.IsFinite(PluginPetX) ? PluginPetX.ToString("0.###", CultureInfo.InvariantCulture) : ""),
+                "pluginPetY=" + (double.IsFinite(PluginPetY) ? PluginPetY.ToString("0.###", CultureInfo.InvariantCulture) : ""),
+                "pluginBgOpacity=" + PluginThemeBackgroundOpacity.ToString("0.###", CultureInfo.InvariantCulture),
+                "pluginPetCustom=" + PluginPetCustomPath.Replace('\r', ' ').Replace('\n', ' '),
                 "reduceMotion=" + (ReduceMotion ? "true" : "false"),
                 "autoUpdate=" + (AutoUpdate ? "true" : "false"),
                 "allowPrerelease=" + (AllowPrerelease ? "true" : "false"),

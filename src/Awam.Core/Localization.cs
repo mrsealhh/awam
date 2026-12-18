@@ -152,9 +152,11 @@ public static partial class Localizer
         Add("Windows 小组件", "Windows Widgets", "Windows 위젯");
         Add("WebView2 运行时", "WebView2 runtime", "WebView2 런타임");
         AddAppStrings();
+        AddPluginStrings();
     }
 
     static partial void AddAppStrings();
+    static partial void AddPluginStrings();
 
     static void Add(string zh, string en, string ko)
     {
