@@ -567,7 +567,7 @@ public sealed class AwamStore : IDisposable
     public State<int> ServiceReloadVersion { get; } = new(0);
     public State<int> StartupReloadVersion { get; } = new(0);
     public State<string> SelectedServiceName { get; } = new(string.Empty);
-    public const string AppVersion = "0.20.1";
+    public const string AppVersion = "0.20.2";
     public State<bool> IsMaximized { get; } = new(false);
     public State<bool> IsTopmost { get; } = new(false);
 
@@ -599,7 +599,9 @@ public sealed class AwamStore : IDisposable
     {
         if (!_dataTables.TryGetValue(key, out var state))
         {
-            state = new DataTableLayoutState(key, defaults());
+            string? saved = null;
+            if (_preferences is not null) _preferences.ColumnLayouts.TryGetValue(key, out saved);
+            state = new DataTableLayoutState(key, defaults(), saved);
             _dataTables[key] = state;
         }
         return state;
@@ -622,6 +624,7 @@ public sealed class AwamStore : IDisposable
         state.EndHeaderDrag();
         state.EndColumnResize();
         _activeDataTable = null;
+        SavePreferences();
     }
     public State<UpdateRelease?> AvailableUpdate { get; } = new((UpdateRelease?)null);
     public State<bool> UpdateDialogOpen { get; } = new(false);
@@ -684,7 +687,12 @@ public sealed class AwamStore : IDisposable
         }
     }
 
-    public void EndHeaderDrag() => _headerDragColumn = null;
+    public void EndHeaderDrag()
+    {
+        if (_headerDragColumn is null) return;
+        _headerDragColumn = null;
+        SavePreferences();
+    }
 
     public bool ConsumeSortSuppression()
     {
@@ -725,7 +733,9 @@ public sealed class AwamStore : IDisposable
 
     public void EndColumnResize()
     {
+        if (_resizeColumn is null) return;
         _resizeColumn = null;
+        SavePreferences();
     }
 
     /// <summary>Shows or hides an optional process-table column (column picker).</summary>
@@ -738,6 +748,7 @@ public sealed class AwamStore : IDisposable
             TableLayout.Value = next;
             LayoutVersion.Value = LayoutVersion.Peek() + 1;
         });
+        SavePreferences();
     }
 
     /// <summary>Which header dropdown is open: <see cref="MoreMenuId"/>, <see cref="ColumnsMenuId"/> or null.</summary>
@@ -752,11 +763,15 @@ public sealed class AwamStore : IDisposable
         if (OpenMenu.Peek() is not null) OpenMenu.Value = null;
     }
 
-    public void ResetTableLayout() => Reactive.Batch(() =>
+    public void ResetTableLayout()
     {
-        TableLayout.Value = ProcessTableLayout.Default;
-        LayoutVersion.Value = LayoutVersion.Peek() + 1;
-    });
+        Reactive.Batch(() =>
+        {
+            TableLayout.Value = ProcessTableLayout.Default;
+            LayoutVersion.Value = LayoutVersion.Peek() + 1;
+        });
+        SavePreferences();
+    }
 
     public ChartPalette Palette => IsLight.Value ? ChartPalette.Light : ChartPalette.Dark;
     public AppLanguage Language => Loc.Current;
@@ -847,6 +862,12 @@ public sealed class AwamStore : IDisposable
             if (key.Length > 0 && IndexOfFavorite(key) < 0) _favorites.Add(key);
         }
         FavoritesVersion.Value = FavoritesVersion.Peek() + 1;
+        if (preferences.ColumnLayouts.TryGetValue("process", out string? processLayoutText) &&
+            ProcessTableLayout.TryParse(processLayoutText, out var restoredProcessLayout))
+        {
+            TableLayout.Value = restoredProcessLayout;
+            LayoutVersion.Value = LayoutVersion.Peek() + 1;
+        }
     }
 
     void SavePreferences()
@@ -889,6 +910,9 @@ public sealed class AwamStore : IDisposable
         _preferences.Rules.AddRange(_rules);
         _preferences.Favorites.Clear();
         _preferences.Favorites.AddRange(_favorites);
+        _preferences.ColumnLayouts["process"] = TableLayout.Peek().Serialize();
+        foreach (var table in _dataTables.Values)
+            _preferences.ColumnLayouts[table.Key] = table.Layout.Peek().Serialize();
         _preferences.Save();
     }
 
@@ -2666,6 +2690,7 @@ public sealed class AwamStore : IDisposable
         TableLayout.Value = ProcessTableLayout.Default;
         foreach (var table in _dataTables.Values) table.Reset();
         LayoutVersion.Value = LayoutVersion.Peek() + 1;
+        SavePreferences();
         _tray?.RefreshState(Paused.Peek());
         Notify(Loc.T("已恢复默认界面偏好：简体中文、浅色主题、1 秒采样、按应用分组、名称升序。"), NoticeKind.Success);
     }
@@ -3095,6 +3120,39 @@ public sealed class AwamStore : IDisposable
         _ = OpenRowLocationAsync(row);
     }
 
+    public void RequestRestartExplorer()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Notify(Loc.T("当前平台不支持重启资源管理器。"), NoticeKind.Error);
+            return;
+        }
+        bool simulated = IsDemo.Peek();
+        RequestConfirm(
+            Loc.T("重启资源管理器"),
+            Loc.T("将结束并重新启动 Windows 资源管理器（explorer.exe）。任务栏、开始菜单和已打开的文件夹窗口会短暂消失，未保存的数据可能会丢失。"),
+            Loc.T("重启资源管理器"),
+            true,
+            async () =>
+            {
+                if (simulated || IsDemo.Peek())
+                {
+                    Notify(Loc.T("演示数据不会操作系统进程。"));
+                    return;
+                }
+                string? error = await Task.Run(static () => ProcessActions.RestartExplorer()).ConfigureAwait(true);
+                if (error is null)
+                {
+                    Notify(Loc.T("已重新启动 Windows 资源管理器。"), NoticeKind.Success);
+                    RefreshAfterAction();
+                }
+                else
+                {
+                    Notify(error, NoticeKind.Error);
+                }
+            });
+    }
+
     /// <summary>Switches the detail pane tab. Handles/fingerprint are loaded lazily only when their tab is opened.</summary>
     public void SelectDetailTab(int tab)
     {
@@ -3256,6 +3314,30 @@ public sealed class AwamStore : IDisposable
         string? error = await Task.Run(() => ProcessActions.OpenFileLocation(row.Process.Pid)).ConfigureAwait(true);
         if (error is null) Notify(Loc.F("已打开 {0} 的文件位置。", row.Title), NoticeKind.Success);
         else Notify(error, NoticeKind.Error);
+    }
+
+    /// <summary>Builds tab-separated clipboard text for a multi-process selection (deterministic name/PID order).</summary>
+    public static string BuildSelectedProcessesClipboardText(IReadOnlyList<ProcessInfo> processes)
+    {
+        if (processes.Count == 0) return string.Empty;
+        var ordered = processes.OrderBy(p => p.FriendlyName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(p => p.Pid).ToArray();
+        var sb = new StringBuilder(ordered.Length * 80);
+        sb.Append(Loc.T("名称")).Append('\t')
+            .Append("PID").Append('\t')
+            .Append("CPU").Append('\t')
+            .Append(Loc.T("内存")).Append('\t')
+            .AppendLine(Loc.T("提交内存"));
+        for (int i = 0; i < ordered.Length; i++)
+        {
+            var p = ordered[i];
+            sb.Append(p.FriendlyName).Append('\t')
+                .Append(p.Pid.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append('\t')
+                .Append(Formatting.Percent(p.CpuPercent)).Append('\t')
+                .Append(Formatting.Bytes(p.EffectivePrivateWorkingSetBytes)).Append('\t')
+                .AppendLine(Formatting.Bytes(p.CommitBytes));
+        }
+        return sb.ToString().TrimEnd();
     }
 
     /// <summary>Builds clipboard text for a context-menu Copy action without touching the clipboard itself.</summary>

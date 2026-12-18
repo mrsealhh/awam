@@ -51,6 +51,8 @@ public sealed class UserPreferences
     public List<ProcessRule> Rules { get; } = new();
     /// <summary>Normalized executable image keys (e.g. <c>chrome.exe</c>) watched on the My Favorites page.</summary>
     public List<string> Favorites { get; } = new();
+    /// <summary>Serialized column order/width state for the process table and secondary data tables.</summary>
+    public Dictionary<string, string> ColumnLayouts { get; } = new(StringComparer.Ordinal);
 
     UserPreferences(string path) => FilePath = path;
 
@@ -143,6 +145,11 @@ public sealed class UserPreferences
                             if (favoriteKey.Length > 0 && !prefs.Favorites.Exists(f => string.Equals(f, favoriteKey, StringComparison.OrdinalIgnoreCase)))
                                 prefs.Favorites.Add(favoriteKey);
                             break;
+                        case var layoutKey when layoutKey.StartsWith("layout.", StringComparison.Ordinal):
+                            string layoutName = layoutKey["layout.".Length..];
+                            if (layoutName.Length is > 0 and <= 32 && value.Length <= 16384)
+                                prefs.ColumnLayouts[layoutName] = value;
+                            break;
                     }
                 }
             }
@@ -204,6 +211,16 @@ public sealed class UserPreferences
             {
                 string favoriteKey = ProcessRule.NormalizeImage(Favorites[i]);
                 if (favoriteKey.Length > 0) lines.Add("favorite=" + favoriteKey);
+            }
+            if (ColumnLayouts.Count > 0)
+            {
+                var layoutKeys = new List<string>(ColumnLayouts.Keys);
+                layoutKeys.Sort(StringComparer.Ordinal);
+                foreach (string key in layoutKeys)
+                {
+                    if (string.IsNullOrWhiteSpace(key)) continue;
+                    lines.Add("layout." + key + "=" + ColumnLayouts[key].Replace('\r', ' ').Replace('\n', ' '));
+                }
             }
             File.WriteAllLines(FilePath, lines);
         }

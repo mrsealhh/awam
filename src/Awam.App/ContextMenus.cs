@@ -136,6 +136,12 @@ public sealed partial class ContextMenuOverlay : Component
                     store.SetFavoriteGroup(members, !allFavorite);
                     store.CloseRowContextMenu();
                 }));
+            if (OperatingSystem.IsWindows() && ProcessActions.IsExplorerImage(row.Process.Name))
+            {
+                actions.Add(Item("ctx-restart-explorer", Loc.T("重启资源管理器"), UiIcons.Refresh,
+                    () => { store.RequestRestartExplorer(); store.CloseRowContextMenu(); },
+                    hint: Loc.T("任务栏将短暂消失")));
+            }
 
             var priorityNodes = new NodeList
             {
@@ -287,6 +293,7 @@ public sealed partial class ContextMenuOverlay : Component
         if (!isGroup)
         {
             int actions = 2; // eco + favorite
+            if (OperatingSystem.IsWindows() && ProcessActions.IsExplorerImage(row.Process.Name)) actions++;
             if (hasChildren) actions++;
             if (!row.IsApplicationRoot || row.MemberCount <= 1) actions += 2;
             totalRows += (actions + columns - 1) / columns;

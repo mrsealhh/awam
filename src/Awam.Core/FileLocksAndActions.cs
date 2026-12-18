@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading;
 
 namespace Awam.Core;
 
@@ -114,6 +115,100 @@ public static unsafe class ProcessActions
     }
 
     public static bool IsProtected(int pid) => pid <= 4 || pid == Environment.ProcessId;
+
+    /// <summary>True when an image name refers to the Windows shell process (explorer or explorer.exe).</summary>
+    public static bool IsExplorerImage(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return false;
+        string image = name.Trim();
+        if (image.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) image = image[..^4];
+        return string.Equals(image, "explorer", StringComparison.OrdinalIgnoreCase);
+    }
+
+    static bool HasExplorerProcess()
+    {
+        var processes = Process.GetProcessesByName("explorer");
+        bool any = processes.Length > 0;
+        for (int i = 0; i < processes.Length; i++) processes[i].Dispose();
+        return any;
+    }
+
+    /// <summary>Restarts the Windows shell (explorer.exe). Returns null on success or a readable error.</summary>
+    public static string? RestartExplorer()
+    {
+        if (!OperatingSystem.IsWindows()) return Localizer.T("当前平台不支持重启资源管理器。");
+        try
+        {
+            var existing = Process.GetProcessesByName("explorer");
+            var oldIds = new List<int>(existing.Length);
+            bool accessDenied = false;
+            for (int i = 0; i < existing.Length; i++)
+            {
+                var process = existing[i];
+                oldIds.Add(process.Id);
+                try
+                {
+                    if (!process.HasExited) process.Kill();
+                }
+                catch (Win32Exception ex) when (ex.NativeErrorCode == 5)
+                {
+                    accessDenied = true;
+                }
+                catch (InvalidOperationException)
+                {
+                    // Already exited between enumeration and Kill.
+                }
+                finally
+                {
+                    process.Dispose();
+                }
+            }
+            if (accessDenied) return Localizer.T("拒绝访问：重启资源管理器可能需要管理员权限。");
+
+            if (oldIds.Count > 0)
+            {
+                var wait = Stopwatch.StartNew();
+                while (wait.ElapsedMilliseconds < 2500)
+                {
+                    bool anyOldAlive = false;
+                    for (int i = 0; i < oldIds.Count; i++)
+                    {
+                        try
+                        {
+                            using var p = Process.GetProcessById(oldIds[i]);
+                            if (!p.HasExited) { anyOldAlive = true; break; }
+                        }
+                        catch (ArgumentException) { }
+                        catch (InvalidOperationException) { }
+                    }
+                    if (!anyOldAlive) break;
+                    Thread.Sleep(100);
+                }
+                wait.Restart();
+                while (wait.ElapsedMilliseconds < 3000)
+                {
+                    if (HasExplorerProcess()) return null; // Windows AutoRestartShell already relaunched the shell
+                    Thread.Sleep(100);
+                }
+            }
+
+            if (!HasExplorerProcess())
+            {
+                using var started = Process.Start(new ProcessStartInfo("explorer.exe") { UseShellExecute = true });
+                var wait = Stopwatch.StartNew();
+                while (wait.ElapsedMilliseconds < 2500)
+                {
+                    if (HasExplorerProcess()) return null;
+                    Thread.Sleep(100);
+                }
+            }
+            return HasExplorerProcess() ? null : Localizer.T("资源管理器已结束，但未能自动重新启动。");
+        }
+        catch (Exception ex)
+        {
+            return Localizer.F("重启资源管理器失败：{0}", ex.Message);
+        }
+    }
 
     /// <summary>Opens Explorer with the process executable selected. Returns null on success or a readable error.</summary>
     public static string? OpenFileLocation(int pid)

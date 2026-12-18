@@ -73,6 +73,77 @@ public sealed record ProcessTableLayout
 
     public double Width(ProcessSortColumn column) => Widths.TryGetValue(column, out double w) ? w : 80;
 
+    /// <summary>Serializes column order, visibility, widths and flexible-fit state into one preference-safe token.</summary>
+    public string Serialize()
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        var sb = new StringBuilder(256);
+        sb.Append("v1|").Append(NameFlexible ? '1' : '0').Append('|');
+        for (int i = 0; i < Order.Count; i++)
+        {
+            if (i > 0) sb.Append(',');
+            sb.Append(Order[i].ToString());
+        }
+        sb.Append('|');
+        for (int i = 0; i < AllColumns.Length; i++)
+        {
+            if (i > 0) sb.Append(',');
+            var column = AllColumns[i];
+            sb.Append(column.ToString()).Append(':').Append(Width(column).ToString("0.###", inv));
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>Restores a saved process layout, rejecting malformed/unknown tokens and clamping widths.</summary>
+    public static bool TryParse(string? text, out ProcessTableLayout layout)
+    {
+        layout = Default;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        string[] parts = text.Split('|');
+        if (parts.Length != 4 || parts[0] != "v1" || parts[1] is not ("0" or "1")) return false;
+        bool flexible = parts[1] == "1";
+
+        var order = new List<ProcessSortColumn>(AllColumns.Length);
+        if (parts[2].Length > 0)
+        {
+            foreach (string token in parts[2].Split(',', StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (!Enum.TryParse(token.Trim(), true, out ProcessSortColumn column)) continue;
+                if (Array.IndexOf(AllColumns, column) < 0 || order.Contains(column)) continue;
+                order.Add(column);
+            }
+        }
+        if (!order.Contains(ProcessSortColumn.Name))
+        {
+            order.Remove(ProcessSortColumn.Name);
+            order.Insert(0, ProcessSortColumn.Name);
+        }
+        if (order.Count == 0) return false;
+
+        var widths = new Dictionary<ProcessSortColumn, double>(AllColumns.Length);
+        for (int i = 0; i < AllColumns.Length; i++)
+        {
+            var column = AllColumns[i];
+            widths[column] = s_defaultWidths.TryGetValue(column, out double fallback) ? fallback : 80;
+        }
+        if (parts[3].Length > 4096) return false;
+        if (parts[3].Length > 0)
+        {
+            foreach (string token in parts[3].Split(',', StringSplitOptions.RemoveEmptyEntries))
+            {
+                int colon = token.IndexOf(':');
+                if (colon <= 0) continue;
+                if (!Enum.TryParse(token[..colon].Trim(), true, out ProcessSortColumn column)) continue;
+                if (Array.IndexOf(AllColumns, column) < 0) continue;
+                if (!double.TryParse(token[(colon + 1)..], System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out double width) || !double.IsFinite(width)) continue;
+                widths[column] = Math.Clamp(width, MinWidth(column), MaxWidth(column));
+            }
+        }
+        layout = new ProcessTableLayout(order.ToArray(), widths, flexible);
+        return true;
+    }
+
     public static double MinWidth(ProcessSortColumn column) => column == ProcessSortColumn.Name ? 120 : 42;
     public static double MaxWidth(ProcessSortColumn column) => column == ProcessSortColumn.Name ? 3200 : 420;
 

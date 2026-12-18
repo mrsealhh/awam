@@ -57,6 +57,74 @@ public sealed record DataTableLayout
 
     public double Width(string id) => Widths.TryGetValue(id, out double w) ? w : 100;
 
+    /// <summary>Serializes column order, widths and flexible-fit state into one preference-safe token.</summary>
+    public string Serialize()
+    {
+        var inv = CultureInfo.InvariantCulture;
+        var sb = new StringBuilder(192);
+        sb.Append("v1|").Append(Flexible ? '1' : '0').Append('|').Append(FlexColumnId).Append('|');
+        for (int i = 0; i < Order.Count; i++)
+        {
+            if (i > 0) sb.Append(',');
+            sb.Append(Order[i]);
+        }
+        sb.Append('|');
+        bool first = true;
+        foreach (string id in Widths.Keys.OrderBy(k => k, StringComparer.Ordinal))
+        {
+            if (!first) sb.Append(',');
+            first = false;
+            sb.Append(id).Append(':').Append(Width(id).ToString("0.###", inv));
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>Restores a saved secondary-table layout, keeping unknown/new columns and rejecting malformed values.</summary>
+    public static bool TryParse(string? text, DataTableLayout defaults, out DataTableLayout layout)
+    {
+        layout = defaults;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        string[] parts = text.Split('|');
+        if (parts.Length != 5 || parts[0] != "v1" || parts[1] is not ("0" or "1")) return false;
+        bool flexible = parts[1] == "1";
+
+        var order = new List<string>(defaults.Order.Count);
+        if (parts[3].Length > 0)
+        {
+            foreach (string token in parts[3].Split(',', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string id = token.Trim();
+                if (!defaults.Widths.ContainsKey(id) || order.Contains(id)) continue;
+                order.Add(id);
+            }
+        }
+        foreach (string id in defaults.Order)
+            if (!order.Contains(id)) order.Add(id);
+        if (order.Count == 0) return false;
+
+        var widths = new Dictionary<string, double>(defaults.Widths.Count, StringComparer.Ordinal);
+        foreach (string id in defaults.Widths.Keys) widths[id] = defaults.Width(id);
+        if (parts[4].Length > 4096) return false;
+        if (parts[4].Length > 0)
+        {
+            foreach (string token in parts[4].Split(',', StringSplitOptions.RemoveEmptyEntries))
+            {
+                int colon = token.IndexOf(':');
+                if (colon <= 0) continue;
+                string id = token[..colon].Trim();
+                if (!defaults.Widths.ContainsKey(id)) continue;
+                if (!double.TryParse(token[(colon + 1)..], NumberStyles.Float, CultureInfo.InvariantCulture, out double width) ||
+                    !double.IsFinite(width)) continue;
+                double min = defaults.MinWidths.TryGetValue(id, out double minimum) ? minimum : 42;
+                widths[id] = Math.Clamp(width, min, 4000);
+            }
+        }
+        string flexColumn = parts[2].Length > 128 ? defaults.FlexColumnId : parts[2].Trim();
+        if (flexColumn.Length == 0 || !widths.ContainsKey(flexColumn)) flexColumn = defaults.FlexColumnId;
+        layout = new DataTableLayout(order, widths, flexColumn, flexible && !string.IsNullOrEmpty(flexColumn), defaults.MinWidths);
+        return true;
+    }
+
     public double MinWidth(string id, IReadOnlyDictionary<string, DataTableColumn> map) =>
         map.TryGetValue(id, out var c) ? c.MinWidth : 42;
 
@@ -158,11 +226,12 @@ public sealed class DataTableLayoutState
     double _resizeStartWidth;
     IReadOnlyDictionary<string, DataTableColumn>? _columns;
 
-    public DataTableLayoutState(string key, DataTableLayout defaultLayout)
+    public DataTableLayoutState(string key, DataTableLayout defaultLayout, string? savedLayout = null)
     {
         Key = key;
         _defaultLayout = defaultLayout;
-        Layout = new State<DataTableLayout>(defaultLayout);
+        var initial = DataTableLayout.TryParse(savedLayout, defaultLayout, out var restored) ? restored : defaultLayout;
+        Layout = new State<DataTableLayout>(initial);
     }
 
     public string Key { get; }

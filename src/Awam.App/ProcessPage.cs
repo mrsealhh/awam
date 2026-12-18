@@ -291,13 +291,14 @@ public sealed partial class ProcessPage : Component
         }
     }
 
-    static Node BuildSelectionBar(AwamStore store, int count) => new Div
+    Node BuildSelectionBar(AwamStore store, int count) => new Div
     {
         Id = "selection-bar",
         Class = (AwAUI.UI.ClassValue)"selection-bar",
         Children = new NodeList
         {
             new Text(Loc.F("已选 {0} 个进程", count)) { Class = (AwAUI.UI.ClassValue)"selection-title" },
+            Ui.IconTextButton("batch-copy", UiIcons.Copy, Loc.T("复制所选"), _ => CopySelection(store), "btn sm"),
             Ui.Button("kill-selected", Loc.T("结束所选进程"), _ => store.RequestKillSelected(), "btn sm danger"),
             new Text(Loc.T("优先级")) { Class = (AwAUI.UI.ClassValue)"selection-label" },
             Ui.Button("batch-priority-low", Loc.T("低"), _ => store.RequestPrioritySelected(0x40, Loc.T("低")), "btn sm"),
@@ -759,6 +760,33 @@ public sealed partial class ProcessPage : Component
         return leak.Kind == LeakKind.Memory
             ? Loc.F("{0}提交内存从 {1} 持续上升到 {2}（+{3} / 观察 {4}）", prefix, Formatting.Bytes(leak.Baseline), Formatting.Bytes(leak.Current), Formatting.Bytes(leak.Growth), span)
             : Loc.F("{0}句柄数从 {1} 持续上升到 {2}（+{3} / 观察 {4}）", prefix, leak.Baseline, leak.Current, leak.Growth, span);
+    }
+
+    void CopySelection(AwamStore store)
+    {
+        var clipboard = Root?.Input.Clipboard;
+        var selected = store.GetSelectedProcesses();
+        _ = CopySelectionAsync(store, clipboard, selected);
+    }
+
+    static async Task CopySelectionAsync(AwamStore store, Clipboard? clipboard, ProcessInfo[] selected)
+    {
+        string text = AwamStore.BuildSelectedProcessesClipboardText(selected);
+        if (string.IsNullOrEmpty(text))
+        {
+            store.Notify(Loc.T("没有选中的进程。"), NoticeKind.Info);
+            return;
+        }
+        bool ok = false;
+        try
+        {
+            if (clipboard is not null) ok = await clipboard.SetTextAsync(text).ConfigureAwait(true);
+        }
+        catch
+        {
+            ok = false;
+        }
+        store.Notify(ok ? Loc.F("已复制选中的 {0} 个进程。", selected.Length) : Loc.T("复制失败：当前平台不支持剪贴板。"), ok ? NoticeKind.Success : NoticeKind.Error);
     }
 }
 
