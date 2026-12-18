@@ -9,7 +9,7 @@
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D4)
 
-![Awam 进程页（默认浅色主题）](https://github.com/mrsealhh/awam/releases/download/v0.20.0/processes-light.png)
+![Awam 进程页（默认浅色主题）](https://github.com/mrsealhh/awam/releases/download/v0.20.1/processes-light.png)
 
 ## 为什么选择 Awam
 
@@ -37,17 +37,17 @@
 
 | 性能监控 | 进程页（深色主题） |
 | --- | --- |
-| ![性能监控](https://github.com/mrsealhh/awam/releases/download/v0.20.0/performance-cpu.png) | ![深色主题](https://github.com/mrsealhh/awam/releases/download/v0.20.0/processes-dark.png) |
+| ![性能监控](https://github.com/mrsealhh/awam/releases/download/v0.20.1/performance-cpu.png) | ![深色主题](https://github.com/mrsealhh/awam/releases/download/v0.20.1/processes-dark.png) |
 
-| 配件中心（v0.20.0） | 设置页（v0.20.0 卡片化刷新） |
+| 配件中心（v0.20.1） | 设置页（v0.20.1 卡片化刷新） |
 | --- | --- |
-| ![配件中心](https://github.com/mrsealhh/awam/releases/download/v0.20.0/plugins.png) | ![设置页](https://github.com/mrsealhh/awam/releases/download/v0.20.0/settings.png) |
+| ![配件中心](https://github.com/mrsealhh/awam/releases/download/v0.20.1/plugins.png) | ![设置页](https://github.com/mrsealhh/awam/releases/download/v0.20.1/settings.png) |
 
 | 透明帧动画桌宠 | Bento 托盘悬停卡片 |
 | --- | --- |
-| ![桌宠](https://github.com/mrsealhh/awam/releases/download/v0.20.0/plugin-pet.png) | ![托盘卡片](https://github.com/mrsealhh/awam/releases/download/v0.20.0/tray-card.png) |
+| ![桌宠](https://github.com/mrsealhh/awam/releases/download/v0.20.1/plugin-pet.png) | ![托盘卡片](https://github.com/mrsealhh/awam/releases/download/v0.20.1/tray-card.png) |
 
-更多截图（50 张）见 [v0.20.0 Release](https://github.com/mrsealhh/awam/releases/tag/v0.20.0)。
+更多截图（50 张）见 [v0.20.1 Release](https://github.com/mrsealhh/awam/releases/tag/v0.20.1)。
 
 ## 快速开始
 

@@ -447,7 +447,7 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
             if (match >= 0) used[match] = true;
             double? temp = null, power = null;
             _gpuTelemetry?.Query(gpuIndex, hwGpu, out temp, out power);
-            if (power is null && IsIntegratedIntel(hwGpu)) power = _pdh.IntegratedGraphicsPowerWatts;
+            if (IsIntegratedIntel(hwGpu) && _pdh.IntegratedGraphicsPowerWatts is { } integratedPower) power = integratedPower;
             string id = hwGpu.Luid != 0 ? "gpu:" + hwGpu.Luid.ToString("x16", System.Globalization.CultureInfo.InvariantCulture) : "gpu:hw" + slot.ToString(System.Globalization.CultureInfo.InvariantCulture);
             result.Add(new GpuDeviceSample(id, "GPU " + slot.ToString(System.Globalization.CultureInfo.InvariantCulture), hwGpu.Name, percent, dedicated, 0, temp, power));
             slot++;
@@ -464,7 +464,7 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
                     if (!LuidMatches(discoveredAdapters[a].Luid, metrics[j].First, metrics[j].Second)) continue;
                     name = discoveredAdapters[a].Name;
                     _gpuTelemetry.Query(a, discoveredAdapters[a], out temp, out power);
-                    if (power is null && IsIntegratedIntel(discoveredAdapters[a])) power = _pdh.IntegratedGraphicsPowerWatts;
+                    if (IsIntegratedIntel(discoveredAdapters[a]) && _pdh.IntegratedGraphicsPowerWatts is { } integratedPower) power = integratedPower;
                     break;
                 }
             }

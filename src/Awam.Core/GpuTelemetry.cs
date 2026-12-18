@@ -987,7 +987,9 @@ internal sealed unsafe class IgclTelemetry : IDisposable
     }
 
     // Intel processor graphics (00:02.0): its "GPU chip" energy covers the whole package (CPU
-    // cores included), so it must not be reported as GPU power. Argus uses RAPL PP1 for it.
+    // cores included). The sampler prefers the dedicated RAPL PP1 rail when Windows exposes it
+    // and only falls back to this IGCL chip counter on systems (such as Windows 10) where PP1
+    // is unavailable, so the GPU card still has a live watt reading instead of an empty field.
     internal static bool IsProcessorGraphics(uint bus, uint device, uint function) =>
         bus == 0 && device == 2 && function == 0;
 
@@ -1046,8 +1048,7 @@ internal sealed unsafe class IgclTelemetry : IDisposable
         }
         if (TryScalar(buffer, OffsetGpuTemperature, UnitsCelsius, out double temp) && temp >= -20 && temp <= 150)
             temperatureC = temp;
-        if (!target.ProcessorGraphics &&
-            TryScalar(buffer, OffsetGpuEnergy, UnitsJoules, out double energy) &&
+        if (TryScalar(buffer, OffsetGpuEnergy, UnitsJoules, out double energy) &&
             TryScalar(buffer, OffsetTimestamp, UnitsSeconds, out double time) &&
             energy >= 0 && time >= 0)
         {

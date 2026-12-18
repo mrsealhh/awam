@@ -429,7 +429,7 @@ public sealed partial class ProcessPage : Component
             var resizer = new Div
             {
                 Id = "th-resize-" + HeaderId(col),
-                Class = (AwAUI.UI.ClassValue)"th-resizer",
+                Class = (AwAUI.UI.ClassValue)(column == layout.Order[layout.Order.Count - 1] ? "th-resizer last" : "th-resizer"),
                 OnPointerDown = e =>
                 {
                     if (e.Button != PointerButtons.Left) return;

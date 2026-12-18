@@ -308,6 +308,9 @@ public static partial class AppStyles
             cursor: col-resize; z-index: 8; border-radius: 4px; touch-action: none;
         }
         .th-resizer:hover, .th-resizer:active { background-color: var(--accent); opacity: 0.55; }
+        /* Keep the last column's resize hit target inside the table so its 4px overhang does not
+           create a permanent 4px horizontal overflow/scrollbar on fit-to-width tables. */
+        .th-resizer.last { right: 0; }
         .th {
             height: 34px; padding: 0 5px; display: flex; align-items: center; justify-content: flex-end;
             border: none; background-color: transparent; color: var(--muted); font-size: 10.5px; font-weight: 600; cursor: pointer; white-space: nowrap;

@@ -304,7 +304,7 @@ public static class DataTableWidget
             var resizer = new Div
             {
                 Id = state.Key + "-resize-" + columnId,
-                Class = (ClassValue)"th-resizer",
+                Class = (ClassValue)(string.Equals(columnId, layout.Order[^1], StringComparison.Ordinal) ? "th-resizer last" : "th-resizer"),
                 OnPointerDown = e =>
                 {
                     if (e.Button != PointerButtons.Left) return;

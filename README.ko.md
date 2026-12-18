@@ -9,7 +9,7 @@
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D4)
 
-![기본 밝은 테마의 Awam 프로세스 페이지](https://github.com/mrsealhh/awam/releases/download/v0.20.0/processes-light.png)
+![기본 밝은 테마의 Awam 프로세스 페이지](https://github.com/mrsealhh/awam/releases/download/v0.20.1/processes-light.png)
 
 ## 왜 Awam일까요
 
@@ -37,17 +37,17 @@
 
 | 성능 모니터링 | 프로세스 페이지(다크 테마) |
 | --- | --- |
-| ![성능 모니터링](https://github.com/mrsealhh/awam/releases/download/v0.20.0/performance-cpu.png) | ![다크 테마](https://github.com/mrsealhh/awam/releases/download/v0.20.0/processes-dark.png) |
+| ![성능 모니터링](https://github.com/mrsealhh/awam/releases/download/v0.20.1/performance-cpu.png) | ![다크 테마](https://github.com/mrsealhh/awam/releases/download/v0.20.1/processes-dark.png) |
 
-| 액세서리 센터(v0.20.0) | 설정 페이지(v0.20.0 카드형 새 디자인) |
+| 액세서리 센터(v0.20.1) | 설정 페이지(v0.20.1 카드형 새 디자인) |
 | --- | --- |
-| ![액세서리 센터](https://github.com/mrsealhh/awam/releases/download/v0.20.0/plugins.png) | ![설정 페이지](https://github.com/mrsealhh/awam/releases/download/v0.20.0/settings.png) |
+| ![액세서리 센터](https://github.com/mrsealhh/awam/releases/download/v0.20.1/plugins.png) | ![설정 페이지](https://github.com/mrsealhh/awam/releases/download/v0.20.1/settings.png) |
 
 | 투명 애니메이션 데스크톱 펫 | Bento 트레이 호버 카드 |
 | --- | --- |
-| ![데스크톱 펫](https://github.com/mrsealhh/awam/releases/download/v0.20.0/plugin-pet.png) | ![트레이 카드](https://github.com/mrsealhh/awam/releases/download/v0.20.0/tray-card.png) |
+| ![데스크톱 펫](https://github.com/mrsealhh/awam/releases/download/v0.20.1/plugin-pet.png) | ![트레이 카드](https://github.com/mrsealhh/awam/releases/download/v0.20.1/tray-card.png) |
 
-스크린샷 50장은 [v0.20.0 Release](https://github.com/mrsealhh/awam/releases/tag/v0.20.0)에서 모두 확인할 수 있습니다.
+스크린샷 50장은 [v0.20.1 Release](https://github.com/mrsealhh/awam/releases/tag/v0.20.1)에서 모두 확인할 수 있습니다.
 
 ## 빠른 시작
 

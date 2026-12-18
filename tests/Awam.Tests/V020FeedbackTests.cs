@@ -54,8 +54,10 @@ public class V020FeedbackTests
         {
             var viewport = processSession.Descendants().First(e => (e.GetAttribute("class") ?? "").Contains("table-viewport"));
             var inner = processSession.Descendants().First(e => (e.GetAttribute("class") ?? "").Contains("table-scroll"));
-            Assert.True(inner.BoundingRect.Width <= viewport.BoundingRect.Width + 2,
-                $"default process table overflowed: inner={inner.BoundingRect.Width}, viewport={viewport.BoundingRect.Width}");
+            Assert.True(inner.BoundingRect.Width <= viewport.BoundingRect.Width + 0.5,
+                $"default process table overflowed: inner={inner.BoundingRect.Width}, viewport={viewport.BoundingRect.Width}, maxX={viewport.ScrollController.MaxOffset.X}, contentW={viewport.ScrollController.ContentSize.Width}");
+            Assert.True(viewport.ScrollController.MaxOffset.X <= 0.5,
+                $"default process table has horizontal overflow: maxX={viewport.ScrollController.MaxOffset.X}, content={viewport.ScrollController.ContentSize.Width}, viewport={viewport.ScrollController.ViewportSize.Width}");
             Assert.Equal(0, processSession.ErrorCount);
         }
 
@@ -66,8 +68,12 @@ public class V020FeedbackTests
             if (vp is null) continue;
             var table = session.Descendants().FirstOrDefault(e => (e.GetAttribute("class") ?? "").Contains("table-scroll"));
             if (table is not null)
-                Assert.True(table.BoundingRect.Width <= vp.BoundingRect.Width + 2,
+            {
+                Assert.True(table.BoundingRect.Width <= vp.BoundingRect.Width + 0.5,
                     $"{page} table overflowed: inner={table.BoundingRect.Width}, viewport={vp.BoundingRect.Width}");
+                Assert.True(vp.ScrollController.MaxOffset.X <= 0.5,
+                    $"{page} table has default horizontal overflow: maxX={vp.ScrollController.MaxOffset.X}, content={vp.ScrollController.ContentSize.Width}, viewport={vp.ScrollController.ViewportSize.Width}");
+            }
             Assert.Equal(0, session.ErrorCount);
         }
     }
