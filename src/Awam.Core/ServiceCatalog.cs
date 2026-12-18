@@ -17,6 +17,15 @@ public enum ServiceState
     Paused,
 }
 
+public enum ServiceRecoveryPreset
+{
+    Unknown = 0,
+    None = 1,
+    RestartFast = 2,
+    RestartSlow = 3,
+    Custom = 4,
+}
+
 public sealed record ServiceInfo(
     string Name,
     string DisplayName,
@@ -25,12 +34,22 @@ public sealed record ServiceInfo(
     int StartType,
     int ProcessId,
     string Description = "",
-    bool DelayedAutoStart = false)
+    bool DelayedAutoStart = false,
+    ServiceRecoveryPreset RecoveryPreset = ServiceRecoveryPreset.Unknown)
 {
     public bool CanStart => OperatingSystem.IsWindows() && State == ServiceState.Stopped;
     public bool CanStop => OperatingSystem.IsWindows() && State == ServiceState.Running;
     public bool CanRestart => OperatingSystem.IsWindows() && State == ServiceState.Running;
     public bool IsRunning => State == ServiceState.Running;
+
+    public string RecoveryLabel => Localizer.T(RecoveryPreset switch
+    {
+        ServiceRecoveryPreset.None => "失败时不执行操作",
+        ServiceRecoveryPreset.RestartFast => "失败后重启（1 秒 / 5 秒 / 15 秒）",
+        ServiceRecoveryPreset.RestartSlow => "失败后重启（1 分钟 / 5 分钟 / 15 分钟）",
+        ServiceRecoveryPreset.Custom => "自定义恢复策略",
+        _ => "未知",
+    });
 
     public string StartTypeLabel => Localizer.T(StartType switch
     {
@@ -151,6 +170,7 @@ public static unsafe class ServiceCatalog
         string binaryPath = "";
         string description = "";
         bool delayedAutoStart = false;
+        var recoveryPreset = ServiceRecoveryPreset.Unknown;
         nint service = Native.OpenServiceW(manager, name, ServiceQueryConfig);
         if (service != 0)
         {
@@ -194,6 +214,7 @@ public static unsafe class ServiceCatalog
                     {
                         delayedAutoStart = delayed != 0;
                     }
+                    recoveryPreset = ReadRecoveryPreset(service);
                 }
             }
             finally
@@ -202,8 +223,71 @@ public static unsafe class ServiceCatalog
                 Native.CloseServiceHandle(service);
             }
         }
-        return new ServiceInfo(name, displayName, binaryPath, MapState(state), startType, pid, description.Trim(), delayedAutoStart);
+        return new ServiceInfo(name, displayName, binaryPath, MapState(state), startType, pid, description.Trim(), delayedAutoStart, recoveryPreset);
     }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct ServiceFailureActionsW
+    {
+        public uint ResetPeriod;
+        public nint RebootMessage;
+        public nint Command;
+        public uint ActionsCount;
+        public nint Actions;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct ServiceActionRaw
+    {
+        public uint Type;
+        public uint Delay;
+    }
+
+    internal readonly record struct RecoveryAction(uint Type, uint Delay);
+
+    static ServiceRecoveryPreset ReadRecoveryPreset(nint service)
+    {
+        uint needed = 0;
+        if (!Native.QueryServiceConfig2W(service, 2 /* SERVICE_CONFIG_FAILURE_ACTIONS */, null, 0, out needed) || needed == 0 || needed > 65536)
+            return ServiceRecoveryPreset.Unknown;
+        byte* buffer = (byte*)NativeMemory.Alloc(needed);
+        try
+        {
+            if (!Native.QueryServiceConfig2W(service, 2, buffer, needed, out needed)) return ServiceRecoveryPreset.Unknown;
+            var config = (ServiceFailureActionsW*)buffer;
+            int count = (int)Math.Min(config->ActionsCount, 16u);
+            Span<RecoveryAction> actions = stackalloc RecoveryAction[16];
+            if (count > 0 && config->Actions != 0)
+            {
+                var raw = (ServiceActionRaw*)config->Actions;
+                for (int i = 0; i < count; i++) actions[i] = new RecoveryAction(raw[i].Type, raw[i].Delay);
+                return ClassifyRecovery(actions[..count]);
+            }
+            return ClassifyRecovery(ReadOnlySpan<RecoveryAction>.Empty);
+        }
+        finally
+        {
+            NativeMemory.Free(buffer);
+        }
+    }
+
+    internal static ServiceRecoveryPreset ClassifyRecovery(ReadOnlySpan<RecoveryAction> actions)
+    {
+        if (actions.Length == 0) return ServiceRecoveryPreset.None;
+        bool allNone = true;
+        for (int i = 0; i < actions.Length; i++)
+            if (actions[i].Type != 0) { allNone = false; break; }
+        if (allNone) return ServiceRecoveryPreset.None;
+        if (MatchesRestart(actions, 1000, 5000, 15000)) return ServiceRecoveryPreset.RestartFast;
+        if (MatchesRestart(actions, 60000, 300000, 900000)) return ServiceRecoveryPreset.RestartSlow;
+        return ServiceRecoveryPreset.Custom;
+    }
+
+    static bool MatchesRestart(ReadOnlySpan<RecoveryAction> actions, uint first, uint second, uint third) =>
+        actions.Length == 3 &&
+        actions[0].Type == 1 && actions[0].Delay == first &&
+        actions[1].Type == 1 && actions[1].Delay == second &&
+        actions[2].Type == 1 && actions[2].Delay == third;
 
     static ServiceState MapState(uint state) => state switch
     {
@@ -315,6 +399,71 @@ public static unsafe class ServiceCatalog
                     (nint)(&delayedValue)))
                     return DescribeServiceError(Marshal.GetLastWin32Error());
                 return null;
+            }
+            finally { Native.CloseServiceHandle(service); }
+        }
+        finally { Native.CloseServiceHandle(manager); }
+    }
+
+    /// <summary>
+    /// Writes one of the built-in recovery-action presets (SERVICE_CONFIG_FAILURE_ACTIONS).
+    /// Returns null on success, otherwise a user-readable error.
+    /// </summary>
+    public static string? SetRecovery(string name, ServiceRecoveryPreset preset)
+    {
+        if (!OperatingSystem.IsWindows()) return MacCatalogs.Unsupported;
+        uint resetPeriod;
+        uint[] delays;
+        switch (preset)
+        {
+            case ServiceRecoveryPreset.None:
+                resetPeriod = 0;
+                delays = [];
+                break;
+            case ServiceRecoveryPreset.RestartFast:
+                resetPeriod = 86400;
+                delays = [1000, 5000, 15000];
+                break;
+            case ServiceRecoveryPreset.RestartSlow:
+                resetPeriod = 86400;
+                delays = [60000, 300000, 900000];
+                break;
+            default:
+                return Localizer.T("不支持的恢复策略。");
+        }
+
+        nint manager = Native.OpenSCManagerW(null, null, ScManagerConnect);
+        if (manager == 0) return DescribeServiceError(Marshal.GetLastWin32Error());
+        try
+        {
+            nint service = Native.OpenServiceW(manager, name, ServiceChangeConfig | ServiceQueryConfig);
+            if (service == 0) return DescribeServiceError(Marshal.GetLastWin32Error());
+            try
+            {
+                ServiceActionRaw* actions = null;
+                try
+                {
+                    if (delays.Length > 0)
+                    {
+                        actions = (ServiceActionRaw*)NativeMemory.Alloc((nuint)delays.Length, (nuint)sizeof(ServiceActionRaw));
+                        for (int i = 0; i < delays.Length; i++)
+                            actions[i] = new ServiceActionRaw { Type = 1 /* SC_ACTION_RESTART */, Delay = delays[i] };
+                    }
+                    var info = new ServiceFailureActionsW
+                    {
+                        ResetPeriod = resetPeriod,
+                        RebootMessage = 0,
+                        Command = 0,
+                        ActionsCount = (uint)delays.Length,
+                        Actions = (nint)actions,
+                    };
+                    if (Native.ChangeServiceConfig2W(service, 2 /* SERVICE_CONFIG_FAILURE_ACTIONS */, (nint)(&info))) return null;
+                    return DescribeServiceError(Marshal.GetLastWin32Error());
+                }
+                finally
+                {
+                    if (actions != null) NativeMemory.Free(actions);
+                }
             }
             finally { Native.CloseServiceHandle(service); }
         }

@@ -90,7 +90,9 @@ public class V020FeedbackTests
         try
         {
             int port = ((IPEndPoint)listener.LocalEndpoint).Port;
-            var snapshot = ProcessActivityService.Load(new[] { Environment.ProcessId }, null);
+            // Full-suite runs keep far more assemblies mapped in the test host; scan enough handles to reach the
+            // test file reliably without changing the UI's on-demand default budget.
+            var snapshot = ProcessActivityService.Load(new[] { Environment.ProcessId }, null, maxHandlesPerProcess: 4096);
             Assert.True(snapshot.Success, snapshot.Error ?? "activity load failed");
             Assert.Contains(snapshot.Connections, c => c.Pid == Environment.ProcessId && c.Protocol == "TCP" && c.LocalPort == port);
             string fileName = Path.GetFileName(tempFile);

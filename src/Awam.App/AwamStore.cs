@@ -474,6 +474,13 @@ public sealed class AwamStore : IDisposable
 
     public State<MonitorSnapshot> Snapshot { get; }
     public State<AwamPage> Page { get; } = new(AwamPage.Processes);
+    public State<string?> DroppedFilePath { get; } = new((string?)null);
+    public State<bool> RunTaskOpen { get; } = new(false);
+    public State<string> RunTaskCommand { get; } = new(string.Empty);
+    public State<bool> RunTaskAsAdmin { get; } = new(false);
+    public State<bool> RunTaskBusy { get; } = new(false);
+    public Ref<Element> RunTaskInputRef { get; } = new();
+    public State<bool> ServiceRecoveryMenuOpen { get; } = new(false);
     public State<ProcessViewMode> ViewMode { get; } = new(ProcessViewMode.Applications);
     public State<string> Query { get; } = new(string.Empty);
     public State<ProcessSortColumn> SortColumn { get; } = new(ProcessSortColumn.Name);
@@ -567,7 +574,7 @@ public sealed class AwamStore : IDisposable
     public State<int> ServiceReloadVersion { get; } = new(0);
     public State<int> StartupReloadVersion { get; } = new(0);
     public State<string> SelectedServiceName { get; } = new(string.Empty);
-    public const string AppVersion = "0.20.2";
+    public const string AppVersion = "0.20.3";
     public State<bool> IsMaximized { get; } = new(false);
     public State<bool> IsTopmost { get; } = new(false);
 
@@ -2065,6 +2072,7 @@ public sealed class AwamStore : IDisposable
         {
             CloseMenu();
             ServiceContextMenu.Value = null;
+            ServiceRecoveryMenuOpen.Value = false;
             StartupContextMenu.Value = null;
             ConnectionContextMenu.Value = null;
             Page.Value = page;
@@ -2072,6 +2080,84 @@ public sealed class AwamStore : IDisposable
         // Leaving a chart-heavy page releases its retained layers / cached textures (AwAUI perf guide §8).
         if (previous != page && previous is AwamPage.Performance or AwamPage.History)
             TrimRenderMemory?.Invoke(false);
+    }
+
+    /// <summary>Opens the Files page for the first dropped file/folder and requests a Restart Manager scan.</summary>
+    public void AcceptDroppedPaths(IReadOnlyList<string> paths)
+    {
+        if (paths.Count == 0) return;
+        string first = paths[0];
+        if (string.IsNullOrWhiteSpace(first)) return;
+        Reactive.Batch(() =>
+        {
+            CloseMenu();
+            ServiceContextMenu.Value = null;
+            ServiceRecoveryMenuOpen.Value = false;
+            StartupContextMenu.Value = null;
+            ConnectionContextMenu.Value = null;
+            Page.Value = AwamPage.Files;
+            DroppedFilePath.Value = first;
+        });
+        if (paths.Count > 1)
+            Notify(Loc.F("一次拖入 {0} 项，已分析第一个路径：{1}", paths.Count, first), NoticeKind.Info);
+    }
+
+    public void OpenRunTaskDialog()
+    {
+        if (RunTaskBusy.Peek()) return;
+        Reactive.Batch(() =>
+        {
+            CloseMenu();
+            ContextMenu.Value = null;
+            ServiceContextMenu.Value = null;
+            StartupContextMenu.Value = null;
+            ConnectionContextMenu.Value = null;
+            RunTaskOpen.Value = true;
+        });
+    }
+
+    public void CloseRunTaskDialog()
+    {
+        if (RunTaskBusy.Peek()) return;
+        RunTaskOpen.Value = false;
+    }
+
+    public void ToggleRunTaskAdmin() => RunTaskAsAdmin.Value = !RunTaskAsAdmin.Peek();
+
+    public void RequestRunTask()
+    {
+        if (RunTaskBusy.Peek()) return;
+        string command = RunTaskCommand.Peek().Trim();
+        if (command.Length == 0)
+        {
+            Notify(Loc.T("请输入要运行的程序或命令。"), NoticeKind.Error);
+            return;
+        }
+        if (IsDemo.Peek())
+        {
+            Notify(Loc.T("演示数据模式不会启动新任务。"), NoticeKind.Info);
+            return;
+        }
+        _ = ExecuteRunTaskAsync(command, RunTaskAsAdmin.Peek());
+    }
+
+    async Task ExecuteRunTaskAsync(string command, bool asAdmin)
+    {
+        RunTaskBusy.Value = true;
+        string? error = await Task.Run(() => ProcessActions.RunNewTask(command, asAdmin)).ConfigureAwait(true);
+        RunTaskBusy.Value = false;
+        if (error is null)
+        {
+            RunTaskOpen.Value = false;
+            RunTaskCommand.Value = string.Empty;
+            RunTaskAsAdmin.Value = false;
+            Notify(asAdmin ? Loc.F("已以管理员身份启动：{0}", command) : Loc.F("已启动：{0}", command), NoticeKind.Success);
+            RefreshAfterAction();
+        }
+        else
+        {
+            Notify(error, NoticeKind.Error);
+        }
     }
 
     /// <summary>Host render-cache trim hook (UIHost.TrimMemory), wired by Program. aggressive=true when hidden.</summary>
@@ -2104,6 +2190,7 @@ public sealed class AwamStore : IDisposable
 
         if (key.Equals("Escape", StringComparison.OrdinalIgnoreCase))
         {
+            if (RunTaskOpen.Peek()) { CloseRunTaskDialog(); return true; }
             if (PluginAnalysisOpen.Peek()) { ClosePluginAnalysis(); return true; }
             if (UpdateDialogOpen.Peek()) { CloseUpdateDialog(); return true; }
             if (OpenMenu.Peek() is not null) { CloseMenu(); return true; }
@@ -2116,6 +2203,7 @@ public sealed class AwamStore : IDisposable
             return false;
         }
         // Modal surfaces block page/navigation shortcuts; Escape is handled above.
+        if (RunTaskOpen.Peek()) return false;
         if (Pending.Peek() is not null) return false;
         if (UpdateDialogOpen.Peek()) return false;
         if (PluginAnalysisOpen.Peek()) return false;
@@ -2709,10 +2797,15 @@ public sealed class AwamStore : IDisposable
     public void OpenServiceContextMenu(ServiceInfo service, double x, double y) => Reactive.Batch(() =>
     {
         SelectedServiceName.Value = service.Name;
+        ServiceRecoveryMenuOpen.Value = false;
         ServiceContextMenu.Value = new ServiceContextMenuRequest(Math.Max(0, x), Math.Max(0, y), service);
     });
 
-    public void CloseServiceContextMenu() => ServiceContextMenu.Value = null;
+    public void CloseServiceContextMenu()
+    {
+        ServiceRecoveryMenuOpen.Value = false;
+        ServiceContextMenu.Value = null;
+    }
 
     public void OpenStartupContextMenu(StartupItem item, double x, double y) =>
         StartupContextMenu.Value = new StartupContextMenuRequest(Math.Max(0, x), Math.Max(0, y), item);
@@ -2793,6 +2886,32 @@ public sealed class AwamStore : IDisposable
             RequestServiceReload();
         }
         else Notify(error, NoticeKind.Error);
+    }
+
+    public void RequestServiceRecovery(ServiceInfo svc, ServiceRecoveryPreset preset)
+    {
+        string label = preset switch
+        {
+            ServiceRecoveryPreset.None => Loc.T("失败时不执行操作"),
+            ServiceRecoveryPreset.RestartFast => Loc.T("失败后重启（1 秒 / 5 秒 / 15 秒）"),
+            ServiceRecoveryPreset.RestartSlow => Loc.T("失败后重启（1 分钟 / 5 分钟 / 15 分钟）"),
+            _ => svc.RecoveryLabel,
+        };
+        RequestConfirm(
+            Loc.T("修改恢复策略"),
+            Loc.F("将把服务「{0}」({1}) 的恢复策略设为「{2}」。此操作会写入服务控制管理器，可能需要管理员权限。", svc.DisplayName, svc.Name, label),
+            Loc.T("应用"),
+            destructive: false,
+            async () =>
+            {
+                string? error = await Task.Run(() => ServiceCatalog.SetRecovery(svc.Name, preset)).ConfigureAwait(false);
+                if (error is null)
+                {
+                    Notify(Loc.F("已修改服务 {0} 的恢复策略为「{1}」。", svc.DisplayName, label), NoticeKind.Success);
+                    RequestServiceReload();
+                }
+                else Notify(error, NoticeKind.Error);
+            });
     }
 
     public void RequestServiceDelete(ServiceInfo svc)

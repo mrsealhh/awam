@@ -31,7 +31,8 @@ public static unsafe class ProcessHandleService
     const int StatusBufferTooSmall = unchecked((int)0xC0000023);
     const int StatusBufferOverflow = unchecked((int)0x80000005);
     const uint DuplicateSameAccess = 0x00000002;
-    const int MaxResolvedHandles = 1024;
+    const int DefaultResolvedHandles = 1024;
+    const int MaxResolvedHandles = 4096;
     const int MaxNameChars = 512;
 
     [DllImport("ntdll.dll")]
@@ -78,7 +79,7 @@ public static unsafe class ProcessHandleService
         public uint Reserved;
     }
 
-    public static ProcessHandleSnapshot Load(int pid, int maxHandles = MaxResolvedHandles)
+    public static ProcessHandleSnapshot Load(int pid, int maxHandles = DefaultResolvedHandles)
     {
         if (!OperatingSystem.IsWindows())
             return new ProcessHandleSnapshot(false, Localizer.T("当前平台不支持查看进程句柄。"), [], 0, false);

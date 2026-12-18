@@ -1144,6 +1144,56 @@ public static partial class Localizer
         Add("资源管理器已结束，但未能自动重新启动。", "Explorer was ended but could not be restarted automatically.", "탐색기를 종료했지만 자동으로 다시 시작하지 못했습니다.");
         Add("重启资源管理器失败：{0}", "Failed to restart Explorer: {0}", "탐색기 다시 시작 실패: {0}");
 
+        // v0.20.3: folder drop/recursion, service recovery policy and Run new task.
+        Add("仅 Windows 支持文件夹递归扫描。", "Recursive folder scanning is only supported on Windows.", "폴더 재귀 검색은 Windows에서만 지원됩니다.");
+        Add("文件夹中没有可分析的文件。", "The folder contains no files to analyze.", "폴더에 분석할 파일이 없습니다.");
+        Add("当前平台不支持运行新任务。", "Launching new tasks is not supported on this platform.", "이 플랫폼에서는 새 작업 실행을 지원하지 않습니다.");
+        Add("请输入要运行的程序或命令。", "Enter a program or command to run.", "실행할 프로그램이나 명령을 입력하세요.");
+        Add("无法解析命令行。", "Could not parse the command line.", "명령줄을 해석할 수 없습니다.");
+        Add("已取消管理员授权。", "Administrator authorization was cancelled.", "관리자 권한 부여가 취소되었습니다.");
+        Add("启动新任务失败：{0}", "Failed to launch the new task: {0}", "새 작업 실행 실패: {0}");
+        Add("失败时不执行操作", "Take no action on failure", "실패 시 작업 수행 안 함");
+        Add("失败后重启（1 秒 / 5 秒 / 15 秒）", "Restart on failure (1 s / 5 s / 15 s)", "실패 시 다시 시작(1초 / 5초 / 15초)");
+        Add("失败后重启（1 分钟 / 5 分钟 / 15 分钟）", "Restart on failure (1 min / 5 min / 15 min)", "실패 시 다시 시작(1분 / 5분 / 15분)");
+        Add("自定义恢复策略", "Custom recovery actions", "사용자 지정 복구 정책");
+        Add("未知", "Unknown", "알 수 없음");
+        Add("不支持的恢复策略。", "Unsupported recovery policy.", "지원되지 않는 복구 정책입니다.");
+        Add("应用", "Apply", "적용");
+        Add("恢复策略：{0}", "Recovery policy: {0}", "복구 정책: {0}");
+        Add("修改恢复策略", "Change recovery policy", "복구 정책 변경");
+        Add("将把服务「{0}」({1}) 的恢复策略设为「{2}」。此操作会写入服务控制管理器，可能需要管理员权限。", "Set the recovery policy of service \"{0}\" ({1}) to \"{2}\"? This writes to the Service Control Manager and may require administrator rights.", "서비스 \"{0}\"({1})의 복구 정책을 \"{2}\"(으)로 설정할까요? 이 작업은 서비스 제어 관리자에 기록되며 관리자 권한이 필요할 수 있습니다.");
+        Add("已修改服务 {0} 的恢复策略为「{1}」。", "Changed the recovery policy of service {0} to \"{1}\".", "서비스 {0}의 복구 정책을 \"{1}\"(으)로 변경했습니다.");
+        Add("查找正在占用文件或文件夹的进程 · Windows Restart Manager", "Find processes holding a file or folder · Windows Restart Manager", "파일 또는 폴더를 사용 중인 프로세스 찾기 · Windows Restart Manager");
+        Add("选择文件夹…", "Choose folder…", "폴더 선택…");
+        Add("输入要检查的文件或文件夹完整路径，例如 C:\\Windows\\System32\\notepad.exe", "Enter the full path of a file or folder to inspect, e.g. C:\\Windows\\System32\\notepad.exe", "검사할 파일 또는 폴더의 전체 경로를 입력하세요. 예: C:\\Windows\\System32\\notepad.exe");
+        Add("Restart Manager 按文件登记占用：若一个文件被多个程序同时打开，本页会列出全部持有者。分析本身是只读操作；结束进程前仍需确认。可直接把文件或文件夹拖到窗口；文件夹会递归扫描（最多 512 个文件、8 层）。", "Restart Manager registers locks per file: if a file is opened by multiple programs, all holders are listed. Analysis is read-only; ending a process still requires confirmation. Drop a file or folder anywhere on the window; folders are scanned recursively (up to 512 files, 8 levels).", "Restart Manager는 파일 단위로 잠금을 등록합니다. 여러 프로그램이 파일을 열면 모든 보유 프로세스를 표시합니다. 분석은 읽기 전용이며 프로세스 종료 전 확인이 필요합니다. 창 아무 곳에나 파일 또는 폴더를 끌어다 놓으세요. 폴더는 최대 512개 파일, 8단계까지 재귀 검색합니다.");
+        Add("已向 Restart Manager 注册文件或文件夹并等待占用进程列表。", "Registered the file or folder with Restart Manager and waiting for holder processes.", "Restart Manager에 파일 또는 폴더를 등록하고 보유 프로세스 목록을 기다리는 중입니다.");
+        Add("选择一个文件或文件夹开始分析", "Choose a file or folder to start analyzing", "분석할 파일 또는 폴더 선택");
+        Add("点击“选择文件…”或“选择文件夹…”调用原生选择器，直接输入路径后按 Enter，或把文件/文件夹拖到窗口。", "Click Choose file… or Choose folder…, type a path and press Enter, or drop a file/folder onto the window.", "파일 선택… 또는 폴더 선택…을 클릭하거나 경로를 입력하고 Enter를 누르거나 창에 파일/폴더를 끌어다 놓으세요.");
+        Add("（达到扫描上限，结果可能不完整）", " (scan limit reached; results may be incomplete)", " (검색 한도에 도달해 결과가 불완전할 수 있습니다)");
+        Add("已递归扫描 {0} 个文件{1}，Restart Manager 没有报告占用进程。", "Scanned {0} files recursively{1}; Restart Manager reported no holding processes.", "{0}개 파일을 재귀 검색했습니다{1}. Restart Manager가 사용 중인 프로세스를 보고하지 않았습니다.");
+        Add("已递归扫描 {0} 个文件{1}，发现 {2} 个占用进程。", "Scanned {0} files recursively{1}; found {2} holding processes.", "{0}개 파일을 재귀 검색했습니다{1}. {2}개 보유 프로세스를 찾았습니다.");
+        Add("当前平台没有提供原生文件夹选择器，请在上方手动输入文件夹完整路径。", "No native folder picker is available on this platform; enter the folder path above.", "이 플랫폼에서는 기본 폴더 선택기가 없으므로 위에 폴더 경로를 직접 입력하세요.");
+        Add("选择要检查占用的文件夹", "Choose a folder to inspect", "검사할 폴더 선택");
+        Add("打开文件夹选择器失败：{0}", "Failed to open the folder picker: {0}", "폴더 선택기를 열지 못했습니다: {0}");
+        Add("一次拖入 {0} 项，已分析第一个路径：{1}", "Dropped {0} items; analyzing the first path: {1}", "{0}개 항목을 끌어다 놓았습니다. 첫 번째 경로 분석: {1}");
+        Add("运行新任务", "Run new task", "새 작업 실행");
+        Add("输入要运行的程序或命令；支持带引号的完整路径。", "Enter a program or command to run; quoted full paths are supported.", "실행할 프로그램이나 명령을 입력하세요. 따옴표로 묶은 전체 경로를 지원합니다.");
+        Add("程序或命令", "Program or command", "프로그램 또는 명령");
+        Add("例如 notepad.exe 或 cmd.exe /k dir", "e.g. notepad.exe or cmd.exe /k dir", "예: notepad.exe 또는 cmd.exe /k dir");
+        Add("以管理员身份运行（UAC）", "Run as administrator (UAC)", "관리자 권한으로 실행(UAC)");
+        Add("通过 UAC 提升权限启动；需要确认管理员授权。", "Launch elevated through UAC; administrator authorization is required.", "UAC를 통해 권한을 높여 실행합니다. 관리자 승인이 필요합니다.");
+        Add("取消", "Cancel", "취소");
+        Add("正在启动…", "Launching…", "실행 중…");
+        Add("运行", "Run", "실행");
+        Add("演示数据模式不会启动新任务。", "Demo mode does not launch new tasks.", "데모 모드에서는 새 작업을 실행하지 않습니다.");
+        Add("已启动：{0}", "Launched: {0}", "실행됨: {0}");
+        Add("已以管理员身份启动：{0}", "Launched as administrator: {0}", "관리자 권한으로 실행됨: {0}");
+
+        Add("• 系统：Windows 服务启停/重启/启动类型/删除/恢复策略预设与详情；Run、启动文件夹与应用包启动项的启用/禁用/删除；TCP/UDP 连接与 IPv4 TCP 断开；Restart Manager 文件占用分析与文件/文件夹递归扫描（窗口拖放、最多 512 个文件、8 层）；支持替换 Windows 系统任务管理器（IFEO）。", "• System: Windows service start/stop/restart/start type/delete/recovery-policy presets and details; enable/disable/delete Run, Startup folder and packaged-app startup items; TCP/UDP connections and IPv4 TCP disconnect; Restart Manager file-lock analysis plus recursive file/folder scanning (drag-and-drop anywhere on the window, up to 512 files and 8 levels); optional Windows Task Manager replacement via IFEO.", "• 시스템: Windows 서비스 시작/중지/다시 시작/시작 유형/삭제/복구 정책 프리셋 및 상세 정보; Run, 시작 폴더, 패키지 앱 시작 항목 사용/사용 안 함/삭제; TCP/UDP 연결 및 IPv4 TCP 연결 끊기; Restart Manager 파일 잠금 분석과 파일/폴더 재귀 검색(창 아무 곳에나 끌어다 놓기, 최대 512개 파일·8단계); IFEO를 통한 Windows 작업 관리자 대체 지원.");
+        Add("• 运行新任务：顶部进程页终端图标或“更多”菜单打开运行对话框，支持普通启动与 UAC 管理员启动（runas），支持带引号的完整路径与参数。", "• Run new task: open the Run dialog from the terminal icon on the Processes page or the More menu; supports standard launch and UAC-elevated launch (runas), including quoted full paths and arguments.", "• 새 작업 실행: 프로세스 페이지의 터미널 아이콘 또는 더보기 메뉴에서 실행 대화상자를 열고 표준 실행과 UAC 관리자 실행(runas)을 지원하며, 따옴표로 묶은 전체 경로와 인수를 지원합니다.");
+        Add("• 当前未覆盖：运行新任务的更多登录身份（当前支持标准与 UAC 管理员）、非系统计划任务、MFT 全局文件枚举、服务恢复策略的高级自定义（当前提供无操作与两组重启预设）、自定义全局热键、Mica/系统强调色、更多界面语言、更新包签名校验、安装器/ARM64 构建，以及需要内核驱动或厂商接口的 CPU 封装功耗、风扇与 SMART 健康度；这些是后续迭代项。", "• Not yet covered: additional logon identities for Run new task (standard and UAC administrator are supported), non-system Scheduled Tasks, global MFT file enumeration, advanced custom service recovery actions (none and two restart presets are provided), custom global hotkeys, Mica/system accent color, more UI languages, update signature verification, installers/ARM64 builds, and CPU package power, fans and SMART health that require kernel drivers or vendor interfaces; these remain future iterations.", "• 아직 미지원: 새 작업 실행의 추가 로그온 신원(표준 및 UAC 관리자 지원), 비시스템 예약 작업, MFT 전역 파일 열거, 서비스 복구 정책 고급 사용자 지정(현재 작업 없음 및 두 가지 재시작 프리셋 제공), 사용자 지정 전역 단축키, Mica/시스템 강조 색, 더 많은 UI 언어, 업데이트 패키지 서명 검증, 설치 프로그램/ARM64 빌드, 그리고 커널 드라이버나 공급업체 인터페이스가 필요한 CPU 패키지 전력, 팬, SMART 상태; 향후 반복 개발 항목입니다.");
+
         // v0.20.2: sync About page facts with the shipped feature set.
         Add("• 进程：按应用聚合（父行显示所有子进程的专用工作集/提交内存合计并按真实应用大小排序，可折叠）、进程树、平铺列表；搜索、13 列可选与排序（含 GPU）、表头拖拽换位、右缘调宽且布局持久化；真实应用图标与自绘矢量图标；逐进程 GPU；多选批量结束/优先级/效率模式/复制所选；右键菜单（结束全部、优先级、效率模式、启动规则、复制、打开文件位置、重启资源管理器）；EcoQoS 效率模式。", "• Processes: grouped by application (parent rows aggregate private WS/commit across child processes and sort by real app size; collapsible), process tree, flat list; search, 13 optional columns and sorting (incl. GPU), drag headers to reorder, drag the right edge to resize, and persisted layout; live app icons and self-drawn vector glyphs; per-process GPU; multi-select batch end/priority/efficiency mode/copy selected; context menu (end all, priority, efficiency mode, startup rules, copy, open file location, restart Explorer); EcoQoS efficiency mode.", "• 프로세스: 앱별 집계(상위 행은 모든 하위 프로세스의 전용 작업 집합/커밋 합계를 표시하고 실제 앱 크기로 정렬, 접기 가능), 프로세스 트리, 평면 목록; 검색, 13개 선택 가능한 열과 정렬(GPU 포함), 헤더를 끌어 순서 변경, 오른쪽 가장자리를 끌어 너비 조정 및 레이아웃 저장; 실제 앱 아이콘과 자체 벡터 아이콘; 프로세스별 GPU; 다중 선택 일괄 종료/우선순위/효율 모드/선택 항목 복사; 컨텍스트 메뉴(모두 종료, 우선순위, 효율 모드, 시작 규칙, 복사, 파일 위치 열기, 탐색기 다시 시작); EcoQoS 효율 모드.");
         Add("• 进程表列：默认 8 列按视口等比自适应且不出现横向滚动条；可在列菜单显示提交内存/GPU/线程/句柄/优先级；列顺序、宽度与显隐保存到本机 preferences.txt。", "• Process columns: the default 8 columns fit the viewport proportionally without a horizontal scrollbar; show commit memory/GPU/threads/handles/priority from the column menu; column order, widths and visibility persist to local preferences.txt.", "• 프로세스 열: 기본 8개 열은 뷰포트에 비례해 맞춰지며 가로 스크롤바가 나타나지 않습니다; 열 메뉴에서 커밋 메모리/GPU/스레드/핸들/우선순위를 표시할 수 있습니다; 열 순서, 너비, 표시 여부는 로컬 preferences.txt에 저장됩니다.");

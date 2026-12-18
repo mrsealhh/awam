@@ -9,7 +9,7 @@
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D4)
 
-![Awam process page in the default light theme](https://github.com/mrsealhh/awam/releases/download/v0.20.2/processes-light.png)
+![Awam process page in the default light theme](https://github.com/mrsealhh/awam/releases/download/v0.20.3/processes-light.png)
 
 ## Why Awam
 
@@ -17,7 +17,7 @@
 - **Serious process control**: 13 optional columns, app grouping, real exe icons, drag-to-reorder and resize with persisted layout, multi-select end/priority/efficiency-mode/copy-selected, startup rules and Explorer restart; the local hardware panel shows CPU cores/threads, memory speed/slots/spec, disk brand/model with SSD/HDD + SATA/NVMe type, and all GPUs with VRAM.
 - **Performance and history**: real-time CPU / memory / GPU / disk / network monitoring, dynamic CPU frequency, automatic primary discrete GPU selection, CPU temperature, Argus-parity GPU temperature (WDDM D3DKMT) and NVIDIA / AMD / Intel power (NVML / ADL2 / IGCL with PCI matching), per-GPU views; the history page live-updates with CPU and duration rankings, 30-day local history and CSV export.
 - **Desktop-ready experience**: fit-to-width tables that avoid horizontal scrollbars by default, soft pill top tabs, Bento tray hover card, desktop widget, six frosted-glass themes, light and dark themes, three UI languages (简体中文 / English / 한국어), and 85%–130% UI font scaling; Ctrl+Alt+Esc, Shift+Space+Space and in-window shortcuts work without replacing Task Manager.
-- **System diagnostics**: service descriptions, Argus-style service context menu (start/stop/restart, start type, go to process, open location, copy, delete) and detail panel, startup checkboxes with context menu, connection context menu (go to process, end process, disconnect, copy endpoints), a new process detail Ports/Files tab (TCP/UDP ports plus open, scanned and locked files, aggregated across the app group), file handles, process handles and file fingerprints, leak hints, and optional Windows Task Manager replacement.
+- **System diagnostics**: Run new task (standard / UAC administrator), service descriptions with the Argus-style service context menu (start/stop/restart, start type, recovery-policy presets, go to process, open location, copy, delete) and detail panel, startup checkboxes with context menu, connection context menu (go to process, end process, disconnect, copy endpoints), the process detail Ports/Files tab, recursive file/folder scanning (drop anywhere on the window, up to 512 files / 8 levels), process handles and file fingerprints, leak hints, and optional Windows Task Manager replacement.
 - **Accessories mode**: a clean high-resolution transparent frame-animated desktop pet with no black edge halo, multi-monitor roaming and off-screen-safe dragging, custom appearance import with an AI prompt, and background AI threshold analysis; Settings and Accessories share the refreshed card-workbench layout.
 
 ## Download
@@ -37,17 +37,17 @@ Get the latest build from **[Releases](https://github.com/mrsealhh/awam/releases
 
 | Performance monitoring | Process page (dark theme) |
 | --- | --- |
-| ![Performance monitoring](https://github.com/mrsealhh/awam/releases/download/v0.20.2/performance-cpu.png) | ![Dark theme](https://github.com/mrsealhh/awam/releases/download/v0.20.2/processes-dark.png) |
+| ![Performance monitoring](https://github.com/mrsealhh/awam/releases/download/v0.20.3/performance-cpu.png) | ![Dark theme](https://github.com/mrsealhh/awam/releases/download/v0.20.3/processes-dark.png) |
 
-| Accessories center (v0.20.2) | Settings page (v0.20.2 card refresh) |
+| Accessories center (v0.20.3) | Settings page (v0.20.3 card refresh) |
 | --- | --- |
-| ![Accessories center](https://github.com/mrsealhh/awam/releases/download/v0.20.2/plugins.png) | ![Settings page](https://github.com/mrsealhh/awam/releases/download/v0.20.2/settings.png) |
+| ![Accessories center](https://github.com/mrsealhh/awam/releases/download/v0.20.3/plugins.png) | ![Settings page](https://github.com/mrsealhh/awam/releases/download/v0.20.3/settings.png) |
 
 | Transparent animated desktop pet | Bento tray hover card |
 | --- | --- |
-| ![Desktop pet](https://github.com/mrsealhh/awam/releases/download/v0.20.2/plugin-pet.png) | ![Tray card](https://github.com/mrsealhh/awam/releases/download/v0.20.2/tray-card.png) |
+| ![Desktop pet](https://github.com/mrsealhh/awam/releases/download/v0.20.3/plugin-pet.png) | ![Tray card](https://github.com/mrsealhh/awam/releases/download/v0.20.3/tray-card.png) |
 
-More screenshots (50 in total) are attached to the [v0.20.2 Release](https://github.com/mrsealhh/awam/releases/tag/v0.20.2).
+More screenshots (50 in total) are attached to the [v0.20.3 Release](https://github.com/mrsealhh/awam/releases/tag/v0.20.3).
 
 ## Quick start
 
@@ -80,7 +80,7 @@ dotnet publish src/Awam.App/Awam.App.csproj -c Release -r win-x64 -p:PublishAot=
 
 - macOS package: `./scripts/package-macos.sh`
 - Linux publish: `dotnet publish src/Awam.App -c Release -r linux-x64 -p:PublishAot=true`
-- Current quality gate: **225 / 225 tests passed** in Release / Debug with 0 warnings and 0 errors; `scripts/verify.ps1` also runs the allocation budget gate and renders **50 headless screenshots** (all 0 warnings, 0 errors).
+- Current quality gate: **232 / 232 tests passed** in Release / Debug with 0 warnings and 0 errors; `scripts/verify.ps1` also runs the allocation budget gate and renders **50 headless screenshots** (all 0 warnings, 0 errors).
 
 ## Tech stack and layout
 

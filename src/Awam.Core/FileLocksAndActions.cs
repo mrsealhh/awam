@@ -10,49 +10,112 @@ namespace Awam.Core;
 
 public sealed record FileHolder(int Pid, string FriendlyName, string ImageName, string ApplicationPath);
 
-public sealed record FileLockResult(bool Success, string? Error, FileHolder[] Holders);
+public sealed record FileLockResult(bool Success, string? Error, FileHolder[] Holders, int ScannedFiles = 0, bool Truncated = false, bool Recursive = false);
 
-/// <summary>Uses the Windows Restart Manager to find which processes currently hold a file.</summary>
+/// <summary>Uses the Windows Restart Manager to find which processes currently hold a file or a folder tree.</summary>
 public static unsafe class FileLockService
 {
+    public const int MaxScanFiles = 512;
+    public const int MaxScanDepth = 8;
+    const int SessionBatchSize = 64;
+
     public static FileLockResult FindHolderProcesses(string? path)
     {
         if (string.IsNullOrWhiteSpace(path)) return new FileLockResult(false, Localizer.T("请输入或选择一个文件。"), []);
         string fullPath;
         try { fullPath = Path.GetFullPath(path.Trim().Trim('"')); }
         catch (Exception ex) { return new FileLockResult(false, Localizer.F("路径无效：{0}", ex.Message), []); }
-        if (Directory.Exists(fullPath)) return new FileLockResult(false, Localizer.T("Restart Manager 按文件登记占用；文件夹请展开后选择具体文件。"), []);
+
+        if (Directory.Exists(fullPath))
+        {
+            if (OperatingSystem.IsMacOS()) return new FileLockResult(false, Localizer.T("仅 Windows 支持文件夹递归扫描。"), []);
+            if (!OperatingSystem.IsWindows()) return new FileLockResult(false, MacCatalogs.Unsupported, []);
+            var files = new List<string>(64);
+            bool truncated = false;
+            var pending = new Stack<(string Directory, int Depth)>();
+            pending.Push((fullPath, 0));
+            while (pending.Count > 0 && !truncated)
+            {
+                var (directory, depth) = pending.Pop();
+                IEnumerable<string> entries;
+                try { entries = Directory.EnumerateFileSystemEntries(directory); }
+                catch { continue; }
+                foreach (string entry in entries)
+                {
+                    if (files.Count >= MaxScanFiles) { truncated = true; break; }
+                    if (Directory.Exists(entry))
+                    {
+                        if (depth < MaxScanDepth) pending.Push((entry, depth + 1));
+                        else truncated = true;
+                        continue;
+                    }
+                    files.Add(entry);
+                }
+            }
+            if (files.Count == 0)
+                return new FileLockResult(false, Localizer.T("文件夹中没有可分析的文件。"), [], 0, truncated, true);
+            return ScanWindowsFiles(files, recursive: true, truncated);
+        }
         if (!File.Exists(fullPath)) return new FileLockResult(false, Localizer.F("文件不存在：{0}", fullPath), []);
 
-        if (OperatingSystem.IsMacOS()) return MacCatalogs.Holders(fullPath);
+        if (OperatingSystem.IsMacOS())
+        {
+            var macResult = MacCatalogs.Holders(fullPath);
+            return macResult with { ScannedFiles = 1 };
+        }
         if (!OperatingSystem.IsWindows()) return new FileLockResult(false, MacCatalogs.Unsupported, []);
+        return ScanWindowsFiles([fullPath], recursive: false, truncated: false);
+    }
+
+    static FileLockResult ScanWindowsFiles(List<string> files, bool recursive, bool truncated)
+    {
+        var holders = new List<FileHolder>(16);
+        var seen = new HashSet<int>();
+        for (int offset = 0; offset < files.Count; offset += SessionBatchSize)
+        {
+            int count = Math.Min(SessionBatchSize, files.Count - offset);
+            string? error = ScanWindowsBatch(files, offset, count, holders, seen);
+            if (error is not null)
+                return new FileLockResult(false, error, [], files.Count, truncated, recursive);
+        }
+        return new FileLockResult(true, null, holders.ToArray(), files.Count, truncated, recursive);
+    }
+
+    static string? ScanWindowsBatch(List<string> files, int offset, int count, List<FileHolder> holders, HashSet<int> seen)
+    {
         uint session = 0;
         char* key = stackalloc char[33];
         int status = Native.RmStartSession(out session, 0, key);
-        if (status != 0) return new FileLockResult(false, Localizer.F("无法启动 Restart Manager 会话：{0}", new Win32Exception(status).Message), []);
+        if (status != 0) return Localizer.F("无法启动 Restart Manager 会话：{0}", new Win32Exception(status).Message);
         try
         {
-            fixed (char* pathPtr = fullPath)
+            nint* pointers = (nint*)NativeMemory.Alloc((nuint)count, (nuint)sizeof(nint));
+            try
             {
-                char** files = &pathPtr;
-                status = Native.RmRegisterResources(session, 1, files, 0, 0, 0, 0);
+                for (int i = 0; i < count; i++) pointers[i] = 0;
+                for (int i = 0; i < count; i++)
+                    pointers[i] = Marshal.StringToHGlobalUni(files[offset + i]);
+                status = Native.RmRegisterResources(session, (uint)count, (char**)pointers, 0, 0, 0, 0);
             }
-            if (status != 0) return new FileLockResult(false, Localizer.F("注册文件失败：{0}", new Win32Exception(status).Message), []);
+            finally
+            {
+                for (int i = 0; i < count; i++)
+                    if (pointers[i] != 0) Marshal.FreeHGlobal(pointers[i]);
+                NativeMemory.Free(pointers);
+            }
+            if (status != 0) return Localizer.F("注册文件失败：{0}", new Win32Exception(status).Message);
 
-            uint needed = 0, count = 0, reasons = 0;
-            status = Native.RmGetList(session, out needed, ref count, null, out reasons);
-            if (needed == 0) return new FileLockResult(true, null, []);
+            uint needed = 0, actual = 0, reasons = 0;
+            status = Native.RmGetList(session, out needed, ref actual, null, out reasons);
+            if (needed == 0) return null;
             int stride = Marshal.SizeOf<Native.RmProcessInfo>();
             Native.RmProcessInfo* entries = (Native.RmProcessInfo*)NativeMemory.Alloc((nuint)needed, (nuint)stride);
             try
             {
-                count = needed;
-                status = Native.RmGetList(session, out needed, ref count, entries, out reasons);
-                if (status != 0)
-                    return new FileLockResult(false, Localizer.F("枚举占用进程失败：{0}", new Win32Exception(status).Message), []);
-                var holders = new List<FileHolder>((int)count);
-                var seen = new HashSet<int>();
-                for (int i = 0; i < count; i++)
+                actual = needed;
+                status = Native.RmGetList(session, out needed, ref actual, entries, out reasons);
+                if (status != 0) return Localizer.F("枚举占用进程失败：{0}", new Win32Exception(status).Message);
+                for (int i = 0; i < actual; i++)
                 {
                     byte* entry = (byte*)entries + i * stride;
                     int pid = *(int*)entry;
@@ -69,7 +132,7 @@ public static unsafe class FileLockService
                     catch { friendly = imageName; }
                     holders.Add(new FileHolder(pid, friendly, Formatting.ExeLabel(imageName), appPath));
                 }
-                return new FileLockResult(true, null, holders.ToArray());
+                return null;
             }
             finally
             {
@@ -207,6 +270,97 @@ public static unsafe class ProcessActions
         catch (Exception ex)
         {
             return Localizer.F("重启资源管理器失败：{0}", ex.Message);
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct ShellExecuteInfoW
+    {
+        public uint cbSize;
+        public uint fMask;
+        public nint hwnd;
+        public nint lpVerb;
+        public nint lpFile;
+        public nint lpParameters;
+        public nint lpDirectory;
+        public int nShow;
+        public nint hInstApp;
+        public nint lpIDList;
+        public nint lpClass;
+        public nint hkeyClass;
+        public uint dwHotKey;
+        public nint hIconOrMonitor;
+        public nint hProcess;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    static extern bool ShellExecuteExW(ref ShellExecuteInfoW info);
+
+    /// <summary>Splits a command line into executable + argument tail (double quotes protect paths with spaces).</summary>
+    internal static bool TryParseCommandLine(string? commandLine, out string fileName, out string arguments)
+    {
+        fileName = "";
+        arguments = "";
+        if (string.IsNullOrWhiteSpace(commandLine)) return false;
+        string text = commandLine.Trim();
+        if (text[0] == '"')
+        {
+            int end = text.IndexOf('"', 1);
+            if (end <= 1) return false;
+            fileName = text[1..end].Trim();
+            arguments = text[(end + 1)..].Trim();
+        }
+        else
+        {
+            int split = text.IndexOfAny([' ', '\t']);
+            if (split < 0) fileName = text;
+            else
+            {
+                fileName = text[..split];
+                arguments = text[(split + 1)..].Trim();
+            }
+        }
+        if (fileName.Length == 0) return false;
+        fileName = Environment.ExpandEnvironmentVariables(fileName);
+        return true;
+    }
+
+    /// <summary>Launches a command through the shell, optionally elevated with UAC. Returns null on success.</summary>
+    public static string? RunNewTask(string? commandLine, bool asAdmin)
+    {
+        if (!OperatingSystem.IsWindows()) return Localizer.T("当前平台不支持运行新任务。");
+        if (string.IsNullOrWhiteSpace(commandLine)) return Localizer.T("请输入要运行的程序或命令。");
+        if (!TryParseCommandLine(commandLine, out string fileName, out string arguments)) return Localizer.T("无法解析命令行。");
+
+        nint verb = Marshal.StringToHGlobalUni(asAdmin ? "runas" : "open");
+        nint file = Marshal.StringToHGlobalUni(fileName);
+        nint args = arguments.Length == 0 ? 0 : Marshal.StringToHGlobalUni(arguments);
+        try
+        {
+            var info = new ShellExecuteInfoW
+            {
+                cbSize = (uint)Marshal.SizeOf<ShellExecuteInfoW>(),
+                fMask = 0x00000040, // SEE_MASK_NOCLOSEPROCESS
+                lpVerb = verb,
+                lpFile = file,
+                lpParameters = args,
+                nShow = 1, // SW_SHOWNORMAL
+            };
+            if (!ShellExecuteExW(ref info))
+            {
+                int err = Marshal.GetLastWin32Error();
+                if (err == 1223 /* ERROR_CANCELLED */) return Localizer.T("已取消管理员授权。");
+                return Localizer.F("启动新任务失败：{0}", new Win32Exception(err).Message);
+            }
+            if (info.hProcess != 0) Native.CloseHandle(info.hProcess);
+            return null;
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(verb);
+            Marshal.FreeHGlobal(file);
+            if (args != 0) Marshal.FreeHGlobal(args);
         }
     }
 

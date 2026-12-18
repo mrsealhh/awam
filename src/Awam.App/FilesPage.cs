@@ -14,6 +14,7 @@ public sealed partial class FilesPage : Component
     readonly State<bool> _busy = new(false);
     readonly State<FileLockResult?> _result = new((FileLockResult?)null);
     AwamStore? _store;
+    string? _scheduledDrop;
 
     protected override Node Build()
     {
@@ -22,6 +23,12 @@ public sealed partial class FilesPage : Component
         string path = _path.Value;
         bool busy = _busy.Value;
         var result = _result.Value;
+        string? dropped = store.DroppedFilePath.Value;
+        if (!string.IsNullOrEmpty(dropped) && !string.Equals(_scheduledDrop, dropped, StringComparison.Ordinal))
+        {
+            _scheduledDrop = dropped;
+            Root?.RequestAfterLayout(() => ConsumeDroppedPath(store, dropped));
+        }
 
         var toolbar = new Div
         {
@@ -29,9 +36,10 @@ public sealed partial class FilesPage : Component
             Children =
             [
                 new Text(Loc.T("文件占用")) { Class = (ClassValue)"card-title" },
-                new Text(OperatingSystem.IsMacOS() ? Loc.T("仅显示当前账户可见的文件持有者。打开文件不一定会阻止修改。") : Loc.T("查找正在占用某个文件的进程 · Windows Restart Manager")) { Class = (ClassValue)"card-sub" },
+                new Text(OperatingSystem.IsMacOS() ? Loc.T("仅显示当前账户可见的文件持有者。打开文件不一定会阻止修改。") : Loc.T("查找正在占用文件或文件夹的进程 · Windows Restart Manager")) { Class = (ClassValue)"card-sub" },
                 new Div { Class = (ClassValue)"spacer" },
                 Ui.Button("file-pick", Loc.T("选择文件…"), _ => BeginPick(), "btn sm", disabled: busy),
+                Ui.Button("file-pick-folder", Loc.T("选择文件夹…"), _ => BeginPickFolder(), "btn sm", disabled: busy || !OperatingSystem.IsWindows()),
                 Ui.Button("file-analyze-top", busy ? Loc.T("分析中…") : Loc.T("分析占用"), _ => BeginAnalyze(), "btn primary sm", disabled: busy || string.IsNullOrWhiteSpace(path), loading: busy),
             ],
         };
@@ -42,7 +50,7 @@ public sealed partial class FilesPage : Component
             Class = (ClassValue)"input-box",
             Style = "flex: 1;",
             Value = path,
-            Placeholder = OperatingSystem.IsMacOS() ? Loc.T("输入文件完整路径，例如 /Users/me/report.pdf") : Loc.T("输入要检查的文件完整路径，例如 C:\\Windows\\System32\\notepad.exe"),
+            Placeholder = OperatingSystem.IsMacOS() ? Loc.T("输入文件完整路径，例如 /Users/me/report.pdf") : Loc.T("输入要检查的文件或文件夹完整路径，例如 C:\\Windows\\System32\\notepad.exe"),
             OnInput = e => _path.Value = e.Value,
             OnSubmit = _ => BeginAnalyze(),
         };
@@ -57,18 +65,18 @@ public sealed partial class FilesPage : Component
                     Class = (ClassValue)"file-row",
                     Children = [input],
                 },
-                new Text(OperatingSystem.IsMacOS() ? Loc.T("仅显示当前账户可见的文件持有者。打开文件不一定会阻止修改。") : Loc.T("Restart Manager 按文件登记占用：若一个文件被多个程序同时打开，本页会列出全部持有者。分析本身是只读操作；结束进程前仍需确认。目录占用请展开后选择具体文件。")) { Class = (ClassValue)"file-tip" },
+                new Text(OperatingSystem.IsMacOS() ? Loc.T("仅显示当前账户可见的文件持有者。打开文件不一定会阻止修改。") : Loc.T("Restart Manager 按文件登记占用：若一个文件被多个程序同时打开，本页会列出全部持有者。分析本身是只读操作；结束进程前仍需确认。可直接把文件或文件夹拖到窗口；文件夹会递归扫描（最多 512 个文件、8 层）。")) { Class = (ClassValue)"file-tip" },
             ],
         };
 
         Node body;
         if (busy)
         {
-            body = Empty(Loc.T("正在分析文件占用…"), OperatingSystem.IsMacOS() ? Loc.T("仅显示当前账户可见的文件持有者。打开文件不一定会阻止修改。") : Loc.T("已向 Restart Manager 注册该文件并等待占用进程列表。"));
+            body = Empty(Loc.T("正在分析文件占用…"), OperatingSystem.IsMacOS() ? Loc.T("仅显示当前账户可见的文件持有者。打开文件不一定会阻止修改。") : Loc.T("已向 Restart Manager 注册文件或文件夹并等待占用进程列表。"));
         }
         else if (result is null)
         {
-            body = Empty(Loc.T("选择一个文件开始分析"), Loc.T("点击“选择文件…”调用 AwAUI StorageProvider 的原生文件选择器，或直接在上方输入文件完整路径后按 Enter。"));
+            body = Empty(Loc.T("选择一个文件或文件夹开始分析"), Loc.T("点击“选择文件…”或“选择文件夹…”调用原生选择器，直接输入路径后按 Enter，或把文件/文件夹拖到窗口。"));
         }
         else if (!result.Success)
         {
@@ -76,7 +84,10 @@ public sealed partial class FilesPage : Component
         }
         else if (result.Holders.Length == 0)
         {
-            body = Empty(Loc.T("没有发现占用进程"), OperatingSystem.IsMacOS() ? Loc.T("仅显示当前账户可见的文件持有者。打开文件不一定会阻止修改。") : Loc.T("Restart Manager 没有报告任何正在登记使用此文件的进程。部分以独占方式映射或缺少保存通知支持的程序可能不会出现在列表中。"));
+            body = Empty(Loc.T("没有发现占用进程"),
+                result.Recursive
+                    ? Loc.F("已递归扫描 {0} 个文件{1}，Restart Manager 没有报告占用进程。", result.ScannedFiles, result.Truncated ? Loc.T("（达到扫描上限，结果可能不完整）") : "")
+                    : OperatingSystem.IsMacOS() ? Loc.T("仅显示当前账户可见的文件持有者。打开文件不一定会阻止修改。") : Loc.T("Restart Manager 没有报告任何正在登记使用此文件的进程。部分以独占方式映射或缺少保存通知支持的程序可能不会出现在列表中。"));
         }
         else
         {
@@ -104,9 +115,20 @@ public sealed partial class FilesPage : Component
                         Children = [Ui.Button("holder-kill-" + h.Pid.ToString(CultureInfo.InvariantCulture), Loc.T("结束任务"), _ => RequestKillHolder(h), "btn sm danger")],
                     },
                 };
-                rows.Add(new DataTableRow("holder:" + h.Pid.ToString(CultureInfo.InvariantCulture), cells));
+                rows.Add(new DataTableRow("holder:" + h.Pid.ToString(CultureInfo.InvariantCulture), cells, DomId: "file-holder-" + h.Pid.ToString(CultureInfo.InvariantCulture)));
             }
-            body = DataTableWidget.Build(store, tableState, columns, rows);
+            Node table = DataTableWidget.Build(store, tableState, columns, rows);
+            body = result.Recursive
+                ? new Div
+                {
+                    Class = (ClassValue)"file-result",
+                    Children =
+                    [
+                        new Text(Loc.F("已递归扫描 {0} 个文件{1}，发现 {2} 个占用进程。", result.ScannedFiles, result.Truncated ? Loc.T("（达到扫描上限，结果可能不完整）") : "", result.Holders.Length)) { Id = "file-scan-summary", Class = (ClassValue)"history-hint" },
+                        table,
+                    ],
+                }
+                : table;
         }
 
         return new Div
@@ -135,7 +157,44 @@ public sealed partial class FilesPage : Component
     };
 
     void BeginPick() { _ = PickFileAsync(); }
+    void BeginPickFolder() { _ = PickFolderAsync(); }
     void BeginAnalyze() { _ = AnalyzeAsync(); }
+
+    void ConsumeDroppedPath(AwamStore store, string dropped)
+    {
+        _scheduledDrop = null;
+        if (string.Equals(store.DroppedFilePath.Peek(), dropped, StringComparison.Ordinal))
+            store.DroppedFilePath.Value = null;
+        _path.Value = dropped;
+        _ = AnalyzeAsync();
+    }
+
+    async Task PickFolderAsync()
+    {
+        if (_store is not { } store) return;
+        if (!OperatingSystem.IsWindows())
+        {
+            store.Notify(Loc.T("仅 Windows 支持文件夹递归扫描。"), NoticeKind.Error);
+            return;
+        }
+        try
+        {
+            var provider = Root?.StorageProvider;
+            if (provider is null)
+            {
+                store.Notify(Loc.T("当前平台没有提供原生文件夹选择器，请在上方手动输入文件夹完整路径。"), NoticeKind.Error);
+                return;
+            }
+            var folder = await provider.OpenFolderAsync(new FilePickerOptions { Title = Loc.T("选择要检查占用的文件夹") });
+            if (folder is null) return;
+            _path.Value = folder.Path;
+            await AnalyzeAsync();
+        }
+        catch (Exception ex)
+        {
+            store.Notify(Loc.F("打开文件夹选择器失败：{0}", ex.Message), NoticeKind.Error);
+        }
+    }
 
     async Task PickFileAsync()
     {

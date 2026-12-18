@@ -243,6 +243,7 @@ public sealed partial class ServicesPage : Component
                     },
                     new Text(string.IsNullOrWhiteSpace(selected.Description) ? Loc.T("此服务没有提供描述。") : selected.Description) { Class = (ClassValue)"detail-text" },
                     new Text(string.IsNullOrWhiteSpace(selected.BinaryPath) ? Loc.T("可执行路径（未知）") : selected.BinaryPath) { Class = (ClassValue)"service-detail-path" },
+                    new Text(Loc.F("恢复策略：{0}", selected.RecoveryLabel)) { Class = (ClassValue)"history-hint" },
                     new Div
                     {
                         Class = (ClassValue)"service-detail-actions",
@@ -292,6 +293,7 @@ public sealed partial class ServiceContextMenuOverlay : Component
         double y = Math.Clamp(request.Y, margin, Math.Max(margin, viewport.Height - Math.Min(estimated, viewport.Height - margin * 2) - margin));
         string? binary = ProcessActions.ServiceExecutablePath(svc.BinaryPath);
         bool canGoToProcess = svc.ProcessId > 0 && store.Snapshot.Peek().FindProcess(svc.ProcessId) is not null;
+        bool recoveryOpen = store.ServiceRecoveryMenuOpen.Value;
         string currentStartType = svc.StartType == 2
             ? (svc.DelayedAutoStart ? "autoDelayed" : "auto")
             : svc.StartType == 3 ? "manual" : svc.StartType == 4 ? "disabled" : "";
@@ -355,6 +357,13 @@ public sealed partial class ServiceContextMenuOverlay : Component
             StartTypeItem("svc-menu-start-auto-delayed", "autoDelayed", 2, true),
             StartTypeItem("svc-menu-start-manual", "manual", 3, false),
             StartTypeItem("svc-menu-start-disabled", "disabled", 4, false),
+            new Div { Class = (ClassValue)"ctx-sep" },
+            MenuItem("svc-menu-recovery", Loc.F("恢复策略：{0}", svc.RecoveryLabel), UiIcons.Refresh,
+                () => store.ServiceRecoveryMenuOpen.Value = !store.ServiceRecoveryMenuOpen.Peek(),
+                disabled: !OperatingSystem.IsWindows()),
+            recoveryOpen ? RecoveryItem("svc-menu-recovery-none", ServiceRecoveryPreset.None, Loc.T("失败时不执行操作"), svc, store) : null,
+            recoveryOpen ? RecoveryItem("svc-menu-recovery-fast", ServiceRecoveryPreset.RestartFast, Loc.T("失败后重启（1 秒 / 5 秒 / 15 秒）"), svc, store) : null,
+            recoveryOpen ? RecoveryItem("svc-menu-recovery-slow", ServiceRecoveryPreset.RestartSlow, Loc.T("失败后重启（1 分钟 / 5 分钟 / 15 分钟）"), svc, store) : null,
             new Div { Class = (ClassValue)"ctx-sep" },
             MenuItem("svc-menu-goto", Loc.T("转到进程"), UiIcons.Activity, () =>
             {
@@ -429,6 +438,13 @@ public sealed partial class ServiceContextMenuOverlay : Component
         }
         store.Notify(ok ? Loc.F("已复制{0}。", label) : Loc.T("复制失败：当前平台不支持剪贴板。"), ok ? NoticeKind.Success : NoticeKind.Error);
     }
+
+    static Node RecoveryItem(string id, ServiceRecoveryPreset preset, string label, ServiceInfo svc, AwamStore store) =>
+        MenuItem(id, label, svc.RecoveryPreset == preset ? UiIcons.Check : null, () =>
+        {
+            store.CloseServiceContextMenu();
+            store.RequestServiceRecovery(svc, preset);
+        }, disabled: !OperatingSystem.IsWindows() || svc.RecoveryPreset == preset);
 
     static Node MenuItem(string id, string label, SvgDocument? icon, Action onClick, bool danger = false, bool disabled = false)
     {

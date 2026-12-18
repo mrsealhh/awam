@@ -9,7 +9,7 @@
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D4)
 
-![기본 밝은 테마의 Awam 프로세스 페이지](https://github.com/mrsealhh/awam/releases/download/v0.20.2/processes-light.png)
+![기본 밝은 테마의 Awam 프로세스 페이지](https://github.com/mrsealhh/awam/releases/download/v0.20.3/processes-light.png)
 
 ## 왜 Awam일까요
 
@@ -17,7 +17,7 @@
 - **전문가용 프로세스 관리**: 13개 선택 열, 앱 그룹화, 실제 exe 아이콘, 드래그 순서 변경·너비 조절(레이아웃 저장), 다중 선택 일괄 종료/우선순위/효율 모드/선택 항목 복사, 시작 규칙과 탐색기 다시 시작; 로컬 하드웨어 패널에서 CPU 코어/스레드, 메모리 속도/슬롯/규격, 디스크 브랜드·모델과 SSD/HDD + SATA/NVMe 유형, 모든 GPU와 VRAM을 확인할 수 있습니다.
 - **성능과 기록**: CPU / 메모리 / GPU / 디스크 / 네트워크 실시간 모니터링, 동적 CPU 주파수, 주 외장 GPU 자동 선택, Argus와 동일한 GPU 온도(WDDM D3DKMT)·NVIDIA 보드 전력(NVML + PCI 매칭), GPU별 보기; 기록 페이지 실시간 갱신과 CPU/실행 시간 순위, 30일 로컬 기록과 CSV 내보내기.
 - **데스크톱 경험**: 기본 가로 스크롤바 없는 화면 맞춤 열 너비, 부드러운 캡슐형 상단 탭, Bento 트레이 호버 카드, 데스크톱 위젯, 6가지 프로스트 글래스 테마, 라이트/다크 테마, 3개 언어(简体中文 / English / 한국어), 85%–130% UI 글꼴 크기 설정; Ctrl+Alt+Esc, Shift+Space+Space 및 창 내 단축키가 작업 관리자 교체 없이 동작합니다.
-- **시스템 진단**: 서비스 설명·Argus 스타일 서비스 우클릭 메뉴(시작/중지/다시 시작, 시작 유형, 프로세스로 이동, 파일 위치 열기, 복사, 삭제)와 상세 패널, 체크박스 시작 항목과 우클릭 메뉴, 연결 우클릭 메뉴(프로세스로 이동, 프로세스 종료, 연결 끊기, 주소 복사), 프로세스 상세의 포트/파일 탭(앱 그룹 전체의 TCP/UDP 포트와 열람·스캔·잠금 중인 파일), 파일 점유, 핸들·파일 지문, 메모리 누수 힌트, Windows 작업 관리자 교체 옵션.
+- **시스템 진단**: 새 작업 실행(일반 / UAC 관리자), Argus 스타일 서비스 우클릭 메뉴(시작/중지/다시 시작, 시작 유형, 복구 정책 프리셋, 프로세스로 이동, 파일 위치 열기, 복사, 삭제)와 상세 패널, 체크박스 시작 항목과 우클릭 메뉴, 연결 우클릭 메뉴(프로세스로 이동, 프로세스 종료, 연결 끊기, 주소 복사), 프로세스 상세의 포트/파일 탭, 파일/폴더 재귀 검색(창 아무 곳에나 끌어다 놓기, 최대 512개 파일 / 8단계), 핸들·파일 지문, 메모리 누수 힌트, Windows 작업 관리자 교체 옵션.
 - **액세서리 모드**: 검은 테두리 없는 고해상도 투명 프레임 데스크톱 펫, 다중 모니터 자유 이동과 화면 밖으로 나가지 않는 드래그, 사용자 지정 이미지 가져오기와 AI 프롬프트, AI 임계값 백그라운드 분석; 설정과 액세서리 페이지를 카드형 워크벤치로 통일했습니다.
 
 ## 다운로드
@@ -37,17 +37,17 @@
 
 | 성능 모니터링 | 프로세스 페이지(다크 테마) |
 | --- | --- |
-| ![성능 모니터링](https://github.com/mrsealhh/awam/releases/download/v0.20.2/performance-cpu.png) | ![다크 테마](https://github.com/mrsealhh/awam/releases/download/v0.20.2/processes-dark.png) |
+| ![성능 모니터링](https://github.com/mrsealhh/awam/releases/download/v0.20.3/performance-cpu.png) | ![다크 테마](https://github.com/mrsealhh/awam/releases/download/v0.20.3/processes-dark.png) |
 
-| 액세서리 센터(v0.20.2) | 설정 페이지(v0.20.2 카드형 새 디자인) |
+| 액세서리 센터(v0.20.3) | 설정 페이지(v0.20.3 카드형 새 디자인) |
 | --- | --- |
-| ![액세서리 센터](https://github.com/mrsealhh/awam/releases/download/v0.20.2/plugins.png) | ![설정 페이지](https://github.com/mrsealhh/awam/releases/download/v0.20.2/settings.png) |
+| ![액세서리 센터](https://github.com/mrsealhh/awam/releases/download/v0.20.3/plugins.png) | ![설정 페이지](https://github.com/mrsealhh/awam/releases/download/v0.20.3/settings.png) |
 
 | 투명 애니메이션 데스크톱 펫 | Bento 트레이 호버 카드 |
 | --- | --- |
-| ![데스크톱 펫](https://github.com/mrsealhh/awam/releases/download/v0.20.2/plugin-pet.png) | ![트레이 카드](https://github.com/mrsealhh/awam/releases/download/v0.20.2/tray-card.png) |
+| ![데스크톱 펫](https://github.com/mrsealhh/awam/releases/download/v0.20.3/plugin-pet.png) | ![트레이 카드](https://github.com/mrsealhh/awam/releases/download/v0.20.3/tray-card.png) |
 
-스크린샷 50장은 [v0.20.2 Release](https://github.com/mrsealhh/awam/releases/tag/v0.20.2)에서 모두 확인할 수 있습니다.
+스크린샷 50장은 [v0.20.3 Release](https://github.com/mrsealhh/awam/releases/tag/v0.20.3)에서 모두 확인할 수 있습니다.
 
 ## 빠른 시작
 
@@ -80,7 +80,7 @@ dotnet publish src/Awam.App/Awam.App.csproj -c Release -r win-x64 -p:PublishAot=
 
 - macOS 패키징: `./scripts/package-macos.sh`
 - Linux 게시: `dotnet publish src/Awam.App -c Release -r linux-x64 -p:PublishAot=true`
-- 현재 품질 기준: Release / Debug **225 / 225 테스트 통과**, 경고 0 오류 0; `scripts/verify.ps1`이 할당 예산 게이트와 **무헤드 스크린샷 50장**(모두 경고 0 오류 0)을 함께 검증합니다.
+- 현재 품질 기준: Release / Debug **232 / 232 테스트 통과**, 경고 0 오류 0; `scripts/verify.ps1`이 할당 예산 게이트와 **무헤드 스크린샷 50장**(모두 경고 0 오류 0)을 함께 검증합니다.
 
 ## 기술 스택과 프로젝트 구조
 

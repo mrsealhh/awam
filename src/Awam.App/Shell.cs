@@ -45,6 +45,41 @@ public sealed partial class AwamApp : Component
         if (_store.HandleShortcut(e)) e.PreventDefault();
     }
 
+    static string[] ExtractDroppedPaths(DataTransfer data)
+    {
+        var paths = new List<string>(Math.Max(1, data.Files.Count + data.Uris.Count));
+        for (int i = 0; i < data.Files.Count; i++)
+        {
+            string path = data.Files[i].Path;
+            if (!string.IsNullOrWhiteSpace(path)) paths.Add(path);
+        }
+        if (paths.Count == 0)
+        {
+            for (int i = 0; i < data.Uris.Count; i++)
+            {
+                var uri = data.Uris[i];
+                if (uri.IsAbsoluteUri && uri.IsFile && !string.IsNullOrWhiteSpace(uri.LocalPath)) paths.Add(uri.LocalPath);
+            }
+        }
+        return paths.Count > 0 ? paths.ToArray() : [];
+    }
+
+    void OnAppDrag(DragEvent e)
+    {
+        if (ExtractDroppedPaths(e.Data).Length == 0) return;
+        e.Effect = DragDropEffects.Copy;
+        e.PreventDefault();
+    }
+
+    void OnAppDrop(DragEvent e)
+    {
+        string[] paths = ExtractDroppedPaths(e.Data);
+        if (paths.Length == 0) return;
+        e.Effect = DragDropEffects.Copy;
+        e.PreventDefault();
+        _store.AcceptDroppedPaths(paths);
+    }
+
     protected override Node Build()
     {
         var page = _store.Page.Value;
@@ -59,6 +94,7 @@ public sealed partial class AwamApp : Component
         bool hasStartupMenu = _store.StartupContextMenu.Value is not null;
         bool hasConnectionMenu = _store.ConnectionContextMenu.Value is not null;
         bool hasUpdateDialog = _store.UpdateDialogOpen.Value;
+        bool hasRunTask = _store.RunTaskOpen.Value;
         bool hasPluginAnalysis = _store.PluginAnalysisOpen.Value;
         bool hasHeaderMenu = _store.OpenMenu.Value is not null;
 
@@ -120,6 +156,8 @@ public sealed partial class AwamApp : Component
             rootChildren.Add(new Portal { Children = [new HeaderMenuOverlay()] });
         if (hasUpdateDialog)
             rootChildren.Add(new Portal { Children = [new UpdateDialogView()] });
+        if (hasRunTask)
+            rootChildren.Add(new Portal { Children = [new RunTaskDialogView()] });
         if (hasPluginAnalysis)
             rootChildren.Add(new Portal { Children = [new PluginAnalysisOverlay()] });
         if (hasModal)
@@ -148,6 +186,9 @@ public sealed partial class AwamApp : Component
                 _store.EndColumnResize();
                 _store.EndDataTableInteractions();
             },
+            OnDragEnter = OnAppDrag,
+            OnDragOver = OnAppDrag,
+            OnDrop = OnAppDrop,
             Class = (ClassValue)appClass,
             Style = ThemeRuntime.RootStyle(_store),
             Children = rootChildren,
@@ -292,6 +333,7 @@ public sealed partial class NavView : Component
                 openMenu == AwamStore.ColumnsMenuId ? "nav-icon is-active" : "nav-icon", size: "15px"));
             children.Add(Ui.IconButton("nav-hardware", UiIcons.Monitor, Loc.T("本机硬件信息"), _ => store.ToggleHardwarePanel(),
                 store.ShowHardwarePanel.Value ? "nav-icon is-active" : "nav-icon", size: "15px"));
+            children.Add(Ui.IconButton("nav-run-task", UiIcons.Terminal, Loc.T("运行新任务"), _ => store.OpenRunTaskDialog(), "nav-icon", size: "15px"));
         }
         string favLabel = favoriteCount > 0 ? Loc.F("我的关注（{0}）", favoriteCount) : Loc.T("我的关注");
         var favChildren = new NodeList { new Icon(favoriteCount > 0 ? UiIcons.StarFilled : UiIcons.Star) { Size = "15px" } };
@@ -406,6 +448,7 @@ public sealed partial class HeaderMenuOverlay : Component
             items.Add(Item("toggle-theme", Loc.T("外观"), store.IsLight.Value ? UiIcons.Sun : UiIcons.Moon, () => store.ToggleTheme(),
                 hint: store.IsLight.Value ? Loc.T("浅色") : Loc.T("深色")));
             items.Add(Item("refresh-now", Loc.T("立即刷新"), UiIcons.Refresh, () => { store.RefreshNow(); store.CloseMenu(); }, hint: "F5"));
+            items.Add(Item("open-run-task", Loc.T("运行新任务"), UiIcons.Terminal, () => store.OpenRunTaskDialog()));
             items.Add(new Div { Class = (ClassValue)"ctx-sep" });
             items.Add(Item("open-updates", Loc.T("检查更新"), UiIcons.Download, () => { store.CloseMenu(); store.OpenUpdateDialog(); },
                 hint: update is null ? "v" + AwamStore.AppVersion : Loc.F("{0} 可用", update.Tag), hintClass: update is null ? null : "ctx-hint new"));

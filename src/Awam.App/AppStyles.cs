@@ -494,6 +494,10 @@ public static partial class AppStyles
         .modal-title { color: var(--text); font-size: 16px; font-weight: 700; }
         .modal-message { color: var(--text-2); font-size: 12px; line-height: 20px; white-space: normal; }
         .modal-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 2px; }
+        .run-task-modal { width: 500px; }
+        .run-task-field { display: flex; flex-direction: column; gap: 6px; }
+        .run-task-label { color: var(--muted); font-size: 10.5px; }
+        .file-result { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
 
         .ctx-backdrop { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 200; background-color: transparent; }
         .ctx-menu {
