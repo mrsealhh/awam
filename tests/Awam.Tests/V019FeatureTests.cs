@@ -38,8 +38,8 @@ public class V019FeatureTests
     {
         if (!OperatingSystem.IsWindows()) return;
         using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
-        using var session = HeadlessSession.Start(store, AwamPage.Services, light: true, frames: 30);
-        var row = session.Descendants().FirstOrDefault(e => e.Id is { } id && id.StartsWith("service-row-", StringComparison.Ordinal));
+        using var session = HeadlessSession.Start(store, AwamPage.Services, light: true, frames: 6);
+        var row = session.WaitForIdPrefix("service-row-");
         Assert.NotNull(row);
         session.RightClick(row!);
         session.Settle(2);
@@ -67,8 +67,8 @@ public class V019FeatureTests
     {
         if (!OperatingSystem.IsWindows()) return;
         using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
-        using var session = HeadlessSession.Start(store, AwamPage.Startup, light: true, frames: 20);
-        var row = session.Descendants().FirstOrDefault(e => e.Id is { } id && id.StartsWith("startup-row-", StringComparison.Ordinal));
+        using var session = HeadlessSession.Start(store, AwamPage.Startup, light: true, frames: 6);
+        var row = session.WaitForIdPrefix("startup-row-");
         if (row is null) return; // a pristine CI image may have no logon startup entries
         session.RightClick(row);
         session.Settle(2);

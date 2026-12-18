@@ -120,6 +120,19 @@ internal sealed class HeadlessSession : IDisposable
 
     public Element? FindById(string id) => Descendants().FirstOrDefault(e => e.Id == id);
 
+    /// <summary>Pumps frames and waits for background catalogs (services/startup/connections) to finish loading.</summary>
+    public Element? WaitForIdPrefix(string prefix, int timeoutMs = 10000)
+    {
+        long deadline = Environment.TickCount64 + timeoutMs;
+        while (true)
+        {
+            var match = Descendants().FirstOrDefault(e => e.Id is { } id && id.StartsWith(prefix, StringComparison.Ordinal));
+            if (match is not null || Environment.TickCount64 >= deadline) return match;
+            Thread.Sleep(40);
+            Settle(2);
+        }
+    }
+
     public Element? FindByAttribute(string name, string value) => Descendants().FirstOrDefault(e => e.GetAttribute(name) == value);
 
     /// <summary>Dispatches a real mouse move/down/up sequence at an element's layout center, then advances deterministic frames.</summary>

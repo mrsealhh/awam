@@ -126,8 +126,8 @@ public class V018FeatureTests
     {
         if (!OperatingSystem.IsWindows()) return;
         using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
-        using var session = HeadlessSession.Start(store, AwamPage.Services, light: true, frames: 30);
-        var row = session.Descendants().FirstOrDefault(e => e.Id is { } id && id.StartsWith("service-row-", StringComparison.Ordinal));
+        using var session = HeadlessSession.Start(store, AwamPage.Services, light: true, frames: 6);
+        var row = session.WaitForIdPrefix("service-row-");
         Assert.NotNull(row);
         var table = session.Descendants().First(e => e.ClassName.Contains("services-page", StringComparison.Ordinal));
         Assert.Contains("描述", table.TextContent);
@@ -156,8 +156,8 @@ public class V018FeatureTests
     {
         if (!OperatingSystem.IsWindows()) return;
         using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
-        using var session = HeadlessSession.Start(store, AwamPage.Startup, light: true, frames: 12);
-        var check = session.Descendants().FirstOrDefault(e => e.Id is { } id && id.StartsWith("startup-check-", StringComparison.Ordinal));
+        using var session = HeadlessSession.Start(store, AwamPage.Startup, light: true, frames: 6);
+        var check = session.WaitForIdPrefix("startup-check-");
         Assert.NotNull(check);
         Assert.Null(session.FindById("startup-toggle-Run"));
         Assert.DoesNotContain(session.Descendants(), e => e.Id is { } id && id.StartsWith("startup-toggle-", StringComparison.Ordinal));
@@ -240,9 +240,10 @@ public class V018FeatureTests
                 if (OperatingSystem.IsWindows())
                 {
                     using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
-                    using var session = HeadlessSession.Start(store, AwamPage.Services, light: true, frames: 30);
-                    var row = session.Descendants().First(e => e.Id is { } id && id.StartsWith("service-row-", StringComparison.Ordinal));
-                    session.RightClick(row);
+                    using var session = HeadlessSession.Start(store, AwamPage.Services, light: true, frames: 6);
+                    var row = session.WaitForIdPrefix("service-row-");
+                    Assert.NotNull(row);
+                    session.RightClick(row!);
                     session.Settle(2);
                     Assert.NotNull(session.FindById("svc-menu-detail"));
                     session.Click(session.FindById("svc-menu-detail")!);
