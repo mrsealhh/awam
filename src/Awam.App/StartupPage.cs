@@ -93,8 +93,8 @@ public sealed partial class StartupPage : Component
                 new("name", Loc.T("名称"), 280, 160, 700),
                 new("command", Loc.T("命令"), 300, 180, 1200, Flexible: true),
                 new("location", Loc.T("位置"), 176, 110, 520),
-                new("state", Loc.T("状态"), 96, 76, 220),
-                new("actions", Loc.T("操作"), 170, 150, 320, AlignRight: true),
+                new("state", Loc.T("启用"), 164, 130, 280),
+                new("actions", Loc.T("操作"), 86, 74, 200, AlignRight: true),
             };
             var tableState = store.GetDataTable("startup", () => DataTableLayout.Create(columns));
             var rows = new List<DataTableRow>(items.Length);
@@ -146,40 +146,53 @@ public sealed partial class StartupPage : Component
                 };
                 locationBox.Attributes["title"] = locationTitle;
 
-                var stateChildren = new NodeList
+                Node stateBox;
+                if (OperatingSystem.IsMacOS())
                 {
-                    new Text(OperatingSystem.IsMacOS() ? "—" : entry.Enabled ? Loc.T("已启用") : Loc.T("已禁用"))
+                    stateBox = new Div { Class = (ClassValue)"tcell vcenter startup-state", Children = [new Text("—") { Class = (ClassValue)"card-sub" }] };
+                }
+                else
+                {
+                    bool configurable = entry.UserConfigurable;
+                    string checkId = entry.IsPackaged ? "startup-check-" + entry.Kind + "-" + entry.TaskId : "startup-check-" + entry.Kind + "-" + entry.EntryName;
+                    var checkChildren = new NodeList
                     {
-                        Class = (ClassValue)("state-pill " + (entry.Enabled ? "ok" : "off")),
-                    },
-                };
-                if (entry.IsPackaged && !entry.UserConfigurable)
-                    stateChildren.Add(new Text(Loc.T("由应用管理")) { Class = (ClassValue)"startup-state-note" });
-                var stateBox = new Div
-                {
-                    Class = (ClassValue)"tcell vcenter startup-state",
-                    Children = stateChildren,
-                };
+                        new Text(entry.Enabled ? Loc.T("已启用") : Loc.T("已禁用")),
+                    };
+                    if (entry.IsPackaged && !entry.UserConfigurable)
+                        checkChildren.Add(new Text(Loc.T(" · 由应用管理")) { Class = (ClassValue)"startup-state-note" });
+                    var checkbox = new AwAUI.Controls.CheckBox
+                    {
+                        IsChecked = entry.Enabled,
+                        IsCheckedChanged = value =>
+                        {
+                            if (!configurable || !value.HasValue || value.Value == entry.Enabled) return;
+                            Toggle(entry, value.Value);
+                        },
+                        Disabled = !configurable,
+                        Children = checkChildren,
+                    };
+                    var checkWrap = new Div
+                    {
+                        Id = checkId,
+                        Class = (ClassValue)"startup-check",
+                        Children = [checkbox],
+                    };
+                    stateBox = new Div
+                    {
+                        Class = (ClassValue)"tcell vcenter startup-state",
+                        Children = [checkWrap],
+                    };
+                }
 
                 Node actions;
                 if (OperatingSystem.IsMacOS())
                 {
                     actions = new Div { Class = (ClassValue)"tcell actions", Children = [new Text(Loc.T("只读")) { Class = (ClassValue)"card-sub" }] };
                 }
-                else if (entry.IsPackaged && !entry.UserConfigurable)
-                {
-                    actions = new Div { Class = (ClassValue)"tcell actions", Children = [new Text(Loc.T("由应用管理")) { Class = (ClassValue)"card-sub" }] };
-                }
                 else if (entry.IsPackaged)
                 {
-                    actions = new Div
-                    {
-                        Class = (ClassValue)"tcell actions",
-                        Children =
-                        [
-                            Ui.Button("startup-toggle-" + entry.Kind + "-" + entry.TaskId, entry.Enabled ? Loc.T("禁用") : Loc.T("启用"), _ => Toggle(entry, !entry.Enabled), "btn sm"),
-                        ],
-                    };
+                    actions = new Div { Class = (ClassValue)"tcell actions", Children = [new Text(entry.UserConfigurable ? "—" : Loc.T("由应用管理")) { Class = (ClassValue)"card-sub" }] };
                 }
                 else
                 {
@@ -188,7 +201,6 @@ public sealed partial class StartupPage : Component
                         Class = (ClassValue)"tcell actions",
                         Children =
                         [
-                            Ui.Button("startup-toggle-" + entry.Kind + "-" + entry.EntryName, entry.Enabled ? Loc.T("禁用") : Loc.T("启用"), _ => Toggle(entry, !entry.Enabled), "btn sm"),
                             Ui.Button("startup-delete-" + entry.Kind + "-" + entry.EntryName, Loc.T("删除"), _ => RequestDelete(entry), "btn sm danger"),
                         ],
                     };
@@ -202,7 +214,7 @@ public sealed partial class StartupPage : Component
                     ["state"] = stateBox,
                     ["actions"] = actions,
                 };
-                rows.Add(new DataTableRow($"{entry.Kind}-{entry.Hive}-{entry.PackageFamily}-{entry.EntryName}", cells));
+                rows.Add(new DataTableRow($"{entry.Kind}-{entry.Hive}-{entry.PackageFamily}-{entry.EntryName}", cells, DomId: "startup-row-" + entry.Kind + "-" + (entry.IsPackaged ? entry.TaskId : entry.EntryName)));
             }
             body = DataTableWidget.Build(store, tableState, columns, rows);
         }
@@ -220,7 +232,7 @@ public sealed partial class StartupPage : Component
                     [
                         toolbar,
                         body,
-                        new Text(OperatingSystem.IsMacOS() ? Loc.T("显示用户和本机的 LaunchAgents 与 LaunchDaemons 配置文件。文件存在不代表已启用。") : Loc.T("启用/禁用通过写入 Explorer 的 StartupApproved 状态完成；删除会移除 Run 注册表值或启动文件夹中的快捷方式。修改所有用户的启动项需要管理员权限。打包应用的启动任务由应用管理，无法删除。")) { Class = (ClassValue)"history-hint" },
+                        new Text(OperatingSystem.IsMacOS() ? Loc.T("显示用户和本机的 LaunchAgents 与 LaunchDaemons 配置文件。文件存在不代表已启用。") : Loc.T("勾选或取消复选框即可启用/禁用启动项，状态写入 Explorer 的 StartupApproved；删除会移除 Run 注册表值或启动文件夹中的快捷方式。修改所有用户的启动项需要管理员权限。打包应用的启动任务由应用管理，无法删除。")) { Class = (ClassValue)"history-hint" },
                     ],
                 },
             ],
@@ -240,18 +252,15 @@ public sealed partial class StartupPage : Component
     void Toggle(StartupItem item, bool enable)
     {
         if (_store is not { } store) return;
-        store.RequestConfirm(
-            enable ? Loc.T("启用启动项") : Loc.T("禁用启动项"),
-            enable ? Loc.F("将在下次登录时启用「{0}」。\n\n命令：{1}", item.Name, item.Command) : Loc.F("将在下次登录时禁用「{0}」。\n\n命令：{1}", item.Name, item.Command),
-            enable ? Loc.T("启用") : Loc.T("禁用"),
-            destructive: false,
-            async () =>
-            {
-                string? error = await Task.Run(() => StartupCatalog.SetEnabled(item, enable)).ConfigureAwait(false);
-                if (error is null) store.Notify(Loc.F("启动项「{0}」已{1}。", item.Name, enable ? Loc.T("启用") : Loc.T("禁用")), NoticeKind.Success);
-                else store.Notify(error, NoticeKind.Error);
-                await LoadAsync().ConfigureAwait(false);
-            });
+        _ = ToggleAsync(store, item, enable);
+    }
+
+    async Task ToggleAsync(AwamStore store, StartupItem item, bool enable)
+    {
+        string? error = await Task.Run(() => StartupCatalog.SetEnabled(item, enable)).ConfigureAwait(true);
+        if (error is null) store.Notify(Loc.F("启动项「{0}」已{1}。", item.Name, enable ? Loc.T("启用") : Loc.T("禁用")), NoticeKind.Success);
+        else store.Notify(error, NoticeKind.Error);
+        await LoadAsync().ConfigureAwait(true);
     }
 
     void RequestDelete(StartupItem item)

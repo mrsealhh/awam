@@ -210,7 +210,12 @@ public sealed class DataTableLayoutState
     public void Reset() => Layout.Value = _defaultLayout;
 }
 
-public sealed record DataTableRow(string Key, IReadOnlyDictionary<string, Node?> Cells);
+public sealed record DataTableRow(
+    string Key,
+    IReadOnlyDictionary<string, Node?> Cells,
+    Action<PointerEvent>? OnPointerDown = null,
+    Action<PointerEvent>? OnClick = null,
+    string? DomId = null);
 
 /// <summary>Builds virtual-free scrollable tables with draggable/reorderable headers and resizable columns.</summary>
 public static class DataTableWidget
@@ -343,8 +348,11 @@ public static class DataTableWidget
         return new Div
         {
             Key = row.Key,
+            Id = row.DomId,
             Class = (ClassValue)rowClass,
             Style = gridStyle,
+            OnPointerDown = row.OnPointerDown,
+            OnClick = row.OnClick,
             Children = cells,
         };
     }

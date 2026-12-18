@@ -20,6 +20,7 @@ public static class DiagnosticsReport
         sb.Append("ui_language=").AppendLine(store.Language.ToString());
         sb.Append("data_source=").AppendLine(store.IsDemo.Peek() ? "demo (synthetic snapshots, never persisted)" : OperatingSystem.IsMacOS() ? "live (macOS Mach / libproc)" : OperatingSystem.IsLinux() ? "live (Linux /proc)" : "live (Windows native sampler)");
         sb.Append("theme=").AppendLine(store.IsLight.Peek() ? "light" : "dark");
+        sb.Append("ui_font_scale=").AppendLine(store.FontScale.Peek().ToString("0.##", inv));
         sb.Append("sampling_interval_ms=").AppendLine(store.IntervalMs.Peek().ToString(inv));
         sb.Append("paused=").AppendLine(store.Paused.Peek() ? "true" : "false");
         sb.AppendLine();
@@ -28,8 +29,18 @@ public static class DiagnosticsReport
         sb.Append("cpu_cores_physical_logical=").Append(hw.PhysicalCores.ToString(inv)).Append('/').AppendLine(hw.LogicalCores.ToString(inv));
         sb.Append("cpu_base_mhz=").AppendLine(hw.CpuBaseMHz.ToString("0", inv));
         sb.Append("memory_total_bytes=").AppendLine(hw.MemoryTotalBytes.ToString(inv));
+        sb.Append("memory_type=").AppendLine(hw.MemoryTypeName);
+        sb.Append("memory_speed_mts=").AppendLine(hw.MemorySpeedMTs.ToString(inv));
+        sb.Append("memory_slots_used_total=").Append(hw.MemorySlotsUsed.ToString(inv)).Append('/').AppendLine(hw.MemorySlotsTotal.ToString(inv));
+        sb.Append("memory_form_factor=").AppendLine(hw.MemoryFormFactor);
         sb.Append("gpu=").AppendLine(hw.GpuName);
         sb.Append("gpu_memory_bytes=").AppendLine(hw.GpuMemoryBytes.ToString(inv));
+        sb.Append("gpu_adapters=").AppendLine(hw.Gpus.Length.ToString(inv));
+        for (int i = 0; i < hw.Gpus.Length; i++)
+        {
+            var gpu = hw.Gpus[i];
+            sb.Append("gpu_").Append(i.ToString(inv)).Append('=').Append(gpu.Name).Append(" | ").Append(gpu.IsDiscrete ? "discrete" : "integrated").Append(" | ").AppendLine(gpu.MemoryBytes.ToString(inv));
+        }
         sb.Append("os=").Append(hw.OsName).Append(' ').AppendLine(hw.OsVersion);
         sb.Append("architecture=").AppendLine(hw.Architecture);
         sb.Append("administrator=").AppendLine(hw.IsAdministrator ? "true" : "false");

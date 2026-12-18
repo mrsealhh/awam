@@ -9,16 +9,16 @@
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D4)
 
-![기본 밝은 테마의 Awam 프로세스 페이지](https://github.com/mrsealhh/awam/releases/download/v0.17.0/processes-light.png)
+![기본 밝은 테마의 Awam 프로세스 페이지](https://github.com/mrsealhh/awam/releases/download/v0.18.0/processes-light.png)
 
 ## 왜 Awam일까요
 
 - **네이티브 경량**: C# 15 + 순수 code-first AwAUI 인터페이스, NativeAOT 단일 실행 파일 / 앱 번들로 오프라인에서도 바로 실행됩니다.
-- **전문가용 프로세스 관리**: 13개 선택 열, 앱 그룹화, 실제 exe 아이콘, 드래그 순서 변경·너비 조절, 다중 선택 작업, 시작 우선순위 및 효율 모드 규칙.
-- **성능과 기록**: CPU / 메모리 / GPU / 디스크 / 네트워크 실시간 모니터링, 장치별·코어별 보기, 30일 로컬 기록과 CSV 내보내기.
-- **데스크톱 경험**: Bento 트레이 호버 카드, 데스크톱 위젯, 6가지 프로스트 글래스 테마, 라이트/다크 테마, 3개 언어(简体中文 / English / 한국어).
-- **시스템 진단**: 서비스, 시작 항목, 연결, 파일 점유, 핸들·파일 지문, 메모리 누수 힌트, Windows 작업 관리자 교체 옵션.
-- **액세서리 모드(v0.17.0)**: 투명 프레임 애니메이션 데스크톱 펫, 사용자 지정 이미지 가져오기와 AI 프롬프트, AI 임계값 백그라운드 분석; 설정과 액세서리 페이지를 카드형 워크벤치로 통일했습니다.
+- **전문가용 프로세스 관리**: 13개 선택 열, 앱 그룹화, 실제 exe 아이콘, 드래그 순서 변경·너비 조절, 다중 선택 작업, 시작 우선순위 및 효율 모드 규칙; 로컬 하드웨어 패널에서 CPU 코어/스레드, 메모리 속도/슬롯/규격, 디스크 브랜드·모델과 SSD/HDD + SATA/NVMe 유형, 모든 GPU와 VRAM을 확인할 수 있습니다.
+- **성능과 기록**: CPU / 메모리 / GPU / 디스크 / 네트워크 실시간 모니터링, 동적 CPU 주파수, 주 외장 GPU 자동 선택, GPU 온도·전력(드라이버가 제공하는 경우), GPU별 보기, 30일 로컬 기록과 CSV 내보내기.
+- **데스크톱 경험**: Bento 트레이 호버 카드, 데스크톱 위젯, 6가지 프로스트 글래스 테마, 라이트/다크 테마, 3개 언어(简体中文 / English / 한국어), 85%–130% UI 글꼴 크기 설정.
+- **시스템 진단**: 서비스 설명·우클릭 메뉴·상세 패널, 체크박스 방식 시작 항목, 연결, 파일 점유, 핸들·파일 지문, 메모리 누수 힌트, Windows 작업 관리자 교체 옵션.
+- **액세서리 모드**: 투명 프레임 애니메이션 데스크톱 펫, 사용자 지정 이미지 가져오기와 AI 프롬프트, AI 임계값 백그라운드 분석; 설정과 액세서리 페이지를 카드형 워크벤치로 통일했습니다.
 
 ## 다운로드
 
@@ -37,17 +37,17 @@
 
 | 성능 모니터링 | 프로세스 페이지(다크 테마) |
 | --- | --- |
-| ![성능 모니터링](https://github.com/mrsealhh/awam/releases/download/v0.17.0/performance-cpu.png) | ![다크 테마](https://github.com/mrsealhh/awam/releases/download/v0.17.0/processes-dark.png) |
+| ![성능 모니터링](https://github.com/mrsealhh/awam/releases/download/v0.18.0/performance-cpu.png) | ![다크 테마](https://github.com/mrsealhh/awam/releases/download/v0.18.0/processes-dark.png) |
 
-| 액세서리 센터(v0.17.0) | 설정 페이지(v0.17.0 카드형 새 디자인) |
+| 액세서리 센터(v0.18.0) | 설정 페이지(v0.18.0 카드형 새 디자인) |
 | --- | --- |
-| ![액세서리 센터](https://github.com/mrsealhh/awam/releases/download/v0.17.0/plugins.png) | ![설정 페이지](https://github.com/mrsealhh/awam/releases/download/v0.17.0/settings.png) |
+| ![액세서리 센터](https://github.com/mrsealhh/awam/releases/download/v0.18.0/plugins.png) | ![설정 페이지](https://github.com/mrsealhh/awam/releases/download/v0.18.0/settings.png) |
 
 | 투명 애니메이션 데스크톱 펫 | Bento 트레이 호버 카드 |
 | --- | --- |
-| ![데스크톱 펫](https://github.com/mrsealhh/awam/releases/download/v0.17.0/plugin-pet.png) | ![트레이 카드](https://github.com/mrsealhh/awam/releases/download/v0.17.0/tray-card.png) |
+| ![데스크톱 펫](https://github.com/mrsealhh/awam/releases/download/v0.18.0/plugin-pet.png) | ![트레이 카드](https://github.com/mrsealhh/awam/releases/download/v0.18.0/tray-card.png) |
 
-스크린샷 50장은 [v0.17.0 Release](https://github.com/mrsealhh/awam/releases/tag/v0.17.0)에서 모두 확인할 수 있습니다.
+스크린샷 50장은 [v0.18.0 Release](https://github.com/mrsealhh/awam/releases/tag/v0.18.0)에서 모두 확인할 수 있습니다.
 
 ## 빠른 시작
 
@@ -80,7 +80,7 @@ dotnet publish src/Awam.App/Awam.App.csproj -c Release -r win-x64 -p:PublishAot=
 
 - macOS 패키징: `./scripts/package-macos.sh`
 - Linux 게시: `dotnet publish src/Awam.App -c Release -r linux-x64 -p:PublishAot=true`
-- 현재 품질 기준: Release / Debug **190 / 190 테스트 통과**, 경고 0 오류 0; `scripts/verify.ps1`이 할당 예산 게이트와 **무헤드 스크린샷 50장**(모두 경고 0 오류 0)을 함께 검증합니다.
+- 현재 품질 기준: Release / Debug **199 / 199 테스트 통과**, 경고 0 오류 0; `scripts/verify.ps1`이 할당 예산 게이트와 **무헤드 스크린샷 50장**(모두 경고 0 오류 0)을 함께 검증합니다.
 
 ## 기술 스택과 프로젝트 구조
 

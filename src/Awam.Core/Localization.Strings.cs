@@ -1035,5 +1035,50 @@ public static partial class Localizer
         Add("监控与隐私", "Monitoring & Privacy", "모니터링 및 개인 정보");
         Add("隐私与快捷键", "Privacy & Shortcuts", "개인 정보 및 단축키");
         Add("维护与扩展", "Maintenance & Extensions", "유지 관리 및 확장");
+
+        // v0.18: detailed hardware, performance, services, startup checkbox and font scale.
+        Add("{0} 核心 · {1} 线程", "{0} cores · {1} threads", "{0} 코어 · {1} 스레드");
+        Add("{0} 线程", "{0} threads", "{0} 스레드");
+        Add("{0} 核心 / {1} 线程", "{0} cores / {1} threads", "{0} 코어 / {1} 스레드");
+        Add("已用 {0:0.0}%", "Used {0:0.0}%", "사용 {0:0.0}%");
+        Add("{0}/{1} 插槽", "{0}/{1} slots", "{0}/{1} 슬롯");
+        Add("独立显卡", "Discrete GPU", "외장 GPU");
+        Add("集成显卡", "Integrated GPU", "내장 GPU");
+        Add("速度", "Speed", "속도");
+        Add("规格", "Specification", "사양");
+        Add("频率", "Frequency", "주파수");
+        Add("插槽", "Slots", "슬롯");
+        Add("类型", "Type", "유형");
+        Add("温度", "Temperature", "온도");
+        Add("功率", "Power", "전력");
+        Add("{0} / {1} 使用", "{0} / {1} used", "{0} / {1} 사용");
+        Add("活动 {0}", "Activity {0}", "활동 {0}");
+
+        Add("搜索服务名、显示名称或描述…", "Search service name, display name or description…", "서비스 이름, 표시 이름 또는 설명 검색…");
+        Add("通过 Service Control Manager 枚举 Win32 服务、描述、当前状态与启动类型。", "Enumerates Win32 services, descriptions, state and startup type through the Service Control Manager.", "Service Control Manager를 통해 Win32 서비스, 설명, 상태 및 시작 유형을 열거합니다.");
+        Add("启动、停止或重启服务会请求服务控制管理器执行，可能需要管理员权限；右键服务行可打开操作与复制菜单。", "Starting, stopping or restarting a service is sent to the Service Control Manager and may require administrator rights; right-click a service row for actions and copy options.", "서비스 시작, 중지 또는 다시 시작은 Service Control Manager에 요청되며 관리자 권한이 필요할 수 있습니다. 서비스 행을 마우스 오른쪽 버튼으로 클릭해 작업과 복사 메뉴를 여세요.");
+        Add("将请求重启服务「{0}」({1})。服务会先停止再启动，期间依赖此服务的功能可能短暂不可用。", "Will request a restart of service “{0}” ({1}). It will stop and start again, so dependent features may be briefly unavailable.", "서비스 “{0}”({1})의 다시 시작을 요청합니다. 서비스가 중지 후 다시 시작되므로 종속 기능이 잠시 사용 불가능할 수 있습니다.");
+        Add("重启", "Restart", "다시 시작");
+        Add("重启服务", "Restart service", "서비스 다시 시작");
+        Add("无描述", "No description", "설명 없음");
+        Add("查看详细信息", "View details", "자세히 보기");
+        Add("关闭服务详情", "Close service details", "서비스 상세 닫기");
+        Add("此服务没有提供描述。", "This service has no description.", "이 서비스에는 설명이 없습니다.");
+        Add("可执行路径（未知）", "Executable path (unknown)", "실행 파일 경로(알 수 없음)");
+        Add("可执行路径", "Executable path", "실행 파일 경로");
+        Add("复制服务名称", "Copy service name", "서비스 이름 복사");
+        Add("复制显示名称", "Copy display name", "표시 이름 복사");
+        Add("复制可执行路径", "Copy executable path", "실행 파일 경로 복사");
+        Add("没有可复制的{0}。", "Nothing to copy for {0}.", "복사할 {0} 항목이 없습니다.");
+
+        Add(" · 由应用管理", " · Managed by app", " · 앱에서 관리");
+        Add("勾选或取消复选框即可启用/禁用启动项，状态写入 Explorer 的 StartupApproved；删除会移除 Run 注册表值或启动文件夹中的快捷方式。修改所有用户的启动项需要管理员权限。打包应用的启动任务由应用管理，无法删除。", "Check or uncheck a box to enable/disable a startup item; the state is written to Explorer StartupApproved. Delete removes the Run registry value or Startup-folder shortcut. Changing all-user items requires administrator rights. Packaged app tasks are managed by the app and cannot be deleted.", "확인란을 선택하거나 해제해 시작 항목을 사용/사용 안 함으로 설정하며 상태는 Explorer StartupApproved에 기록됩니다. 삭제하면 Run 레지스트리 값 또는 시작 폴더 바로 가기를 제거합니다. 모든 사용자의 항목을 변경하려면 관리자 권한이 필요합니다. 패키지 앱 작업은 앱에서 관리하므로 삭제할 수 없습니다.");
+
+        Add("字体大小", "Font size", "글꼴 크기");
+        Add("紧凑 85%", "Compact 85%", "작게 85%");
+        Add("标准 100%", "Standard 100%", "표준 100%");
+        Add("大 115%", "Large 115%", "크게 115%");
+        Add("特大 130%", "Extra large 130%", "매우 크게 130%");
+        Add("Ctrl+F 聚焦搜索框　·　Ctrl+1–7 切换主导航页　·　Ctrl+8 我的关注　·　Ctrl+9 设置　·　Ctrl+Tab / Ctrl+Shift+Tab 下一个 / 上一个页面", "Ctrl+F focuses search · Ctrl+1–7 switch main pages · Ctrl+8 Favorites · Ctrl+9 Settings · Ctrl+Tab / Ctrl+Shift+Tab next / previous page", "Ctrl+F 검색 포커스 · Ctrl+1–7 주 탐색 페이지 · Ctrl+8 즐겨찾기 · Ctrl+9 설정 · Ctrl+Tab / Ctrl+Shift+Tab 다음 / 이전 페이지");
     }
 }

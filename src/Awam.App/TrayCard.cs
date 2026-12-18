@@ -186,13 +186,13 @@ public sealed partial class TrayCardView : Component
             Children =
             [
                 Tile(Loc.T("CPU"), cpuValue, cpuUnit,
-                    empty ? "—" : Loc.F("{0} 个逻辑处理器", store.Hardware.LogicalCores),
+                    empty ? "—" : s.CpuFrequencyMHz > 0 ? $"{s.CpuFrequencyMHz / 1000.0:0.00} GHz" : Loc.F("{0} 个逻辑处理器", store.Hardware.LogicalCores),
                     _cpu, "cpu", light ? s_cpuLight : s_cpuDark, frame.Cpu, 100f, empty, ticker, scroll),
                 Tile(Loc.T("内存"), memValue, memUnit,
                     empty ? "—" : Loc.F("{0} / {1}", Formatting.Bytes(s.MemoryUsedBytes), Formatting.Bytes(s.MemoryTotalBytes)),
                     _memory, "mem", light ? s_memLight : s_memDark, frame.Memory, 100f, empty, ticker, scroll),
                 Tile("GPU", gpuValue, gpuUnit,
-                    empty ? "—" : s.GpuAvailable ? Loc.F("专用显存 {0}", Formatting.Bytes(s.GpuDedicatedBytes)) : Loc.T("不可用"),
+                    empty ? "—" : s.GpuAvailable ? HardwareFormat.GpuSnapshotDetail(s) : Loc.T("不可用"),
                     _gpu, "gpu", light ? s_gpuLight : s_gpuDark, s.GpuAvailable ? frame.Gpu : [], 100f, empty || !s.GpuAvailable, ticker, scroll),
                 Tile(Loc.T("网络"), netValue, netUnit,
                     empty ? "—" : Loc.F("↓ {0} · ↑ {1}", netRecv, netSend),

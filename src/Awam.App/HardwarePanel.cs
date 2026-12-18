@@ -32,28 +32,38 @@ public sealed partial class HardwarePanel : Component
         }
         else
         {
-            string coreText = hw.PhysicalCores > 0 && hw.PhysicalCores != hw.LogicalCores
-                ? Loc.F("{0} 个物理核心 · {1} 个逻辑处理器", hw.PhysicalCores, hw.LogicalCores)
-                : Loc.F("{0} 个逻辑处理器", hw.LogicalCores);
+            string coreText = hw.PhysicalCores > 0
+                ? Loc.F("{0} 核心 · {1} 线程", hw.PhysicalCores, hw.LogicalCores)
+                : Loc.F("{0} 线程", hw.LogicalCores);
             hardware.Children.Add(Ui.HwRow("cpu", "CPU", Loc.T("处理器"), Loc.T(hw.CpuName),
                 hw.CpuBaseMHz <= 0 ? coreText : $"{coreText} · {Loc.F("基准 {0:0.00} GHz", hw.CpuBaseMHz / 1000.0)}"));
 
             double memPercent = snap.MemoryTotalBytes > 0 ? snap.MemoryUsedBytes * 100.0 / snap.MemoryTotalBytes : 0;
-            hardware.Children.Add(Ui.HwRow("mem", "RAM", Loc.T("内存"), Formatting.Bytes(hw.MemoryTotalBytes),
-                Loc.F("当前已用 {0:0.0}% · {1}", memPercent, Hw(hw.MemoryType))));
+            hardware.Children.Add(Ui.HwRow("mem", "RAM", Loc.T("内存"),
+                hw.MemoryTypeName.Length > 0 ? HardwareFormat.MemorySpec(hw) : Formatting.Bytes(hw.MemoryTotalBytes) + " " + HardwareFormat.MemoryTypeLabel(hw),
+                HardwareFormat.MemoryDetail(hw, memPercent)));
 
-            if (!string.IsNullOrWhiteSpace(hw.GpuName) && hw.GpuName != "未检测到 GPU")
+            if (hw.Gpus.Length > 0)
+            {
+                for (int i = 0; i < Math.Min(hw.Gpus.Length, 3); i++)
+                {
+                    var gpu = hw.Gpus[i];
+                    hardware.Children.Add(Ui.HwRow("gpu", "GPU", i == 0 ? Loc.T("显卡") : $"{Loc.T("显卡")} {i}", gpu.Name, HardwareFormat.GpuMemoryLabel(gpu)));
+                }
+            }
+            else if (hw.GpuMemoryBytes > 0 && !string.IsNullOrWhiteSpace(hw.GpuName) &&
+                     hw.GpuName != Loc.T("未检测到 GPU") && hw.GpuName != Loc.T("正在检测硬件…"))
             {
                 string vram = hw.GpuMemoryBytes > 0 ? Loc.F("{0} 显存", Formatting.Bytes(hw.GpuMemoryBytes)) : Loc.T("已启用硬件计数器采样");
                 hardware.Children.Add(Ui.HwRow("gpu", "GPU", Loc.T("显卡"), Loc.T(hw.GpuName), vram));
             }
 
-            for (int i = 0; i < Math.Min(hw.Disks.Length, 3); i++)
+            for (int i = 0; i < Math.Min(hw.Disks.Length, 4); i++)
             {
                 var disk = hw.Disks[i];
                 string title = string.IsNullOrWhiteSpace(disk.Name) ? Loc.T("固定磁盘") : Hw(disk.Name);
-                string detail = string.IsNullOrWhiteSpace(disk.Label) ? Hw(disk.FileSystem) : $"{Hw(disk.Label)} · {Hw(disk.FileSystem)}";
-                hardware.Children.Add(Ui.HwRow("disk", "SSD", title, detail, $"{Formatting.Bytes(disk.TotalBytes)} · {disk.DriveLetter}"));
+                string detail = HardwareFormat.DiskDetail(disk);
+                hardware.Children.Add(Ui.HwRow("disk", "SSD", title, string.IsNullOrWhiteSpace(detail) ? Hw(disk.FileSystem) : detail, $"{Formatting.Bytes(disk.TotalBytes)} · {disk.DriveLetter}"));
             }
 
             for (int i = 0; i < Math.Min(hw.Adapters.Length, 3); i++)
@@ -71,7 +81,7 @@ public sealed partial class HardwarePanel : Component
             osSection.Children.Add(Ui.KV(Loc.T("版本"), $"{Hw(hw.OsName)} {Hw(hw.OsVersion)}".Trim()));
             osSection.Children.Add(Ui.KV(Loc.T("架构"), hw.Architecture));
             osSection.Children.Add(Ui.KV(Loc.T("权限"), hw.IsAdministrator ? Loc.T("管理员") : Loc.T("标准用户")));
-            osSection.Children.Add(Ui.KV(Loc.T("逻辑处理器"), hw.LogicalCores.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            osSection.Children.Add(Ui.KV(Loc.T("处理器"), Loc.F("{0} 核心 / {1} 线程", hw.PhysicalCores, hw.LogicalCores)));
             scroll.Children.Add(osSection);
         }
 

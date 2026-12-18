@@ -16,6 +16,7 @@ public static class ArcDesign
     public static void Attach(UIRoot root, AwamStore store)
     {
         Apply(store);
+        store.RegisterHost(root.Host);
         ArcTheme.Attach(root);
     }
 

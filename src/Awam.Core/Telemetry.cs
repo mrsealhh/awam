@@ -52,7 +52,7 @@ internal static class HardwareInfoCollector
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
         string cpuName = Localizer.T("未知处理器");
         double baseMHz = 0;
-        int logical = Environment.ProcessorCount;
+        int logical = SafeLogicalProcessorCount();
         int physical = logical;
         long memoryTotal = 0;
         string osName = "Windows";
@@ -74,6 +74,7 @@ internal static class HardwareInfoCollector
             if (Native.GlobalMemoryStatusEx(ref mem)) memoryTotal = (long)mem.TotalPhys;
         }
         catch { }
+        var smbiosMemory = ReadSmbiosMemoryInfo();
         try
         {
             using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
@@ -86,18 +87,46 @@ internal static class HardwareInfoCollector
             osVersion = string.IsNullOrEmpty(display) ? build : $"{display} · {build}";
         }
         catch { }
+        GpuHardwareInfo[] gpus = [];
         try
         {
-            var adapters = ReadGpuAdapters();
-            if (adapters.Count > 0)
+            var adapters = ReadGpuAdaptersNative();
+            if (adapters.Count == 0) adapters = ReadGpuAdaptersLegacy();
+            if (adapters.Count > 1)
             {
-                adapters.Sort((a, b) => b.Priority.CompareTo(a.Priority));
-                gpuName = adapters[0].Name;
-                gpuMemory = adapters[0].Memory;
+                var unique = new List<GpuHardwareInfo>(adapters.Count);
+                foreach (var candidate in adapters)
+                {
+                    bool duplicate = false;
+                    foreach (var kept in unique)
+                    {
+                        if (string.Equals(kept.Name, candidate.Name, StringComparison.OrdinalIgnoreCase) &&
+                            kept.DeviceId == candidate.DeviceId && kept.MemoryBytes == candidate.MemoryBytes)
+                        {
+                            duplicate = true;
+                            break;
+                        }
+                    }
+                    if (!duplicate) unique.Add(candidate);
+                }
+                adapters = unique;
+            }
+            adapters.Sort(static (a, b) =>
+            {
+                int discrete = b.IsDiscrete.CompareTo(a.IsDiscrete);
+                if (discrete != 0) return discrete;
+                return b.MemoryBytes.CompareTo(a.MemoryBytes);
+            });
+            gpus = adapters.ToArray();
+            if (gpus.Length > 0)
+            {
+                gpuName = gpus[0].Name;
+                gpuMemory = gpus[0].MemoryBytes;
             }
         }
         catch { }
 
+        var diskDetails = ReadPhysicalDiskDetails();
         var disks = new List<DiskHardwareInfo>();
         try
         {
@@ -110,7 +139,12 @@ internal static class HardwareInfoCollector
                 try { fs = d.DriveFormat; } catch { fs = Localizer.T("未知"); }
                 long size;
                 try { size = d.TotalSize; } catch { size = 0; }
-                disks.Add(new DiskHardwareInfo(Localizer.T("固定磁盘"), label, fs, size, d.Name.TrimEnd('\\')));
+                string drive = d.Name.TrimEnd('\\');
+                int diskIndex = drive.Length >= 2 && drive[1] == ':' ? FindPhysicalDiskForVolume(drive[0]) : -1;
+                PhysicalDiskDetails details = default;
+                if (diskIndex >= 0) diskDetails.TryGetValue(diskIndex, out details);
+                string model = !string.IsNullOrWhiteSpace(details.Model) ? details.Model : Localizer.T("固定磁盘");
+                disks.Add(new DiskHardwareInfo(model, label, fs, size, drive, details.Model ?? "", details.MediaKind ?? "", details.BusKind ?? "", diskIndex));
             }
         }
         catch { }
@@ -125,16 +159,315 @@ internal static class HardwareInfoCollector
             LogicalCores = logical,
             Architecture = RuntimeInformation.OSArchitecture.ToString().ToLowerInvariant(),
             MemoryTotalBytes = memoryTotal,
+            MemoryTypeName = smbiosMemory.TypeName,
+            MemorySpeedMTs = smbiosMemory.SpeedMTs,
+            MemoryFormFactor = smbiosMemory.FormFactor,
+            MemorySlotsUsed = smbiosMemory.SlotsUsed,
+            MemorySlotsTotal = smbiosMemory.SlotsTotal,
             OsName = osName,
             OsVersion = osVersion,
             MachineName = Environment.MachineName,
             UserName = Environment.UserName,
             GpuName = gpuName,
             GpuMemoryBytes = gpuMemory,
+            Gpus = gpus,
             Disks = disks.ToArray(),
             Adapters = netAdapters.ToArray(),
             IsAdministrator = SafeIsAdmin(),
         };
+    }
+
+    static int SafeLogicalProcessorCount()
+    {
+        try
+        {
+            uint active = Native.GetActiveProcessorCount(0xFFFF);
+            if (active > 0 && active <= 4096) return (int)active;
+        }
+        catch { }
+        return Environment.ProcessorCount;
+    }
+
+    readonly record struct SmbiosMemoryInfo(string TypeName, int SpeedMTs, string FormFactor, int SlotsUsed, int SlotsTotal);
+    readonly record struct PhysicalDiskDetails(string Model, string MediaKind, string BusKind);
+
+    static unsafe SmbiosMemoryInfo ReadSmbiosMemoryInfo()
+    {
+        if (!OperatingSystem.IsWindows()) return default;
+        try
+        {
+            const uint provider = 0x52534D42; // 'RSMB'
+            uint size = Native.GetSystemFirmwareTable(provider, 0, null, 0);
+            if (size < 8 || size > 4 * 1024 * 1024) return default;
+            byte[] data = new byte[size];
+            fixed (byte* p = data)
+            {
+                if (Native.GetSystemFirmwareTable(provider, 0, p, size) != size) return default;
+            }
+            int offset = 8; // RawSMBIOSData header: used method, major, minor, revision, length (DWORD)
+            int totalSlots = 0, usedSlots = 0;
+            int speedSum = 0, speedCount = 0, speedMax = 0;
+            var typeCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+            var formCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+            int guard = 0;
+            while (offset + 4 <= data.Length && guard++ < 4096)
+            {
+                byte type = data[offset];
+                byte len = data[offset + 1];
+                if (len < 4 || offset + len > data.Length) break;
+                int next = offset + len;
+                while (next + 1 < data.Length && !(data[next] == 0 && data[next + 1] == 0)) next++;
+                next = Math.Min(data.Length, next + 2);
+                if (type == 127) break; // End-of-table
+                if (type == 16 && len >= 0x0F)
+                {
+                    int devices = BitConverter.ToUInt16(data, offset + 0x0D);
+                    if (devices > 0 && devices < 1024) totalSlots = Math.Max(totalSlots, devices);
+                }
+                else if (type == 17 && len >= 0x12)
+                {
+                    // Some SMBIOS 3.4 firmware emits a 4-byte prefix before Total Width in Type 17.
+                    // Detect the layout by checking which candidate carries a real Memory Type code.
+                    bool shifted = false;
+                    if (len >= 0x16 && !IsMemoryTypeCode(data[offset + 0x0E]) && IsMemoryTypeCode(data[offset + 0x12]) && IsMemoryFormFactorCode(data[offset + 0x0E]))
+                        shifted = true;
+                    int b = offset + (shifted ? 4 : 0);
+                    int rel = b - offset;
+                    ushort sizeCode = len >= rel + 0x0A ? BitConverter.ToUInt16(data, b + 0x08) : (ushort)0;
+                    bool installed = sizeCode != 0 && sizeCode != 0xFFFF;
+                    if (!installed) { offset = next; continue; }
+                    usedSlots++;
+                    byte typeCode = len >= rel + 0x0F ? data[b + 0x0E] : (byte)0;
+                    string? typeName = MemoryTypeName(typeCode);
+                    if (typeName is not null)
+                    {
+                        typeCounts.TryGetValue(typeName, out int tc);
+                        typeCounts[typeName] = tc + 1;
+                    }
+                    byte formCode = len >= rel + 0x0B ? data[b + 0x0A] : (byte)0;
+                    string? form = MemoryFormFactorName(formCode);
+                    if (form is not null)
+                    {
+                        formCounts.TryGetValue(form, out int fc);
+                        formCounts[form] = fc + 1;
+                    }
+                    int speed = len >= rel + 0x20 ? BitConverter.ToUInt16(data, b + 0x1C) : 0;
+                    if (speed == 0 || speed == 0xFFFF) speed = len >= rel + 0x13 ? BitConverter.ToUInt16(data, b + 0x11) : 0;
+                    if (speed > 0 && speed != 0xFFFF && speed <= 20000)
+                    {
+                        speedSum += speed;
+                        speedCount++;
+                        if (speed > speedMax) speedMax = speed;
+                    }
+                }
+                offset = next;
+            }
+            if (totalSlots < usedSlots) totalSlots = usedSlots;
+            string typeNameBest = MostCommon(typeCounts);
+            string formBest = MostCommon(formCounts);
+            int speedBest = speedCount > 0 ? (int)Math.Round(speedSum / (double)speedCount) : 0;
+            if (speedMax > 0 && speedBest > speedMax) speedBest = speedMax;
+            return new SmbiosMemoryInfo(typeNameBest, speedBest, formBest, usedSlots, totalSlots);
+        }
+        catch { return default; }
+    }
+
+    static string MostCommon(Dictionary<string, int> counts)
+    {
+        string best = "";
+        int bestCount = 0;
+        foreach (var pair in counts)
+            if (pair.Value > bestCount) { best = pair.Key; bestCount = pair.Value; }
+        return best;
+    }
+
+    static bool IsMemoryTypeCode(byte code) => code is >= 0x12 and <= 0x23;
+
+    static bool IsMemoryFormFactorCode(byte code) => code is 9 or 12 or 13 or 15 or 16;
+
+    static string? MemoryTypeName(byte code) => code switch
+    {
+        18 => "DDR",
+        19 => "DDR2",
+        20 => "DDR2 FB-DIMM",
+        24 => "DDR3",
+        26 => "DDR4",
+        28 => "LPDDR",
+        29 => "LPDDR2",
+        30 => "LPDDR3",
+        31 => "LPDDR4",
+        34 => "DDR5",
+        35 => "LPDDR5",
+        _ => null,
+    };
+
+    static string? MemoryFormFactorName(byte code) => code switch
+    {
+        9 => "DIMM",
+        12 => "RIMM",
+        13 => "SODIMM",
+        15 => "FB-DIMM",
+        _ => null,
+    };
+
+    static unsafe Dictionary<int, PhysicalDiskDetails> ReadPhysicalDiskDetails()
+    {
+        var result = new Dictionary<int, PhysicalDiskDetails>();
+        if (!OperatingSystem.IsWindows()) return result;
+        byte* buffer = stackalloc byte[1024];
+        var query = stackalloc uint[3];
+        var seekQuery = stackalloc uint[3];
+        byte* seekBuffer = stackalloc byte[12];
+        for (int index = 0; index < 32; index++)
+        {
+            nint handle = Native.CreateFileW(@"\\.\PhysicalDrive" + index, 0, 3 /* FILE_SHARE_READ | WRITE */, 0, 3 /* OPEN_EXISTING */, 0, 0);
+            if (handle == -1 || handle == 0) continue;
+            try
+            {
+                query[0] = 0; // StorageDeviceProperty
+                query[1] = 0; // PropertyStandardQuery
+                uint bytes = 0;
+                if (Native.DeviceIoControl(handle, 0x002D1400 /* IOCTL_STORAGE_QUERY_PROPERTY */, query, 12, buffer, 1024, out bytes, 0) && bytes >= 32)
+                {
+                    int vendorOffset = *(int*)(buffer + 12);
+                    int productOffset = *(int*)(buffer + 16);
+                    uint bus = *(uint*)(buffer + 28);
+                    string vendor = ReadAnsi(buffer, (int)bytes, vendorOffset);
+                    string product = ReadAnsi(buffer, (int)bytes, productOffset);
+                    string model = CombineStorageModel(vendor, product);
+                    string busKind = BusKindName(bus);
+                    string mediaKind = "";
+                    seekQuery[0] = 7; // StorageDeviceSeekPenaltyProperty
+                    seekQuery[1] = 0;
+                    uint seekBytes = 0;
+                    if (Native.DeviceIoControl(handle, 0x002D1400, seekQuery, 12, seekBuffer, 12, out seekBytes, 0) && seekBytes >= 9)
+                        mediaKind = seekBuffer[8] == 0 ? "SSD" : "HDD";
+                    else if (bus == 17) mediaKind = "SSD";
+                    if (model.Length > 0 || mediaKind.Length > 0 || busKind.Length > 0)
+                        result[index] = new PhysicalDiskDetails(model, mediaKind, busKind);
+                }
+            }
+            finally { Native.CloseHandle(handle); }
+        }
+        return result;
+    }
+
+    static unsafe string ReadAnsi(byte* buffer, int length, int offset)
+    {
+        if (offset <= 0 || offset >= length) return "";
+        int end = offset;
+        while (end < length && buffer[end] != 0) end++;
+        return Encoding.ASCII.GetString(buffer + offset, end - offset).Trim();
+    }
+
+    static string CombineStorageModel(string vendor, string product)
+    {
+        if (vendor.Length == 0) return product;
+        if (product.Length == 0) return vendor;
+        if (product.Contains(vendor, StringComparison.OrdinalIgnoreCase) || vendor.Contains(product, StringComparison.OrdinalIgnoreCase))
+            return product;
+        return vendor + " " + product;
+    }
+
+    static string BusKindName(uint bus) => bus switch
+    {
+        3 => "ATA",
+        7 => "USB",
+        8 => "RAID",
+        10 => "SAS",
+        11 => "SATA",
+        14 or 15 => "Virtual",
+        17 => "NVMe",
+        _ => "",
+    };
+
+    static unsafe int FindPhysicalDiskForVolume(char driveLetter)
+    {
+        if (!OperatingSystem.IsWindows()) return -1;
+        nint handle = Native.CreateFileW(@"\\.\" + driveLetter + ":", 0, 3, 0, 3, 0, 0);
+        if (handle == -1 || handle == 0) return -1;
+        try
+        {
+            byte* buffer = stackalloc byte[512];
+            uint bytes = 0;
+            if (!Native.DeviceIoControl(handle, 0x00560000 /* IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS */, null, 0, buffer, 512, out bytes, 0) || bytes < 24) return -1;
+            uint count = *(uint*)buffer;
+            if (count == 0) return -1;
+            return *(int*)(buffer + 8);
+        }
+        catch { return -1; }
+        finally { Native.CloseHandle(handle); }
+    }
+
+    [DllImport("dxgi.dll")]
+    static extern unsafe int CreateDXGIFactory1(Guid* riid, nint* factory);
+
+    [StructLayout(LayoutKind.Sequential)]
+    unsafe struct DxgiAdapterDesc1
+    {
+        public fixed char Description[128];
+        public uint VendorId;
+        public uint DeviceId;
+        public uint SubSysId;
+        public uint Revision;
+        public nuint DedicatedVideoMemory;
+        public nuint DedicatedSystemMemory;
+        public nuint SharedSystemMemory;
+        public uint LuidLow;
+        public int LuidHigh;
+        public uint Flags;
+    }
+
+    static unsafe List<GpuHardwareInfo> ReadGpuAdaptersNative()
+    {
+        var list = new List<GpuHardwareInfo>();
+        if (!OperatingSystem.IsWindows() || IntPtr.Size != 8) return list;
+        nint factory = 0;
+        try
+        {
+            Guid iid = new("770aae78-f26f-4dba-a829-253c83d1b387"); // IID_IDXGIFactory1
+            int hr = CreateDXGIFactory1(&iid, &factory);
+            if (hr < 0 || factory == 0) return list;
+            nint* vtbl = *(nint**)factory;
+            var enumAdapters1 = (delegate* unmanaged[Stdcall]<nint, uint, nint*, int>)vtbl[12];
+            for (uint i = 0; i < 16; i++)
+            {
+                nint adapter = 0;
+                if (enumAdapters1(factory, i, &adapter) < 0 || adapter == 0) break;
+                nint* avtbl = *(nint**)adapter;
+                var releaseAdapter = (delegate* unmanaged[Stdcall]<nint, uint>)avtbl[2];
+                try
+                {
+                    var getDesc1 = (delegate* unmanaged[Stdcall]<nint, DxgiAdapterDesc1*, int>)avtbl[10];
+                    DxgiAdapterDesc1 desc = default;
+                    if (getDesc1(adapter, &desc) < 0) continue;
+                    if ((desc.Flags & 2) != 0) continue; // DXGI_ADAPTER_FLAG_SOFTWARE
+                    string name = new string(desc.Description).TrimEnd('\0').Trim();
+                    if (name.Length == 0 || name.Contains("Microsoft Basic Render", StringComparison.OrdinalIgnoreCase)) continue;
+                    long memory = (long)desc.DedicatedVideoMemory;
+                    bool intelIntegrated = desc.VendorId == 0x8086 && !name.Contains("Arc", StringComparison.OrdinalIgnoreCase);
+                    bool discrete = !intelIntegrated && (memory >= 128L * 1024 * 1024 || desc.VendorId == 0x10DE || desc.VendorId == 0x1002);
+                    ulong luid = ((ulong)(uint)desc.LuidHigh << 32) | desc.LuidLow;
+                    list.Add(new GpuHardwareInfo(name, memory, discrete, luid, desc.VendorId, desc.DeviceId));
+                }
+                finally { releaseAdapter(adapter); }
+            }
+        }
+        catch { return list; }
+        finally
+        {
+            if (factory != 0)
+            {
+                try
+                {
+                    nint* vtbl = *(nint**)factory;
+                    var release = (delegate* unmanaged[Stdcall]<nint, uint>)vtbl[2];
+                    release(factory);
+                }
+                catch { }
+            }
+        }
+        return list;
     }
 
     static bool SafeIsAdmin()
@@ -279,9 +612,9 @@ internal static class HardwareInfoCollector
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    static List<(string Name, long Memory, int Priority)> ReadGpuAdapters()
+    static List<GpuHardwareInfo> ReadGpuAdaptersLegacy()
     {
-        var list = new List<(string, long, int)>();
+        var list = new List<GpuHardwareInfo>();
         using var classes = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}");
         if (classes is null) return list;
         foreach (string subName in classes.GetSubKeyNames())
@@ -299,10 +632,10 @@ internal static class HardwareInfoCollector
                 object? memObj = sub?.GetValue("HardwareInformation.qwMemorySize");
                 if (memObj is long l) memory = l;
                 else if (memObj is byte[] bytes && bytes.Length >= 8) memory = BitConverter.ToInt64(bytes, 0);
-                int priority = desc.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) || desc.Contains("Radeon", StringComparison.OrdinalIgnoreCase) ||
-                               desc.Contains("Arc", StringComparison.OrdinalIgnoreCase) || desc.Contains("RTX", StringComparison.OrdinalIgnoreCase) || desc.Contains("GTX", StringComparison.OrdinalIgnoreCase)
-                    ? 3 : 1;
-                list.Add((desc.Trim(), memory, priority));
+                bool integratedIntel = desc.Contains("Intel", StringComparison.OrdinalIgnoreCase) && !desc.Contains("Arc", StringComparison.OrdinalIgnoreCase);
+                bool discrete = !integratedIntel && (memory >= 128L * 1024 * 1024 || desc.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) ||
+                               desc.Contains("Radeon", StringComparison.OrdinalIgnoreCase) || desc.Contains("RTX", StringComparison.OrdinalIgnoreCase) || desc.Contains("GTX", StringComparison.OrdinalIgnoreCase));
+                list.Add(new GpuHardwareInfo(desc.Trim(), memory, discrete));
             }
             catch { }
         }

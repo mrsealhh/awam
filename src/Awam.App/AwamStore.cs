@@ -6,6 +6,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Awam.Core;
+using AwAUI.Css;
 using AwAUI.Platform;
 using AwAUI.Threading;
 using AwAUI.UI;
@@ -29,6 +30,15 @@ public sealed record PendingAction(
 /// <summary>Open context-menu request anchored at pointer coordinates in the logical client area.</summary>
 public sealed record ContextMenuRequest(double X, double Y, ProcessRow Row);
 
+public enum ServiceActionKind
+{
+    Start,
+    Stop,
+    Restart,
+}
+
+public sealed record ServiceContextMenuRequest(double X, double Y, ServiceInfo Service);
+
 /// <summary>On-demand handle inspection state for the selected process (never populated by periodic sampling).</summary>
 public sealed record ProcessHandlesInspection(bool Loading, ProcessHandleSnapshot? Result, string? Error)
 {
@@ -49,7 +59,16 @@ public sealed class AwamStore : IDisposable
 {
     public static readonly int[] IntervalOptions = [500, 1000, 2000, 5000];
     public const int DemoInitialTick = 17331; // 24 h at 5 s + a dense 64 s tail at 1 s
-    static readonly AwamPage[] s_pages = Enum.GetValues<AwamPage>();
+    static readonly AwamPage[] s_navPages =
+    [
+        AwamPage.Processes, AwamPage.Performance, AwamPage.Services, AwamPage.Startup,
+        AwamPage.Connections, AwamPage.History, AwamPage.Files,
+    ];
+    static readonly AwamPage[] s_shortcutPages =
+    [
+        AwamPage.Processes, AwamPage.Performance, AwamPage.Services, AwamPage.Startup,
+        AwamPage.Connections, AwamPage.History, AwamPage.Files, AwamPage.Favorites, AwamPage.Settings,
+    ];
 
     readonly HashSet<string> _collapsedGroups = [with(StringComparer.Ordinal), "group:sys"];
     readonly HashSet<int> _selectedPids = [with(capacity: 16)];
@@ -70,6 +89,13 @@ public sealed class AwamStore : IDisposable
     bool _exitRequestedByTray;
     int _iconRefreshQueued;
     IDispatcher? _dispatcher;
+    sealed class HostTypography
+    {
+        public WeakReference<UIHost> Ref { get; }
+        public StyleSheet? Sheet { get; set; }
+        public HostTypography(UIHost host) => Ref = new WeakReference<UIHost>(host);
+    }
+    readonly List<HostTypography> _uiHosts = new(2);
     TrayStatus? _tray;
     public IDispatcher? Dispatcher => _dispatcher;
     LeakFinding? _demoLeak;
@@ -475,6 +501,7 @@ public sealed class AwamStore : IDisposable
     public State<bool> ShowHardwarePanel { get; } = new(true);
     public void ToggleHardwarePanel() => ShowHardwarePanel.Value = !ShowHardwarePanel.Peek();
     public State<bool> ReduceMotion { get; } = new(false);
+    public State<double> FontScale { get; } = new(1.0);
     public State<bool> IsLight { get; } = new(true);
     public State<AppTheme> Theme { get; } = new(AppTheme.ClassicLight);
     public State<AppBackgroundStyle> BackgroundStyle { get; } = new(AppBackgroundStyle.Auto);
@@ -524,7 +551,10 @@ public sealed class AwamStore : IDisposable
     public State<ContextMenuRequest?> ContextMenu { get; } = new((ContextMenuRequest?)null);
     public State<bool> ContextPriorityOpen { get; } = new(false);
     public State<bool> ContextRulePriorityOpen { get; } = new(false);
-    public const string AppVersion = "0.17.0";
+    public State<ServiceContextMenuRequest?> ServiceContextMenu { get; } = new((ServiceContextMenuRequest?)null);
+    public State<int> ServiceReloadVersion { get; } = new(0);
+    public State<string> SelectedServiceName { get; } = new(string.Empty);
+    public const string AppVersion = "0.18.0";
     public State<bool> IsMaximized { get; } = new(false);
     public State<bool> IsTopmost { get; } = new(false);
 
@@ -776,6 +806,8 @@ public sealed class AwamStore : IDisposable
         }
         PluginVersion.Value = PluginVersion.Peek() + 1;
         ReduceMotion.Value = preferences.ReduceMotion;
+        FontScale.Value = Math.Clamp(Math.Round(preferences.FontScale, 2), 0.85, 1.4);
+        ApplyFontScaleToHosts(FontScale.Value);
         UpdateAutoUpdate.Value = preferences.AutoUpdate;
         UpdateAllowPrerelease.Value = preferences.AllowPrerelease;
         CloseToTray.Value = preferences.CloseToTray;
@@ -827,6 +859,7 @@ public sealed class AwamStore : IDisposable
         _preferences.PluginPetCustomPath = PluginPetCustomPath.Peek();
         _preferences.PluginThemeBackgroundOpacity = PluginThemeBackgroundOpacity.Peek();
         _preferences.ReduceMotion = ReduceMotion.Peek();
+        _preferences.FontScale = FontScale.Peek();
         _preferences.AutoUpdate = UpdateAutoUpdate.Peek();
         _preferences.AllowPrerelease = UpdateAllowPrerelease.Peek();
         _preferences.CloseToTray = CloseToTray.Peek();
@@ -1198,6 +1231,79 @@ public sealed class AwamStore : IDisposable
     {
         ReduceMotion.Value = reduce;
         ArcDesign.Apply(this);
+        SavePreferences();
+    }
+
+    /// <summary>Registers a root UI host so font-scale changes apply immediately to all open windows.</summary>
+    public void RegisterHost(UIHost? host)
+    {
+        if (host is null || _disposed) return;
+        HostTypography? existing = null;
+        lock (_uiHosts)
+        {
+            for (int i = _uiHosts.Count - 1; i >= 0; i--)
+            {
+                if (!_uiHosts[i].Ref.TryGetTarget(out var current) || current is null) _uiHosts.RemoveAt(i);
+                else if (ReferenceEquals(current, host)) { existing = _uiHosts[i]; break; }
+            }
+            if (existing is null)
+            {
+                existing = new HostTypography(host);
+                _uiHosts.Add(existing);
+            }
+        }
+        ApplyFontScaleToHost(host, existing, FontScale.Peek());
+    }
+
+    static void ApplyFontScaleToHost(UIHost host, HostTypography entry, double scale)
+    {
+        try
+        {
+            if (entry.Sheet is not null)
+            {
+                host.RemoveStyleSheet(entry.Sheet);
+                entry.Sheet = null;
+            }
+            if (Math.Abs(scale - 1.0) >= 0.005)
+            {
+                var sheet = AppStyles.StyleSheetFor(scale);
+                host.AddStyleSheet(sheet);
+                entry.Sheet = sheet;
+            }
+        }
+        catch { }
+    }
+
+    void ApplyFontScaleToHosts(double scale)
+    {
+        if (_disposed) return;
+        if (_dispatcher is not null && !_dispatcher.CheckAccess())
+        {
+            _dispatcher.Post(() => ApplyFontScaleToHosts(scale));
+            return;
+        }
+        lock (_uiHosts)
+        {
+            for (int i = _uiHosts.Count - 1; i >= 0; i--)
+            {
+                var entry = _uiHosts[i];
+                if (!entry.Ref.TryGetTarget(out var host) || host is null)
+                {
+                    _uiHosts.RemoveAt(i);
+                    continue;
+                }
+                ApplyFontScaleToHost(host, entry, scale);
+            }
+        }
+    }
+
+    public void SetFontScale(double scale)
+    {
+        if (double.IsNaN(scale) || double.IsInfinity(scale)) return;
+        scale = Math.Clamp(Math.Round(scale, 2), 0.85, 1.4);
+        if (Math.Abs(FontScale.Peek() - scale) < 0.001) return;
+        FontScale.Value = scale;
+        ApplyFontScaleToHosts(scale);
         SavePreferences();
     }
 
@@ -1914,6 +2020,7 @@ public sealed class AwamStore : IDisposable
         Reactive.Batch(() =>
         {
             CloseMenu();
+            ServiceContextMenu.Value = null;
             Page.Value = page;
         });
         // Leaving a chart-heavy page releases its retained layers / cached textures (AwAUI perf guide §8).
@@ -1926,17 +2033,18 @@ public sealed class AwamStore : IDisposable
 
     public void CyclePage(int delta)
     {
-        int current = Array.IndexOf(s_pages, Page.Peek());
-        if (current < 0) current = 0;
-        int next = ((current + delta) % s_pages.Length + s_pages.Length) % s_pages.Length;
-        Page.Value = s_pages[next];
+        int current = Array.IndexOf(s_navPages, Page.Peek());
+        int next = current < 0
+            ? (delta >= 0 ? 0 : s_navPages.Length - 1)
+            : ((current + delta) % s_navPages.Length + s_navPages.Length) % s_navPages.Length;
+        Navigate(s_navPages[next]);
     }
 
     public void FocusSearch() => SearchInputRef.Current?.Focus();
 
     /// <summary>
-    /// Process-level keyboard shortcuts (active while the Awam window has focus; not OS-global hotkeys).
-    /// Returns true when the key was consumed. Global registration (for example Ctrl+Alt+Esc) is a future item.
+    /// Process-level keyboard shortcuts (active while the Awam window has focus). Global Ctrl+Alt+Esc and
+    /// Shift+Space+Space are registered separately on Windows. Returns true when the key was consumed.
     /// </summary>
     public bool HandleShortcut(KeyEvent e)
     {
@@ -1944,17 +2052,28 @@ public sealed class AwamStore : IDisposable
         bool shift = (e.Modifiers & KeyModifiers.Shift) != 0;
         string key = e.Key;
         if (string.IsNullOrEmpty(key)) return false;
+        bool editing = e.Target is InputElement ||
+            string.Equals(e.Target?.Tag, "input", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(e.Target?.Tag, "textarea", StringComparison.OrdinalIgnoreCase);
+
         if (key.Equals("Escape", StringComparison.OrdinalIgnoreCase))
         {
             if (PluginAnalysisOpen.Peek()) { ClosePluginAnalysis(); return true; }
+            if (UpdateDialogOpen.Peek()) { CloseUpdateDialog(); return true; }
             if (OpenMenu.Peek() is not null) { CloseMenu(); return true; }
+            if (ServiceContextMenu.Peek() is not null) { CloseServiceContextMenu(); return true; }
             if (ContextMenu.Peek() is not null) { CloseRowContextMenu(); return true; }
             if (Pending.Peek() is not null) { DismissPending(); return true; }
-            if (_selectedPids.Count > 1) { ClearSelection(); return true; }
+            if (!editing && _selectedPids.Count > 1) { ClearSelection(); return true; }
             return false;
         }
+        // Modal surfaces block page/navigation shortcuts; Escape is handled above.
+        if (Pending.Peek() is not null) return false;
+        if (UpdateDialogOpen.Peek()) return false;
+        if (PluginAnalysisOpen.Peek()) return false;
         if (key.Equals("Delete", StringComparison.OrdinalIgnoreCase))
         {
+            if (editing) return false;
             if (_selectedPids.Count > 1) { RequestKillSelected(); return true; }
             if (SelectedPid.Peek() is int pid && pid != 0 && Snapshot.Peek().FindProcess(pid) is { } proc)
             {
@@ -1992,9 +2111,9 @@ public sealed class AwamStore : IDisposable
         if (key.Length == 1 && key[0] is >= '1' and <= '9')
         {
             int index = key[0] - '1';
-            if (index < s_pages.Length)
+            if (index < s_shortcutPages.Length)
             {
-                Page.Value = s_pages[index];
+                Navigate(s_shortcutPages[index]);
                 return true;
             }
         }
@@ -2492,6 +2611,8 @@ public sealed class AwamStore : IDisposable
         PluginPetDragging.Value = false;
         _pluginThresholdMonitor.Reset();
         ReduceMotion.Value = false;
+        FontScale.Value = 1.0;
+        ApplyFontScaleToHosts(1.0);
         ArcDesign.Apply(this);
         UpdateAutoUpdate.Value = true;
         UpdateAllowPrerelease.Value = true;
@@ -2530,6 +2651,64 @@ public sealed class AwamStore : IDisposable
         ContextPriorityOpen.Value = false;
         ContextRulePriorityOpen.Value = false;
         ContextMenu.Value = new ContextMenuRequest(Math.Max(0, x), Math.Max(0, y), row);
+    }
+
+    public void OpenServiceContextMenu(ServiceInfo service, double x, double y) => Reactive.Batch(() =>
+    {
+        SelectedServiceName.Value = service.Name;
+        ServiceContextMenu.Value = new ServiceContextMenuRequest(Math.Max(0, x), Math.Max(0, y), service);
+    });
+
+    public void CloseServiceContextMenu() => ServiceContextMenu.Value = null;
+
+    public void SelectService(string name) => SelectedServiceName.Value = name ?? string.Empty;
+
+    public void RequestServiceReload() => ServiceReloadVersion.Value = ServiceReloadVersion.Peek() + 1;
+
+    public void RequestServiceAction(ServiceInfo svc, ServiceActionKind action)
+    {
+        string title = action switch
+        {
+            ServiceActionKind.Start => Loc.T("启动服务"),
+            ServiceActionKind.Stop => Loc.T("停止服务"),
+            _ => Loc.T("重启服务"),
+        };
+        string message = action switch
+        {
+            ServiceActionKind.Start => Loc.F("将请求启动服务「{0}」({1})。启动其依赖链可能影响系统行为。", svc.DisplayName, svc.Name),
+            ServiceActionKind.Stop => Loc.F("将请求停止服务「{0}」({1})。依赖此服务的功能可能会暂时不可用。", svc.DisplayName, svc.Name),
+            _ => Loc.F("将请求重启服务「{0}」({1})。服务会先停止再启动，期间依赖此服务的功能可能短暂不可用。", svc.DisplayName, svc.Name),
+        };
+        RequestConfirm(
+            title,
+            message,
+            title,
+            destructive: action == ServiceActionKind.Stop,
+            async () =>
+            {
+                string? error = await Task.Run(() => action switch
+                {
+                    ServiceActionKind.Start => ServiceCatalog.Start(svc.Name),
+                    ServiceActionKind.Stop => ServiceCatalog.Stop(svc.Name),
+                    _ => ServiceCatalog.Restart(svc.Name),
+                }).ConfigureAwait(false);
+                if (error is null)
+                {
+                    string done = action switch
+                    {
+                        ServiceActionKind.Start => Loc.T("启动"),
+                        ServiceActionKind.Stop => Loc.T("停止"),
+                        _ => Loc.T("重启"),
+                    };
+                    Notify(Loc.F("已向服务 {0} 发送{1}请求。", svc.DisplayName, done), NoticeKind.Success);
+                    await Task.Delay(800).ConfigureAwait(false);
+                    RequestServiceReload();
+                }
+                else
+                {
+                    Notify(error, NoticeKind.Error);
+                }
+            });
     }
 
     public void CloseRowContextMenu() => Reactive.Batch(_closeRowContextMenu ??= CloseRowContextMenuCore);
