@@ -145,6 +145,54 @@ public static unsafe class ProcessActions
         }
     }
 
+    /// <summary>Opens Explorer with an arbitrary file or folder selected. Returns null on success or a readable error.</summary>
+    public static string? OpenFileLocationPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return Localizer.T("未提供路径。");
+        path = Environment.ExpandEnvironmentVariables(path.Trim().Trim('"'));
+        if (!File.Exists(path) && !Directory.Exists(path)) return Localizer.F("路径不存在：{0}", path);
+        try
+        {
+            if (OperatingSystem.IsMacOS())
+            {
+                using var finder = Process.Start(new ProcessStartInfo("/usr/bin/open") { ArgumentList = { "-R", path } });
+                return null;
+            }
+            if (OperatingSystem.IsLinux())
+            {
+                var opener = new ProcessStartInfo("xdg-open") { UseShellExecute = false };
+                opener.ArgumentList.Add(File.Exists(path) ? Path.GetDirectoryName(path) ?? "/" : path);
+                using var opened = Process.Start(opener);
+                return null;
+            }
+            if (!OperatingSystem.IsWindows()) return MacCatalogs.Unsupported;
+            if (File.Exists(path))
+                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+            else
+                Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return Localizer.F("打开文件位置失败：{0}", ex.Message);
+        }
+    }
+
+    /// <summary>Extracts the executable from a service command line (quoted or first token).</summary>
+    public static string? ServiceExecutablePath(string? commandLine)
+    {
+        if (string.IsNullOrWhiteSpace(commandLine)) return null;
+        string command = Environment.ExpandEnvironmentVariables(commandLine.Trim());
+        if (command.StartsWith('"'))
+        {
+            int end = command.IndexOf('"', 1);
+            if (end > 1) return command[1..end];
+        }
+        int space = command.IndexOfAny([' ', '\t']);
+        string binary = space >= 0 ? command[..space] : command;
+        return string.IsNullOrWhiteSpace(binary) ? null : binary.Trim('"');
+    }
+
     /// <summary>Terminates a process (optionally its entire tree). Returns null on success or a readable error.</summary>
     public static string? Kill(int pid, bool entireTree, long expectedCreateTime100ns = 0)
     {

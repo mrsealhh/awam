@@ -73,7 +73,6 @@ public sealed class GlobalKeyboardShortcut : IDisposable
     const int VkLShift = 0xA0;
     const int VkRShift = 0xA1;
     const int VkSpace = 0x20;
-    const uint LlkhfInjected = 0x10;
 
     [StructLayout(LayoutKind.Sequential)]
     struct KbdLlHookStruct
@@ -107,7 +106,7 @@ public sealed class GlobalKeyboardShortcut : IDisposable
     static extern bool UnhookWindowsHookEx(nint hhk);
     [DllImport("user32.dll")]
     static extern nint CallNextHookEx(nint hhk, int nCode, nint wParam, nint lParam);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     static extern nint GetModuleHandleW(string? lpModuleName);
     [DllImport("user32.dll")]
     static extern short GetAsyncKeyState(int vKey);
@@ -122,6 +121,7 @@ public sealed class GlobalKeyboardShortcut : IDisposable
 
     readonly Action _onTrigger;
     readonly ShiftSpaceDetector _detector = new();
+    bool _shiftDown;
     readonly LowLevelKeyboardProc _proc;
     readonly ManualResetEventSlim _ready = new(false);
     Thread? _thread;
@@ -152,6 +152,7 @@ public sealed class GlobalKeyboardShortcut : IDisposable
             _threadId = GetCurrentThreadId();
             // Force creation of the thread message queue before publishing readiness so Dispose can post WM_QUIT.
             _ = PeekMessageW(out _, nint.Zero, 0, 0, 0);
+            _shiftDown = (GetAsyncKeyState(VkShift) & 0x8000) != 0;
             _hook = SetWindowsHookExW(WhKeyboardLl, _proc, GetModuleHandleW(null), 0);
             _ready.Set();
             if (_hook == nint.Zero) return;
@@ -188,12 +189,14 @@ public sealed class GlobalKeyboardShortcut : IDisposable
                 {
                     var data = Marshal.PtrToStructure<KbdLlHookStruct>(lParam);
                     int vk = (int)data.VkCode;
-                    if ((data.Flags & LlkhfInjected) == 0 &&
-                        (vk == VkSpace || vk == VkShift || vk == VkLShift || vk == VkRShift))
+                    if (vk == VkSpace || vk == VkShift || vk == VkLShift || vk == VkRShift)
                     {
-                        bool shiftDown = vk is VkShift or VkLShift or VkRShift
-                            ? down
-                            : (GetAsyncKeyState(VkShift) & 0x8000) != 0;
+                        bool isShift = vk == VkShift || vk == VkLShift || vk == VkRShift;
+                        if (isShift) _shiftDown = down;
+                        // Track Shift from hook events, with GetAsyncKeyState as a fallback when the
+                        // hook started while Shift was already held. Injected/virtual keyboard input
+                        // is handled the same way as hardware input so macro keys and remote sessions work.
+                        bool shiftDown = isShift ? down : (_shiftDown || (GetAsyncKeyState(VkShift) & 0x8000) != 0);
                         if (_detector.OnKey(down, shiftDown, vk, Environment.TickCount64))
                         {
                             try { _onTrigger(); } catch { }

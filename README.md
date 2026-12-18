@@ -9,16 +9,16 @@
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D4)
 
-![Awam 进程页（默认浅色主题）](https://github.com/mrsealhh/awam/releases/download/v0.18.0/processes-light.png)
+![Awam 进程页（默认浅色主题）](https://github.com/mrsealhh/awam/releases/download/v0.19.0/processes-light.png)
 
 ## 为什么选择 Awam
 
 - **原生轻量**：C# 15 + AwAUI 纯 code-first 界面，NativeAOT 发布为单文件 / 应用包，离线开箱即用。
 - **专业进程管理**：13 个可选列、应用分组、真实 exe 图标、拖拽换位与调宽、多选批量操作、启动优先级与效率模式规则；本机硬件面板完整显示 CPU 核心/线程、内存频率/插槽/规格、磁盘品牌型号与 SSD/HDD + SATA/NVMe 类型、多显卡与显存。
-- **性能与历史**：CPU / 内存 / GPU / 磁盘 / 网络实时监控，CPU 动态频率、主力独显自动识别、GPU 温度与功率（驱动支持时）、按 GPU 分项视图，30 天本地历史与 CSV 导出。
-- **桌面级体验**：Bento 托盘悬停卡片、桌面挂件、6 款玻璃主题、深浅主题、三语界面（简体中文 / English / 한국어）与 85%–130% 界面字体大小设置。
-- **系统诊断**：服务描述 / 右键操作菜单 / 详情面板，启动项复选框模式，连接、文件占用、句柄与文件指纹、疑似内存泄漏提示，以及 Windows 任务管理器替换。
-- **配件模式**：透明帧动画桌宠、自定义形象导入与 AI 提示词、AI 阈值后台分析；设置页与配件页统一为卡片化工作台。
+- **性能与历史**：CPU / 内存 / GPU / 磁盘 / 网络实时监控，CPU 动态频率、主力独显自动识别、与 Argus 一致的 GPU 温度（WDDM D3DKMT）与 NVIDIA 板卡功率（NVML + PCI 匹配）、按 GPU 分项视图；历史页实时动态刷新，支持 CPU 排行 / 耗时排行、30 天本地历史与 CSV 导出。
+- **桌面级体验**：Bento 托盘悬停卡片、桌面挂件、6 款玻璃主题、深浅主题、三语界面（简体中文 / English / 한국어）与 85%–130% 界面字体大小设置；Ctrl+Alt+Esc、Shift+Space+Space 与窗口内快捷键无需替换任务管理器即可使用。
+- **系统诊断**：服务描述 / Argus 对齐的右键菜单（启停、重启、启动类型、转到进程、打开位置、复制、删除）/ 详情面板，启动项复选框与右键菜单，连接右键菜单（转到进程、结束进程、断开、复制端点），文件占用、句柄与文件指纹、疑似内存泄漏提示，以及 Windows 任务管理器替换。
+- **配件模式**：高清透明帧动画桌宠（边缘无黑边）、自定义形象导入与 AI 提示词、AI 阈值后台分析；设置页与配件页统一为卡片化工作台。
 
 ## 下载
 
@@ -37,17 +37,17 @@
 
 | 性能监控 | 进程页（深色主题） |
 | --- | --- |
-| ![性能监控](https://github.com/mrsealhh/awam/releases/download/v0.18.0/performance-cpu.png) | ![深色主题](https://github.com/mrsealhh/awam/releases/download/v0.18.0/processes-dark.png) |
+| ![性能监控](https://github.com/mrsealhh/awam/releases/download/v0.19.0/performance-cpu.png) | ![深色主题](https://github.com/mrsealhh/awam/releases/download/v0.19.0/processes-dark.png) |
 
-| 配件中心（v0.18.0） | 设置页（v0.18.0 卡片化刷新） |
+| 配件中心（v0.19.0） | 设置页（v0.19.0 卡片化刷新） |
 | --- | --- |
-| ![配件中心](https://github.com/mrsealhh/awam/releases/download/v0.18.0/plugins.png) | ![设置页](https://github.com/mrsealhh/awam/releases/download/v0.18.0/settings.png) |
+| ![配件中心](https://github.com/mrsealhh/awam/releases/download/v0.19.0/plugins.png) | ![设置页](https://github.com/mrsealhh/awam/releases/download/v0.19.0/settings.png) |
 
 | 透明帧动画桌宠 | Bento 托盘悬停卡片 |
 | --- | --- |
-| ![桌宠](https://github.com/mrsealhh/awam/releases/download/v0.18.0/plugin-pet.png) | ![托盘卡片](https://github.com/mrsealhh/awam/releases/download/v0.18.0/tray-card.png) |
+| ![桌宠](https://github.com/mrsealhh/awam/releases/download/v0.19.0/plugin-pet.png) | ![托盘卡片](https://github.com/mrsealhh/awam/releases/download/v0.19.0/tray-card.png) |
 
-更多截图（50 张）见 [v0.18.0 Release](https://github.com/mrsealhh/awam/releases/tag/v0.18.0)。
+更多截图（50 张）见 [v0.19.0 Release](https://github.com/mrsealhh/awam/releases/tag/v0.19.0)。
 
 ## 快速开始
 
@@ -80,7 +80,7 @@ dotnet publish src/Awam.App/Awam.App.csproj -c Release -r win-x64 -p:PublishAot=
 
 - macOS 打包：`./scripts/package-macos.sh`
 - Linux 发布：`dotnet publish src/Awam.App -c Release -r linux-x64 -p:PublishAot=true`
-- 当前质量门槛：Release / Debug **199 / 199 测试通过**，0 警告 0 错误；`scripts/verify.ps1` 同时校验性能分配门禁与 **50 张无头截图**（全部 0 警告 0 错误）。
+- 当前质量门槛：Release / Debug **206 / 206 测试通过**，0 警告 0 错误；`scripts/verify.ps1` 同时校验性能分配门禁与 **50 张无头截图**（全部 0 警告 0 错误）。
 
 ## 技术栈与项目结构
 

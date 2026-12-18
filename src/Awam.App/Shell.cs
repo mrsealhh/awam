@@ -56,6 +56,8 @@ public sealed partial class AwamApp : Component
         bool hasNotice = _store.NoticeText.Value is not null;
         bool hasContextMenu = _store.ContextMenu.Value is not null;
         bool hasServiceMenu = _store.ServiceContextMenu.Value is not null;
+        bool hasStartupMenu = _store.StartupContextMenu.Value is not null;
+        bool hasConnectionMenu = _store.ConnectionContextMenu.Value is not null;
         bool hasUpdateDialog = _store.UpdateDialogOpen.Value;
         bool hasPluginAnalysis = _store.PluginAnalysisOpen.Value;
         bool hasHeaderMenu = _store.OpenMenu.Value is not null;
@@ -110,6 +112,10 @@ public sealed partial class AwamApp : Component
             rootChildren.Add(new Portal { Children = [new ContextMenuOverlay()] });
         if (hasServiceMenu)
             rootChildren.Add(new Portal { Children = [new ServiceContextMenuOverlay()] });
+        if (hasStartupMenu)
+            rootChildren.Add(new Portal { Children = [new StartupContextMenuOverlay()] });
+        if (hasConnectionMenu)
+            rootChildren.Add(new Portal { Children = [new ConnectionContextMenuOverlay()] });
         if (hasHeaderMenu)
             rootChildren.Add(new Portal { Children = [new HeaderMenuOverlay()] });
         if (hasUpdateDialog)

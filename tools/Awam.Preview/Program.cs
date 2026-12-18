@@ -229,6 +229,17 @@ public static class Program
                 ?? services.FirstOrDefault();
             if (targetService is not null) store.SelectService(targetService.Name);
         }
+        if (Has("--startup-menu"))
+        {
+            var items = StartupCatalog.Load(out _);
+            if (items.Length > 0) store.OpenStartupContextMenu(items[0], 460, 180);
+        }
+        if (Has("--connection-menu"))
+        {
+            var connectionSnapshot = store.IsDemo.Peek() ? null : store.Snapshot.Peek();
+            var connections = ConnectionCatalog.Load(connectionSnapshot, out _);
+            if (connections.Length > 0) store.OpenConnectionContextMenu(connections[0], 460, 180);
+        }
 
         for (int i = 0; i < frames; i++)
         {

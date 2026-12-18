@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using Awam.Core;
+using AwAUI;
+using AwAUI.Platform;
 using AwAUI.UI;
 
 namespace Awam.App;
@@ -12,6 +14,7 @@ public sealed partial class StartupPage : Component
     readonly State<StartupItem[]> _items = new([]);
     readonly State<bool> _loading = new(true);
     readonly State<string?> _error = new((string?)null);
+    int _seenReloadVersion;
     AwamStore? _store;
 
     protected override void OnMount()
@@ -55,6 +58,12 @@ public sealed partial class StartupPage : Component
     {
         var store = Use<AwamStore>();
         _store = store;
+        int reloadVersion = store.StartupReloadVersion.Value;
+        if (reloadVersion != _seenReloadVersion)
+        {
+            _seenReloadVersion = reloadVersion;
+            _ = LoadAsync();
+        }
         var items = _items.Value;
         bool loading = _loading.Value;
         string? error = _error.Value;
@@ -167,7 +176,7 @@ public sealed partial class StartupPage : Component
                         IsCheckedChanged = value =>
                         {
                             if (!configurable || !value.HasValue || value.Value == entry.Enabled) return;
-                            Toggle(entry, value.Value);
+                            store.RequestStartupToggle(entry, value.Value);
                         },
                         Disabled = !configurable,
                         Children = checkChildren,
@@ -201,7 +210,7 @@ public sealed partial class StartupPage : Component
                         Class = (ClassValue)"tcell actions",
                         Children =
                         [
-                            Ui.Button("startup-delete-" + entry.Kind + "-" + entry.EntryName, Loc.T("删除"), _ => RequestDelete(entry), "btn sm danger"),
+                            Ui.Button("startup-delete-" + entry.Kind + "-" + entry.EntryName, Loc.T("删除"), _ => store.RequestStartupDelete(entry), "btn sm danger"),
                         ],
                     };
                 }
@@ -214,7 +223,19 @@ public sealed partial class StartupPage : Component
                     ["state"] = stateBox,
                     ["actions"] = actions,
                 };
-                rows.Add(new DataTableRow($"{entry.Kind}-{entry.Hive}-{entry.PackageFamily}-{entry.EntryName}", cells, DomId: "startup-row-" + entry.Kind + "-" + (entry.IsPackaged ? entry.TaskId : entry.EntryName)));
+                var rowEntry = entry;
+                rows.Add(new DataTableRow(
+                    $"{entry.Kind}-{entry.Hive}-{entry.PackageFamily}-{entry.EntryName}",
+                    cells,
+                    OnPointerDown: e =>
+                    {
+                        if (e.Button == PointerButtons.Right)
+                        {
+                            e.PreventDefault();
+                            store.OpenStartupContextMenu(rowEntry, e.Position.X, e.Position.Y);
+                        }
+                    },
+                    DomId: "startup-row-" + entry.Kind + "-" + (entry.IsPackaged ? entry.TaskId : entry.EntryName)));
             }
             body = DataTableWidget.Build(store, tableState, columns, rows);
         }
@@ -248,37 +269,4 @@ public sealed partial class StartupPage : Component
             new Text(text) { Class = (ClassValue)"empty-text" },
         ],
     };
-
-    void Toggle(StartupItem item, bool enable)
-    {
-        if (_store is not { } store) return;
-        _ = ToggleAsync(store, item, enable);
-    }
-
-    async Task ToggleAsync(AwamStore store, StartupItem item, bool enable)
-    {
-        string? error = await Task.Run(() => StartupCatalog.SetEnabled(item, enable)).ConfigureAwait(true);
-        if (error is null) store.Notify(Loc.F("启动项「{0}」已{1}。", item.Name, enable ? Loc.T("启用") : Loc.T("禁用")), NoticeKind.Success);
-        else store.Notify(error, NoticeKind.Error);
-        await LoadAsync().ConfigureAwait(true);
-    }
-
-    void RequestDelete(StartupItem item)
-    {
-        if (_store is not { } store) return;
-        store.RequestConfirm(
-            Loc.T("删除启动项"),
-            item.IsFolder
-                ? Loc.F("将删除启动文件夹中的「{0}」。此操作不会删除程序本体，但程序将不再随登录自动启动。", item.Name)
-                : Loc.F("将删除启动项「{0}」的 Run 注册表值及其审批状态。此操作不会删除程序本体，但程序将不再随登录自动启动。", item.Name),
-            Loc.T("删除"),
-            destructive: true,
-            async () =>
-            {
-                string? error = await Task.Run(() => StartupCatalog.Delete(item)).ConfigureAwait(false);
-                if (error is null) store.Notify(Loc.F("已删除启动项「{0}」。", item.Name), NoticeKind.Success);
-                else store.Notify(error, NoticeKind.Error);
-                await LoadAsync().ConfigureAwait(false);
-            });
-    }
 }

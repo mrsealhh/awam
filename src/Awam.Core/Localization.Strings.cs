@@ -1080,5 +1080,33 @@ public static partial class Localizer
         Add("大 115%", "Large 115%", "크게 115%");
         Add("特大 130%", "Extra large 130%", "매우 크게 130%");
         Add("Ctrl+F 聚焦搜索框　·　Ctrl+1–7 切换主导航页　·　Ctrl+8 我的关注　·　Ctrl+9 设置　·　Ctrl+Tab / Ctrl+Shift+Tab 下一个 / 上一个页面", "Ctrl+F focuses search · Ctrl+1–7 switch main pages · Ctrl+8 Favorites · Ctrl+9 Settings · Ctrl+Tab / Ctrl+Shift+Tab next / previous page", "Ctrl+F 검색 포커스 · Ctrl+1–7 주 탐색 페이지 · Ctrl+8 즐겨찾기 · Ctrl+9 설정 · Ctrl+Tab / Ctrl+Shift+Tab 다음 / 이전 페이지");
+
+        // v0.19: Argus-style service/startup/connection context menus and dynamic history ranking.
+        Add("自动（延迟启动）", "Automatic (delayed start)", "자동(지연된 시작)");
+        Add("启动类型：{0}", "Start type: {0}", "시작 유형: {0}");
+        Add("转到进程", "Go to process", "프로세스로 이동");
+        Add("结束进程", "End process", "프로세스 종료");
+        Add("复制命令", "Copy command", "명령 복사");
+        Add("复制本地地址", "Copy local address", "로컬 주소 복사");
+        Add("复制远程地址", "Copy remote address", "원격 주소 복사");
+        Add("删除服务", "Delete service", "서비스 삭제");
+        Add("将删除服务「{0}」({1})；此操作不可撤销，服务的程序文件不会被删除。", "Delete service “{0}” ({1})? This cannot be undone; the service’s program files are not deleted.", "서비스 “{0}”({1})을(를) 삭제합니까? 이 작업은 되돌릴 수 없으며 서비스의 프로그램 파일은 삭제되지 않습니다.");
+        Add("不支持的启动类型。", "Unsupported start type.", "지원되지 않는 시작 유형입니다.");
+        Add("找不到指定的服务。", "The specified service does not exist.", "지정한 서비스를 찾을 수 없습니다.");
+        Add("没有权限执行此服务操作，请以管理员身份运行 Awam。", "Permission denied for this service operation. Run Awam as administrator.", "이 서비스 작업을 수행할 권한이 없습니다. Awam을 관리자 권한으로 실행하세요.");
+        Add("指定的服务不存在。", "The specified service does not exist.", "지정한 서비스가 존재하지 않습니다.");
+        Add("服务已标记为删除，等待停止并从系统中移除。", "The service is marked for deletion and will be removed after it stops.", "서비스가 삭제 표시되었으며 중지된 후 시스템에서 제거됩니다.");
+        Add("指定的服务已存在。", "The specified service already exists.", "지정한 서비스가 이미 존재합니다.");
+        Add("未提供路径。", "No path was provided.", "경로가 제공되지 않았습니다.");
+        Add("路径不存在：{0}", "Path does not exist: {0}", "경로가 존재하지 않습니다: {0}");
+        Add("已修改服务 {0} 的启动类型为「{1}」。", "Changed the startup type of service {0} to “{1}”.", "서비스 {0}의 시작 유형을 “{1}”(으)로 변경했습니다.");
+        Add("已删除服务 {0}。", "Deleted service {0}.", "서비스 {0}을(를) 삭제했습니다.");
+        Add("耗时排行", "Duration ranking", "실행 시간 순위");
+        Add("耗时", "Duration", "실행 시간");
+        Add("按进程已运行时长排行 · 该采样点运行最久的进程", "Ranked by process uptime · longest-running processes at this sample", "프로세스 실행 시간 순위 · 이 샘플에서 가장 오래 실행된 프로세스");
+        Add("已运行 {0}", "Running {0}", "{0} 실행 중");
+        Add("CPU 排行", "CPU ranking", "CPU 순위");
+        Add("进程 {0} 已退出。", "Process {0} has exited.", "프로세스 {0}이(가) 종료되었습니다.");
+        Add("结束 {0}", "End {0}", "{0} 종료");
     }
 }

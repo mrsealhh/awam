@@ -498,6 +498,7 @@ public static partial class AppStyles
             border: 1px solid var(--border-strong); border-radius: 14px; background-color: var(--card); box-shadow: var(--shadow);
         }
         .ctx-matrix { padding: 9px; gap: 8px; background-color: var(--card); }
+        .ctx-scroll { max-height: calc(100vh - 16px); overflow-y: auto; }
         .ctx-head {
             display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; margin-bottom: 0;
             border: 1px solid var(--border-soft); border-radius: 11px;
@@ -929,7 +930,7 @@ public static partial class AppStyles
         .perf-main { gap: 10px; }
         .perf-device { padding: 18px 22px 22px 22px; }
         .perf-title-row { flex-shrink: 0; display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
-        .perf-device-title { color: var(--text); font-size: 24px; font-weight: 500; white-space: nowrap; }
+        .perf-device-title { color: var(--text); font-size: 24px; font-weight: 700; white-space: nowrap; }
         .perf-model { color: var(--text-2); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .perf-chart-wrap { height: 250px; padding: 0; }
         .perf-legend { padding: 0 0 8px 0; }

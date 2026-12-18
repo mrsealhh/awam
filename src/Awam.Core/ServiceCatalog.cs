@@ -24,7 +24,8 @@ public sealed record ServiceInfo(
     ServiceState State,
     int StartType,
     int ProcessId,
-    string Description = "")
+    string Description = "",
+    bool DelayedAutoStart = false)
 {
     public bool CanStart => OperatingSystem.IsWindows() && State == ServiceState.Stopped;
     public bool CanStop => OperatingSystem.IsWindows() && State == ServiceState.Running;
@@ -35,6 +36,7 @@ public sealed record ServiceInfo(
     {
         0 => "引导",
         1 => "系统",
+        2 when DelayedAutoStart => "自动（延迟启动）",
         2 => "自动",
         3 => "手动",
         4 => "已禁用",
@@ -60,9 +62,11 @@ public static unsafe class ServiceCatalog
     const uint ScManagerConnect = 0x0001;
     const uint ScManagerEnumerateService = 0x0004;
     const uint ServiceQueryConfig = 0x0001;
+    const uint ServiceChangeConfig = 0x0002;
     const uint ServiceQueryStatus = 0x0004;
     const uint ServiceStart = 0x0010;
     const uint ServiceStop = 0x0020;
+    const uint ServiceDeleteAccess = 0x00010000;
     const uint ServiceWin32 = 0x00000030;
     const uint ServiceStateAll = 0x00000003;
     const int ScEnumProcessInfo = 0;
@@ -146,6 +150,7 @@ public static unsafe class ServiceCatalog
         int startType = -1;
         string binaryPath = "";
         string description = "";
+        bool delayedAutoStart = false;
         nint service = Native.OpenServiceW(manager, name, ServiceQueryConfig);
         if (service != 0)
         {
@@ -182,6 +187,13 @@ public static unsafe class ServiceCatalog
                         nint descPtr = *(nint*)buffer;
                         description = descPtr != 0 ? Marshal.PtrToStringUni(descPtr) ?? "" : "";
                     }
+                    int delayed = 0;
+                    uint delayedNeeded;
+                    if (Native.QueryServiceConfig2W(service, 3 /* SERVICE_CONFIG_DELAYED_AUTO_START_INFO */,
+                        (byte*)&delayed, (uint)sizeof(int), out delayedNeeded))
+                    {
+                        delayedAutoStart = delayed != 0;
+                    }
                 }
             }
             finally
@@ -190,7 +202,7 @@ public static unsafe class ServiceCatalog
                 Native.CloseServiceHandle(service);
             }
         }
-        return new ServiceInfo(name, displayName, binaryPath, MapState(state), startType, pid, description.Trim());
+        return new ServiceInfo(name, displayName, binaryPath, MapState(state), startType, pid, description.Trim(), delayedAutoStart);
     }
 
     static ServiceState MapState(uint state) => state switch
@@ -277,4 +289,71 @@ public static unsafe class ServiceCatalog
         }
         finally { Native.CloseServiceHandle(manager); }
     }
+
+    /// <summary>
+    /// Changes a service's startup type (2 automatic, 3 manual, 4 disabled); automatic services can also be
+    /// marked delayed. Returns null on success, otherwise a user-readable error.
+    /// </summary>
+    public static string? SetStartType(string name, int startType, bool delayed)
+    {
+        if (!OperatingSystem.IsWindows()) return MacCatalogs.Unsupported;
+        if (startType is not (2 or 3 or 4)) return Localizer.T("不支持的启动类型。");
+        nint manager = Native.OpenSCManagerW(null, null, ScManagerConnect);
+        if (manager == 0) return DescribeServiceError(Marshal.GetLastWin32Error());
+        try
+        {
+            nint service = Native.OpenServiceW(manager, name, ServiceChangeConfig | ServiceQueryConfig);
+            if (service == 0) return DescribeServiceError(Marshal.GetLastWin32Error());
+            try
+            {
+                const uint noChange = 0xFFFFFFFF;
+                if (!Native.ChangeServiceConfigW(service, noChange, (uint)startType, noChange,
+                    null, null, 0, null, null, null, null))
+                    return DescribeServiceError(Marshal.GetLastWin32Error());
+                int delayedValue = startType == 2 && delayed ? 1 : 0;
+                if (!Native.ChangeServiceConfig2W(service, 3 /* SERVICE_CONFIG_DELAYED_AUTO_START_INFO */,
+                    (nint)(&delayedValue)))
+                    return DescribeServiceError(Marshal.GetLastWin32Error());
+                return null;
+            }
+            finally { Native.CloseServiceHandle(service); }
+        }
+        finally { Native.CloseServiceHandle(manager); }
+    }
+
+    /// <summary>Deletes (or marks for deletion) a Win32 service. Returns null on success.</summary>
+    public static string? Delete(string name)
+    {
+        if (!OperatingSystem.IsWindows()) return MacCatalogs.Unsupported;
+        nint manager = Native.OpenSCManagerW(null, null, ScManagerConnect);
+        if (manager == 0) return DescribeServiceError(Marshal.GetLastWin32Error());
+        try
+        {
+            nint service = Native.OpenServiceW(manager, name, ServiceDeleteAccess | ServiceQueryStatus);
+            if (service == 0) return DescribeServiceError(Marshal.GetLastWin32Error());
+            try
+            {
+                if (!Native.DeleteService(service))
+                {
+                    int err = Marshal.GetLastWin32Error();
+                    if (err == 1072 /* ERROR_SERVICE_MARKED_FOR_DELETE */)
+                        return Localizer.T("服务已标记为删除，等待停止并从系统中移除。");
+                    return DescribeServiceError(err);
+                }
+                return null;
+            }
+            finally { Native.CloseServiceHandle(service); }
+        }
+        finally { Native.CloseServiceHandle(manager); }
+    }
+
+    static string DescribeServiceError(int err) => err switch
+    {
+        2 => Localizer.T("找不到指定的服务。"),
+        5 => Localizer.T("没有权限执行此服务操作，请以管理员身份运行 Awam。"),
+        1060 => Localizer.T("指定的服务不存在。"),
+        1072 => Localizer.T("服务已标记为删除，等待停止并从系统中移除。"),
+        1073 => Localizer.T("指定的服务已存在。"),
+        _ => new Win32Exception(err).Message,
+    };
 }

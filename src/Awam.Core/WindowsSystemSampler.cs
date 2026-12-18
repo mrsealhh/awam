@@ -35,7 +35,7 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
     HashSet<int> _visibleWindowPids = new(128);
     readonly PdhTelemetry _pdh = new();
     readonly KernelNetworkSampler _network = new();
-    readonly NvmlTelemetry? _nvml;
+    readonly GpuTelemetryCollector? _gpuTelemetry;
     readonly Dictionary<int, (long Sent, long Recv)> _netDelta = new(128);
     readonly Dictionary<int, (long Sent, long Recv)> _netPending = new(128);
     readonly Dictionary<int, (double Recv, double Send)> _netRates = new(128);
@@ -57,7 +57,7 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
     {
         _hardware = hardware ?? HardwareInfoCollector.Collect();
         _netWindowStartSeconds = Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
-        _nvml = NvmlTelemetry.TryCreate();
+        _gpuTelemetry = GpuTelemetryCollector.TryCreate(_hardware);
         _processBuffer = (byte*)NativeMemory.Alloc((nuint)_processBufferSize);
         _maxCoreCount = Math.Clamp(Environment.ProcessorCount, 1, MaxCores);
         _coreBuffer = (byte*)NativeMemory.Alloc((nuint)(MaxCores * CoreInfoSize));
@@ -423,8 +423,9 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
         var used = new bool[pdhCount];
         var result = new List<GpuDeviceSample>(Math.Max(1, Math.Max(_hardware.Gpus.Length, pdhCount)));
         int slot = 0;
-        foreach (var hwGpu in _hardware.Gpus)
+        for (int gpuIndex = 0; gpuIndex < _hardware.Gpus.Length; gpuIndex++)
         {
+            var hwGpu = _hardware.Gpus[gpuIndex];
             int match = -1;
             for (int j = 0; j < metrics.Length; j++)
             {
@@ -436,7 +437,7 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
             long dedicated = match >= 0 ? metrics[match].Memory : 0;
             if (match >= 0) used[match] = true;
             double? temp = null, power = null;
-            _nvml?.Query(hwGpu.Name, out temp, out power);
+            _gpuTelemetry?.Query(gpuIndex, hwGpu, out temp, out power);
             string id = hwGpu.Luid != 0 ? "gpu:" + hwGpu.Luid.ToString("x16", System.Globalization.CultureInfo.InvariantCulture) : "gpu:hw" + slot.ToString(System.Globalization.CultureInfo.InvariantCulture);
             result.Add(new GpuDeviceSample(id, "GPU " + slot.ToString(System.Globalization.CultureInfo.InvariantCulture), hwGpu.Name, percent, dedicated, 0, temp, power));
             slot++;
@@ -450,7 +451,7 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
         if (result.Count == 0)
         {
             double? temp = null, power = null;
-            _nvml?.Query(_hardware.GpuName, out temp, out power);
+            _gpuTelemetry?.QueryByName(_hardware.GpuName, out temp, out power);
             result.Add(new GpuDeviceSample("gpu:0", "GPU 0", _hardware.GpuName, _pdh.GpuPercent, _pdh.GpuDedicatedBytes, 0, temp, power));
         }
         return result.ToArray();
@@ -524,7 +525,7 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
 
     public void Dispose()
     {
-        _nvml?.Dispose();
+        _gpuTelemetry?.Dispose();
         _pdh.Dispose();
         _network.Dispose();
         if (_processBuffer != null)

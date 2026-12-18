@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Threading.Tasks;
 using Awam.Core;
@@ -14,6 +15,10 @@ public sealed partial class HistoryPage : Component
     readonly State<int> _windowSeconds = new(3600);
     readonly State<HistoryMetric> _metric = new(HistoryMetric.Cpu);
     readonly State<long> _selectedMs = new(0);
+    readonly State<int> _rankMode = new(0);
+    HistoryFrame? _cachedFrame;
+    int _cachedWindow;
+    long _cachedVersion = -1;
     ChartMotionTicker? _ticker;
     AwamStore? _store;
 
@@ -48,14 +53,40 @@ public sealed partial class HistoryPage : Component
     {
         var store = Use<AwamStore>();
         _store = store;
+        // Subscribe to the published snapshot so the history page refreshes automatically at the sampling cadence.
+        var snapshot = store.Snapshot.Value;
         int windowSeconds = _windowSeconds.Value;
         var metric = _metric.Value;
+        int rankMode = _rankMode.Value;
         long requestedSelected = _selectedMs.Value;
         bool light = store.IsLight.Value;
         var palette = light ? ChartPalette.Light : ChartPalette.Dark;
 
         var window = TimeSpan.FromSeconds(windowSeconds);
-        var frame = windowSeconds == 60 ? store.History.LiveMinute() : store.History.Query(window, Buckets);
+        HistoryFrame frame;
+        if (windowSeconds == 60)
+        {
+            frame = store.History.LiveMinute();
+        }
+        else
+        {
+            long version = store.History.Version;
+            long nowMs = snapshot.Timestamp.ToUnixTimeMilliseconds();
+            long refreshMs = windowSeconds >= 2592000 ? 5000 : windowSeconds >= 604800 ? 2000 : 0;
+            if (_cachedFrame is not null && _cachedWindow == windowSeconds &&
+                (_cachedVersion == version ||
+                 (refreshMs > 0 && nowMs > _cachedFrame.EndMs && nowMs - _cachedFrame.EndMs < refreshMs)))
+            {
+                frame = _cachedFrame;
+            }
+            else
+            {
+                frame = store.History.Query(window, Buckets);
+                _cachedFrame = frame;
+                _cachedWindow = windowSeconds;
+                _cachedVersion = version;
+            }
+        }
         bool hasData = frame.BucketCount > 0 && frame.SamplesInRange > 0 && frame.EndMs > frame.StartMs;
         var ticker = _ticker ??= new ChartMotionTicker(() => store.IsWindowVisibleForAnimation);
         long effectiveSelected = requestedSelected > 0 && hasData && requestedSelected >= frame.StartMs && requestedSelected <= frame.EndMs
@@ -228,7 +259,7 @@ public sealed partial class HistoryPage : Component
             ],
         };
 
-        // Right column: busiest processes near the selected timestamp.
+        // Right column: busiest processes or longest-running processes near the selected timestamp.
         var sideChildren = new NodeList
         {
             new Div
@@ -238,12 +269,32 @@ public sealed partial class HistoryPage : Component
                 [
                     new Div
                     {
-                        Class = (ClassValue)"spacer",
-                        Style = "flex-direction: column; align-items: flex-start;",
+                        Style = "flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start;",
                         Children =
                         [
-                            new Text(Loc.T("最忙进程")) { Class = (ClassValue)"side-title" },
+                            new Text(rankMode == 0 ? Loc.T("最忙进程") : Loc.T("耗时排行")) { Class = (ClassValue)"side-title" },
                             new Text(Loc.F("{0} 前后", Formatting.DateTimeShort(effectiveSelected))) { Class = (ClassValue)"side-sub" },
+                        ],
+                    },
+                    new Div
+                    {
+                        Class = (ClassValue)"seg",
+                        Children =
+                        [
+                            new Button
+                            {
+                                Id = "history-rank-cpu",
+                                Class = (ClassValue)(rankMode == 0 ? "seg-btn is-active" : "seg-btn"),
+                                OnClick = _ => _rankMode.Value = 0,
+                                Children = [new Text(Loc.T("CPU 排行"))],
+                            },
+                            new Button
+                            {
+                                Id = "history-rank-duration",
+                                Class = (ClassValue)(rankMode == 1 ? "seg-btn is-active" : "seg-btn"),
+                                OnClick = _ => _rankMode.Value = 1,
+                                Children = [new Text(Loc.T("耗时排行"))],
+                            },
                         ],
                     },
                 ],
@@ -263,7 +314,7 @@ public sealed partial class HistoryPage : Component
                 ],
             });
         }
-        else
+        else if (rankMode == 0)
         {
             sideScroll.Children.Add(new Text(Loc.T("按 CPU 使用率排序 · 该采样点 CPU 最高的进程")) { Class = (ClassValue)"tip-line" });
             for (int i = 0; i < top.Entries.Length; i++)
@@ -289,6 +340,80 @@ public sealed partial class HistoryPage : Component
                 });
             }
             sideScroll.Children.Add(new Text(Loc.F("快照时间：{0} · 与所选时刻相差 {1} 毫秒", Formatting.Clock(top.TimestampMs), Math.Abs(top.TimestampMs - effectiveSelected))) { Class = (ClassValue)"tip-line" });
+        }
+        else
+        {
+            sideScroll.Children.Add(new Text(Loc.T("按进程已运行时长排行 · 该采样点运行最久的进程")) { Class = (ClassValue)"tip-line" });
+            static long UptimeMs(long createTime100ns, long snapshotMs)
+            {
+                if (createTime100ns <= 0) return 0;
+                long createdMs = (createTime100ns - 116444736000000000L) / TimeSpan.TicksPerMillisecond;
+                return Math.Max(0, snapshotMs - createdMs);
+            }
+            var durationRows = new List<(string Name, int Pid, float MemoryPercent, long UptimeMs)>(8);
+            long rankingTimestampMs = top.TimestampMs;
+            long liveSnapshotMs = snapshot.Timestamp.ToUnixTimeMilliseconds();
+            bool snapshotNearby = !snapshot.IsEmpty && snapshot.Processes.Length > 0 &&
+                Math.Abs(liveSnapshotMs - effectiveSelected) <= 5500;
+            if (snapshotNearby)
+            {
+                rankingTimestampMs = liveSnapshotMs;
+                double totalMemory = Math.Max(1, snapshot.MemoryTotalBytes);
+                for (int i = 0; i < snapshot.Processes.Length; i++)
+                {
+                    var process = snapshot.Processes[i];
+                    long uptime = UptimeMs(process.CreateTime100ns, liveSnapshotMs);
+                    if (uptime <= 0) continue;
+                    durationRows.Add((process.FriendlyName, process.Pid,
+                        (float)(process.EffectivePrivateWorkingSetBytes * 100.0 / totalMemory), uptime));
+                }
+                if (durationRows.Count > 0)
+                {
+                    durationRows.Sort((a, b) =>
+                    {
+                        int c = b.UptimeMs.CompareTo(a.UptimeMs);
+                        return c != 0 ? c : string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase);
+                    });
+                    if (durationRows.Count > 8) durationRows.RemoveRange(8, durationRows.Count - 8);
+                }
+            }
+            if (durationRows.Count == 0)
+            {
+                for (int i = 0; i < top.Entries.Length; i++)
+                {
+                    var entry = top.Entries[i];
+                    durationRows.Add((entry.Name, entry.Pid, entry.MemoryPercent, UptimeMs(entry.CreateTime100ns, top.TimestampMs)));
+                }
+                durationRows.Sort((a, b) =>
+                {
+                    int c = b.UptimeMs.CompareTo(a.UptimeMs);
+                    return c != 0 ? c : string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase);
+                });
+            }
+            for (int rank = 0; rank < durationRows.Count; rank++)
+            {
+                var entry = durationRows[rank];
+                string duration = entry.UptimeMs > 0 ? Formatting.DurationShort(TimeSpan.FromMilliseconds(entry.UptimeMs)) : "—";
+                sideScroll.Children.Add(new Div
+                {
+                    Class = (ClassValue)"list-row",
+                    Children =
+                    [
+                        new Div { Class = (ClassValue)"rank", Children = [new Text((rank + 1).ToString(CultureInfo.InvariantCulture))] },
+                        new Div
+                        {
+                            Style = "flex: 1; min-width: 0; display: flex; flex-direction: column;",
+                            Children =
+                            [
+                                new Text(entry.Name) { Class = (ClassValue)"strong-text" },
+                                new Text(Loc.F("PID {0} · 内存 {1:0.0}%", entry.Pid, entry.MemoryPercent)) { Class = (ClassValue)"core-head" },
+                            ],
+                        },
+                        new Text(duration) { Class = (ClassValue)"strong-text" },
+                    ],
+                });
+            }
+            sideScroll.Children.Add(new Text(Loc.F("快照时间：{0} · 与所选时刻相差 {1} 毫秒", Formatting.Clock(rankingTimestampMs), Math.Abs(rankingTimestampMs - effectiveSelected))) { Class = (ClassValue)"tip-line" });
         }
         sideChildren.Add(sideScroll);
         var side = new Div { Class = (ClassValue)"history-side", Children = sideChildren };

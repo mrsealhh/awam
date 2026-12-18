@@ -286,10 +286,29 @@ public sealed partial class ServiceContextMenuOverlay : Component
         if (request is null) return new Div();
         var svc = request.Service;
         var viewport = Root?.ViewportSize ?? new Size(1340, 800);
-        const double width = 296, margin = 8;
-        double estimated = 316;
+        const double width = 304, margin = 8;
+        double estimated = 700;
         double x = Math.Clamp(request.X, margin, Math.Max(margin, viewport.Width - width - margin));
-        double y = Math.Clamp(request.Y, margin, Math.Max(margin, viewport.Height - estimated - margin));
+        double y = Math.Clamp(request.Y, margin, Math.Max(margin, viewport.Height - Math.Min(estimated, viewport.Height - margin * 2) - margin));
+        string? binary = ProcessActions.ServiceExecutablePath(svc.BinaryPath);
+        bool canGoToProcess = svc.ProcessId > 0 && store.Snapshot.Peek().FindProcess(svc.ProcessId) is not null;
+        string currentStartType = svc.StartType == 2
+            ? (svc.DelayedAutoStart ? "autoDelayed" : "auto")
+            : svc.StartType == 3 ? "manual" : svc.StartType == 4 ? "disabled" : "";
+        string StartTypeLabel(string key) => key switch
+        {
+            "auto" => Loc.T("自动"),
+            "autoDelayed" => Loc.T("自动（延迟启动）"),
+            "manual" => Loc.T("手动"),
+            _ => Loc.T("已禁用"),
+        };
+        Node StartTypeItem(string id, string key, int startType, bool delayed) =>
+            MenuItem(id, Loc.F("启动类型：{0}", StartTypeLabel(key)),
+                currentStartType == key ? UiIcons.Check : null, () =>
+                {
+                    store.CloseServiceContextMenu();
+                    store.RequestServiceStartType(svc, startType, delayed);
+                }, disabled: !OperatingSystem.IsWindows() || currentStartType == key);
         var items = new NodeList
         {
             new Div
@@ -306,34 +325,56 @@ public sealed partial class ServiceContextMenuOverlay : Component
                             new Text(svc.IsRunning ? Loc.T("正在运行") : Loc.T("已停止")) { Class = (ClassValue)"ctx-badge" },
                         ],
                     },
-                    new Text(svc.Name) { Class = (ClassValue)"ctx-sub" },
+                    new Text(svc.Name + " · " + svc.StartTypeLabel) { Class = (ClassValue)"ctx-sub" },
                     new Text(string.IsNullOrWhiteSpace(svc.Description) ? Loc.T("无描述") : svc.Description) { Class = (ClassValue)"ctx-meta" },
                 ],
             },
-            Item("svc-menu-detail", Loc.T("查看详细信息"), UiIcons.Info, () =>
+            MenuItem("svc-menu-detail", Loc.T("查看详细信息"), UiIcons.Info, () =>
             {
                 store.SelectService(svc.Name);
                 store.CloseServiceContextMenu();
             }),
-            Item("svc-menu-start", Loc.T("启动服务"), UiIcons.Play, () =>
+            new Div { Class = (ClassValue)"ctx-sep" },
+            MenuItem("svc-menu-start", Loc.T("启动服务"), UiIcons.Play, () =>
             {
                 store.CloseServiceContextMenu();
                 store.RequestServiceAction(svc, ServiceActionKind.Start);
             }, disabled: !svc.CanStart),
-            Item("svc-menu-restart", Loc.T("重启服务"), UiIcons.Refresh, () =>
+            MenuItem("svc-menu-stop", Loc.T("停止服务"), UiIcons.Pause, () =>
+            {
+                store.CloseServiceContextMenu();
+                store.RequestServiceAction(svc, ServiceActionKind.Stop);
+            }, disabled: !svc.CanStop),
+            MenuItem("svc-menu-restart", Loc.T("重启服务"), UiIcons.Refresh, () =>
             {
                 store.CloseServiceContextMenu();
                 store.RequestServiceAction(svc, ServiceActionKind.Restart);
             }, disabled: !svc.CanRestart),
-            Item("svc-menu-stop", Loc.T("停止服务"), UiIcons.Pause, () =>
+            new Div { Class = (ClassValue)"ctx-sep" },
+            StartTypeItem("svc-menu-start-auto", "auto", 2, false),
+            StartTypeItem("svc-menu-start-auto-delayed", "autoDelayed", 2, true),
+            StartTypeItem("svc-menu-start-manual", "manual", 3, false),
+            StartTypeItem("svc-menu-start-disabled", "disabled", 4, false),
+            new Div { Class = (ClassValue)"ctx-sep" },
+            MenuItem("svc-menu-goto", Loc.T("转到进程"), UiIcons.Activity, () =>
             {
                 store.CloseServiceContextMenu();
-                store.RequestServiceAction(svc, ServiceActionKind.Stop);
-            }, danger: true, disabled: !svc.CanStop),
+                store.ShowProcess(svc.ProcessId, svc.DisplayName);
+            }, disabled: !canGoToProcess),
+            MenuItem("svc-menu-open-location", Loc.T("打开文件位置"), UiIcons.Folder, () =>
+            {
+                store.CloseServiceContextMenu();
+                store.RequestOpenPathLocation(binary, svc.DisplayName);
+            }, disabled: string.IsNullOrWhiteSpace(binary)),
+            MenuItem("svc-menu-copy-name", Loc.T("复制服务名称"), UiIcons.Copy, () => Copy(store, svc.Name, Loc.T("服务名称"))),
+            MenuItem("svc-menu-copy-display", Loc.T("复制显示名称"), UiIcons.Copy, () => Copy(store, svc.DisplayName, Loc.T("显示名称"))),
+            MenuItem("svc-menu-copy-path", Loc.T("复制可执行路径"), UiIcons.Copy, () => Copy(store, svc.BinaryPath, Loc.T("可执行路径")), disabled: string.IsNullOrWhiteSpace(svc.BinaryPath)),
             new Div { Class = (ClassValue)"ctx-sep" },
-            Item("svc-menu-copy-name", Loc.T("复制服务名称"), UiIcons.Copy, () => Copy(store, svc.Name, Loc.T("服务名称"))),
-            Item("svc-menu-copy-display", Loc.T("复制显示名称"), UiIcons.Copy, () => Copy(store, svc.DisplayName, Loc.T("显示名称"))),
-            Item("svc-menu-copy-path", Loc.T("复制可执行路径"), UiIcons.Copy, () => Copy(store, svc.BinaryPath, Loc.T("可执行路径")), disabled: string.IsNullOrWhiteSpace(svc.BinaryPath)),
+            MenuItem("svc-menu-delete", Loc.T("删除服务"), UiIcons.Power, () =>
+            {
+                store.CloseServiceContextMenu();
+                store.RequestServiceDelete(svc);
+            }, danger: true, disabled: !OperatingSystem.IsWindows()),
         };
         return new Div
         {
@@ -353,7 +394,7 @@ public sealed partial class ServiceContextMenuOverlay : Component
                 new Div
                 {
                     Id = "service-context-menu",
-                    Class = (ClassValue)"ctx-menu",
+                    Class = (ClassValue)"ctx-menu ctx-scroll",
                     Style = string.Create(CultureInfo.InvariantCulture, $"left:{x:0.#}px;top:{y:0.#}px;width:{width:0.#}px;"),
                     OnPointerDown = e => e.StopPropagation(),
                     OnClick = e => e.StopPropagation(),
@@ -389,7 +430,7 @@ public sealed partial class ServiceContextMenuOverlay : Component
         store.Notify(ok ? Loc.F("已复制{0}。", label) : Loc.T("复制失败：当前平台不支持剪贴板。"), ok ? NoticeKind.Success : NoticeKind.Error);
     }
 
-    static Node Item(string id, string label, SvgDocument? icon, Action onClick, bool danger = false, bool disabled = false)
+    static Node MenuItem(string id, string label, SvgDocument? icon, Action onClick, bool danger = false, bool disabled = false)
     {
         var children = new NodeList();
         children.Add(icon is not null

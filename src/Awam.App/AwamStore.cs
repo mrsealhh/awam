@@ -38,6 +38,8 @@ public enum ServiceActionKind
 }
 
 public sealed record ServiceContextMenuRequest(double X, double Y, ServiceInfo Service);
+public sealed record StartupContextMenuRequest(double X, double Y, StartupItem Item);
+public sealed record ConnectionContextMenuRequest(double X, double Y, ConnectionInfo Connection);
 
 /// <summary>On-demand handle inspection state for the selected process (never populated by periodic sampling).</summary>
 public sealed record ProcessHandlesInspection(bool Loading, ProcessHandleSnapshot? Result, string? Error)
@@ -552,9 +554,12 @@ public sealed class AwamStore : IDisposable
     public State<bool> ContextPriorityOpen { get; } = new(false);
     public State<bool> ContextRulePriorityOpen { get; } = new(false);
     public State<ServiceContextMenuRequest?> ServiceContextMenu { get; } = new((ServiceContextMenuRequest?)null);
+    public State<StartupContextMenuRequest?> StartupContextMenu { get; } = new((StartupContextMenuRequest?)null);
+    public State<ConnectionContextMenuRequest?> ConnectionContextMenu { get; } = new((ConnectionContextMenuRequest?)null);
     public State<int> ServiceReloadVersion { get; } = new(0);
+    public State<int> StartupReloadVersion { get; } = new(0);
     public State<string> SelectedServiceName { get; } = new(string.Empty);
-    public const string AppVersion = "0.18.0";
+    public const string AppVersion = "0.19.0";
     public State<bool> IsMaximized { get; } = new(false);
     public State<bool> IsTopmost { get; } = new(false);
 
@@ -2021,6 +2026,8 @@ public sealed class AwamStore : IDisposable
         {
             CloseMenu();
             ServiceContextMenu.Value = null;
+            StartupContextMenu.Value = null;
+            ConnectionContextMenu.Value = null;
             Page.Value = page;
         });
         // Leaving a chart-heavy page releases its retained layers / cached textures (AwAUI perf guide §8).
@@ -2062,6 +2069,8 @@ public sealed class AwamStore : IDisposable
             if (UpdateDialogOpen.Peek()) { CloseUpdateDialog(); return true; }
             if (OpenMenu.Peek() is not null) { CloseMenu(); return true; }
             if (ServiceContextMenu.Peek() is not null) { CloseServiceContextMenu(); return true; }
+            if (StartupContextMenu.Peek() is not null) { CloseStartupContextMenu(); return true; }
+            if (ConnectionContextMenu.Peek() is not null) { CloseConnectionContextMenu(); return true; }
             if (ContextMenu.Peek() is not null) { CloseRowContextMenu(); return true; }
             if (Pending.Peek() is not null) { DismissPending(); return true; }
             if (!editing && _selectedPids.Count > 1) { ClearSelection(); return true; }
@@ -2509,6 +2518,9 @@ public sealed class AwamStore : IDisposable
     public void RequestConfirm(string title, string message, string confirmLabel, bool destructive, Func<Task> execute)
     {
         ContextMenu.Value = null;
+        ServiceContextMenu.Value = null;
+        StartupContextMenu.Value = null;
+        ConnectionContextMenu.Value = null;
         Pending.Value = new PendingAction(title, message, confirmLabel, destructive, execute);
     }
 
@@ -2660,6 +2672,106 @@ public sealed class AwamStore : IDisposable
     });
 
     public void CloseServiceContextMenu() => ServiceContextMenu.Value = null;
+
+    public void OpenStartupContextMenu(StartupItem item, double x, double y) =>
+        StartupContextMenu.Value = new StartupContextMenuRequest(Math.Max(0, x), Math.Max(0, y), item);
+
+    public void CloseStartupContextMenu() => StartupContextMenu.Value = null;
+
+    public void OpenConnectionContextMenu(ConnectionInfo connection, double x, double y) =>
+        ConnectionContextMenu.Value = new ConnectionContextMenuRequest(Math.Max(0, x), Math.Max(0, y), connection);
+
+    public void CloseConnectionContextMenu() => ConnectionContextMenu.Value = null;
+
+    public void RequestStartupReload() => StartupReloadVersion.Value = StartupReloadVersion.Peek() + 1;
+
+    public void RequestStartupToggle(StartupItem item, bool enable) => _ = ToggleStartupAsync(item, enable);
+
+    async Task ToggleStartupAsync(StartupItem item, bool enable)
+    {
+        string? error = await Task.Run(() => StartupCatalog.SetEnabled(item, enable)).ConfigureAwait(true);
+        if (error is null) Notify(Loc.F("启动项「{0}」已{1}。", item.Name, enable ? Loc.T("启用") : Loc.T("禁用")), NoticeKind.Success);
+        else Notify(error, NoticeKind.Error);
+        RequestStartupReload();
+    }
+
+    public void RequestStartupDelete(StartupItem item)
+    {
+        RequestConfirm(
+            Loc.T("删除启动项"),
+            item.IsFolder
+                ? Loc.F("将删除启动文件夹中的「{0}」。此操作不会删除程序本体，但程序将不再随登录自动启动。", item.Name)
+                : Loc.F("将删除启动项「{0}」的 Run 注册表值及其审批状态。此操作不会删除程序本体，但程序将不再随登录自动启动。", item.Name),
+            Loc.T("删除"),
+            destructive: true,
+            async () =>
+            {
+                string? error = await Task.Run(() => StartupCatalog.Delete(item)).ConfigureAwait(false);
+                if (error is null) Notify(Loc.F("已删除启动项「{0}」。", item.Name), NoticeKind.Success);
+                else Notify(error, NoticeKind.Error);
+                RequestStartupReload();
+            });
+    }
+
+    public void RequestOpenPathLocation(string? path, string label) => _ = OpenPathLocationAsync(path, label);
+
+    async Task OpenPathLocationAsync(string? path, string label)
+    {
+        string? error = await Task.Run(() => ProcessActions.OpenFileLocationPath(path)).ConfigureAwait(true);
+        if (error is null) Notify(Loc.F("已打开 {0} 的文件位置。", label), NoticeKind.Success);
+        else Notify(error, NoticeKind.Error);
+    }
+
+    public void ShowProcess(int pid, string? name = null)
+    {
+        if (pid <= 0) return;
+        Navigate(AwamPage.Processes);
+        Query.Value = string.Empty;
+        if (Snapshot.Peek().FindProcess(pid) is not null)
+            SelectProcessExplicit(pid);
+        else
+            Notify(Loc.F("进程 {0} 已退出。", name ?? ("PID " + pid.ToString(System.Globalization.CultureInfo.InvariantCulture))), NoticeKind.Info);
+    }
+
+    public void RequestServiceStartType(ServiceInfo svc, int startType, bool delayed) =>
+        _ = ChangeServiceStartTypeAsync(svc, startType, delayed);
+
+    async Task ChangeServiceStartTypeAsync(ServiceInfo svc, int startType, bool delayed)
+    {
+        string? error = await Task.Run(() => ServiceCatalog.SetStartType(svc.Name, startType, delayed)).ConfigureAwait(true);
+        if (error is null)
+        {
+            string label = Loc.T(startType switch
+            {
+                2 when delayed => "自动（延迟启动）",
+                2 => "自动",
+                3 => "手动",
+                _ => "已禁用",
+            });
+            Notify(Loc.F("已修改服务 {0} 的启动类型为「{1}」。", svc.DisplayName, label), NoticeKind.Success);
+            RequestServiceReload();
+        }
+        else Notify(error, NoticeKind.Error);
+    }
+
+    public void RequestServiceDelete(ServiceInfo svc)
+    {
+        RequestConfirm(
+            Loc.T("删除服务"),
+            Loc.F("将删除服务「{0}」({1})；此操作不可撤销，服务的程序文件不会被删除。", svc.DisplayName, svc.Name),
+            Loc.T("删除服务"),
+            destructive: true,
+            async () =>
+            {
+                string? error = await Task.Run(() => ServiceCatalog.Delete(svc.Name)).ConfigureAwait(false);
+                if (error is null)
+                {
+                    Notify(Loc.F("已删除服务 {0}。", svc.Name), NoticeKind.Success);
+                    RequestServiceReload();
+                }
+                else Notify(error, NoticeKind.Error);
+            });
+    }
 
     public void SelectService(string name) => SelectedServiceName.Value = name ?? string.Empty;
 

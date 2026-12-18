@@ -4,6 +4,8 @@ using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using Awam.Core;
+using AwAUI;
+using AwAUI.Platform;
 using AwAUI.UI;
 
 namespace Awam.App;
@@ -182,7 +184,19 @@ public sealed partial class ConnectionsPage : Component
                     ["pid"] = new Div { Class = (ClassValue)"tcell num mono", Children = [new Text(conn.Pid.ToString(CultureInfo.InvariantCulture))] },
                     ["actions"] = new Div { Class = (ClassValue)"tcell actions", Children = [action ?? new Div()] },
                 };
-                rows.Add(new DataTableRow(conn.Key + ":" + rowIndex.ToString(CultureInfo.InvariantCulture), cells));
+                var rowConn = conn;
+                rows.Add(new DataTableRow(
+                    conn.Key + ":" + rowIndex.ToString(CultureInfo.InvariantCulture),
+                    cells,
+                    OnPointerDown: e =>
+                    {
+                        if (e.Button == PointerButtons.Right)
+                        {
+                            e.PreventDefault();
+                            store.OpenConnectionContextMenu(rowConn, e.Position.X, e.Position.Y);
+                        }
+                    },
+                    DomId: "connection-row-" + rowIndex.ToString(CultureInfo.InvariantCulture)));
             }
             body = DataTableWidget.Build(store, tableState, columns, rows);
         }

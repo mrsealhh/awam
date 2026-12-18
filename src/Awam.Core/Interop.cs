@@ -181,6 +181,20 @@ internal static unsafe class Native
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool ControlService(nint service, uint control, out ServiceStatus processStatus);
 
+    [DllImport("advapi32.dll", EntryPoint = "ChangeServiceConfigW", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool ChangeServiceConfigW(nint service, uint serviceType, uint startType, uint errorControl,
+        string? binaryPathName, string? loadOrderGroup, nint tagId, string? dependencies,
+        string? serviceStartName, string? password, string? displayName);
+
+    [DllImport("advapi32.dll", EntryPoint = "ChangeServiceConfig2W", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool ChangeServiceConfig2W(nint service, uint infoLevel, nint info);
+
+    [DllImport("advapi32.dll", EntryPoint = "DeleteService", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool DeleteService(nint service);
+
     internal const uint ProcessTerminate = 0x0001;
     internal const uint ProcessSetInformation = 0x0200;
     internal const uint ProcessQueryLimitedInformation = 0x1000;

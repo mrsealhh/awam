@@ -63,7 +63,7 @@ public sealed class HistoryFrame
     }
 }
 
-public readonly record struct TopProcessEntry(int Pid, float CpuPercent, float MemoryPercent, string Name);
+public readonly record struct TopProcessEntry(int Pid, float CpuPercent, float MemoryPercent, string Name, long CreateTime100ns = 0);
 
 public sealed class TopProcessSet
 {
