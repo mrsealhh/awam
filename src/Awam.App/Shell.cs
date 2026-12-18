@@ -55,6 +55,7 @@ public sealed partial class AwamApp : Component
         bool hasModal = _store.Pending.Value is not null;
         bool hasNotice = _store.NoticeText.Value is not null;
         bool hasContextMenu = _store.ContextMenu.Value is not null;
+        bool hasServiceMenu = _store.ServiceContextMenu.Value is not null;
         bool hasUpdateDialog = _store.UpdateDialogOpen.Value;
         bool hasPluginAnalysis = _store.PluginAnalysisOpen.Value;
         bool hasHeaderMenu = _store.OpenMenu.Value is not null;
@@ -107,6 +108,8 @@ public sealed partial class AwamApp : Component
         };
         if (hasContextMenu)
             rootChildren.Add(new Portal { Children = [new ContextMenuOverlay()] });
+        if (hasServiceMenu)
+            rootChildren.Add(new Portal { Children = [new ServiceContextMenuOverlay()] });
         if (hasHeaderMenu)
             rootChildren.Add(new Portal { Children = [new HeaderMenuOverlay()] });
         if (hasUpdateDialog)
@@ -493,30 +496,42 @@ public sealed partial class OverviewStrip : Component
 
         Node cpu = Card("cpu", "CPU", 1, store,
             empty ? "—" : Formatting.StatPercent(snap.CpuPercent), empty ? "" : "%",
-            empty ? Loc.T("等待第一个采样…") : snap.CpuFrequencyMHz <= 0 ? hardware.CpuName : Loc.F("{0} 线程 · {1:0.00} GHz 基准", snap.CpuPerCore.Length, snap.CpuFrequencyMHz / 1000.0),
-            frame.Cpu, 100f, "100%", palette.Cpu, palette, empty, ticker, scroll);
+            empty ? Loc.T("等待第一个采样…") : snap.CpuFrequencyMHz > 0 ? Loc.F("{0:0.00} GHz", snap.CpuFrequencyMHz / 1000.0) : hardware.CpuName,
+            frame.Cpu, 100f, "100%", palette.Cpu, palette, empty, ticker, scroll,
+            tooltip: hardware.CpuName);
 
+        var memUsed = Formatting.StatBytes(snap.MemoryUsedBytes);
+        var memTotal = Formatting.StatBytes(snap.MemoryTotalBytes);
+        bool sameUnit = string.Equals(memUsed.Unit, memTotal.Unit, StringComparison.Ordinal);
+        string memValue = empty ? "—" : sameUnit ? $"{memUsed.Value} / {memTotal.Value}" : $"{Formatting.Bytes(snap.MemoryUsedBytes)} / {Formatting.Bytes(snap.MemoryTotalBytes)}";
+        string memUnit = empty ? "" : sameUnit ? memTotal.Unit : "";
         Node memory = Card("memory", Loc.T("内存"), 2, store,
-            empty ? "—" : Formatting.StatBytes(snap.MemoryUsedBytes).Value, empty ? "" : Formatting.StatBytes(snap.MemoryUsedBytes).Unit,
-            empty ? "—" : Loc.F("共 {0} · 已用 {1:0.0}%", Formatting.Bytes(snap.MemoryTotalBytes), snap.MemoryPercent),
-            frame.Memory, 100f, "100%", palette.Memory, palette, empty, ticker, scroll);
+            memValue, memUnit,
+            empty ? "—" : Formatting.PercentWhole(snap.MemoryPercent),
+            frame.Memory, 100f, empty ? "" : Formatting.Bytes(snap.MemoryTotalBytes), palette.Memory, palette, empty, ticker, scroll);
 
+        float diskMax = ChartRenderer.NiceMax(frame.Max(HistoryMetric.Disk), 1f);
         Node disk = Card("disk", Loc.T("磁盘"), 3, store,
             empty ? "—" : Formatting.StatRate(snap.DiskTotalBytesPerSec).Value, empty ? "" : Formatting.StatRate(snap.DiskTotalBytesPerSec).Unit,
-            empty ? "—" : Formatting.RatePair(Loc.T("读"), snap.DiskReadBytesPerSec, Loc.T("写"), snap.DiskWriteBytesPerSec),
-            frame.Disk, ChartRenderer.NiceMax(frame.Max(HistoryMetric.Disk), 1f), $"{ChartRenderer.NiceMax(frame.Max(HistoryMetric.Disk), 1f):0.#} MB/s", palette.Disk, palette, empty, ticker, scroll);
+            empty ? "—" : Loc.F("活动 {0}", Formatting.PercentWhole(snap.DiskActivePercent)),
+            frame.Disk, diskMax, $"{diskMax:0.#} MB/s", palette.Disk, palette, empty, ticker, scroll);
 
+        float netMax = ChartRenderer.NiceMax(frame.Max(HistoryMetric.Net), 1f);
         Node network = Card("net", Loc.T("网络"), 4, store,
             empty ? "—" : Formatting.StatRate(snap.NetTotalBytesPerSec).Value, empty ? "" : Formatting.StatRate(snap.NetTotalBytesPerSec).Unit,
             empty ? "—" : Formatting.RatePair(Loc.T("收"), snap.NetRecvBytesPerSec, Loc.T("发"), snap.NetSendBytesPerSec),
-            frame.Net, ChartRenderer.NiceMax(frame.Max(HistoryMetric.Net), 1f), $"{ChartRenderer.NiceMax(frame.Max(HistoryMetric.Net), 1f):0.#} MB/s", palette.Net, palette, empty, ticker, scroll);
+            frame.Net, netMax, $"{netMax:0.#} MB/s", palette.Net, palette, empty, ticker, scroll);
 
+        string gpuSub = empty ? "—" : !snap.GpuAvailable ? Loc.T("未检测到 GPU 性能计数器") : HardwareFormat.GpuSnapshotDetail(snap);
+        string gpuName = snap.GpuDevices.Length > 0 && !string.IsNullOrWhiteSpace(snap.GpuDevices[0].Detail)
+            ? snap.GpuDevices[0].Detail
+            : hardware.GpuName;
         Node gpu = Card("gpu", "GPU", 5, store,
             empty || !snap.GpuAvailable ? "—" : Formatting.StatPercent(snap.GpuPercent), empty || !snap.GpuAvailable ? "" : "%",
-            empty ? "—" : !snap.GpuAvailable ? Loc.T("未检测到 GPU 性能计数器") : Loc.F("专用显存 {0}", Formatting.Bytes(snap.GpuDedicatedBytes)),
-            snap.GpuAvailable ? frame.Gpu : [], 100f, "100%", palette.Gpu, palette, empty || !snap.GpuAvailable, ticker, scroll);
+            gpuSub,
+            snap.GpuAvailable ? frame.Gpu : [], 100f, "100%", palette.Gpu, palette, empty || !snap.GpuAvailable, ticker, scroll,
+            tooltip: gpuName);
 
-        _ = hardware;
         return new Div
         {
             Class = (AwAUI.UI.ClassValue)"overview",
@@ -524,7 +539,7 @@ public sealed partial class OverviewStrip : Component
         };
     }
 
-    Node Card(string kind, string label, int device, AwamStore store, string value, string unit, string sub, float[] series, float yMax, string scale, AwAUI.Color color, ChartPalette palette, bool empty, ChartMotionTicker ticker, ChartScroll scroll)
+    Node Card(string kind, string label, int device, AwamStore store, string value, string unit, string sub, float[] series, float yMax, string scale, AwAUI.Color color, ChartPalette palette, bool empty, ChartMotionTicker ticker, ChartScroll scroll, string? tooltip = null)
     {
         var cache = _previews.ForDevice(device, !empty && ticker.Active && series.Length > 1);
         var chart = new DrawingSurface
@@ -583,6 +598,7 @@ public sealed partial class OverviewStrip : Component
             ],
         };
         card.Attributes["data-stat"] = kind;
+        if (!string.IsNullOrWhiteSpace(tooltip)) card.Attributes["title"] = tooltip;
         return card;
     }
 }

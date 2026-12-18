@@ -71,6 +71,8 @@ public static class Program
         store.Page.Value = page;
         store.Theme.Value = initialTheme;
         store.IsLight.Value = initialTheme.IsLightTheme();
+        if (Option("--font-scale") is { } fontScaleText && double.TryParse(fontScaleText, NumberStyles.Float, CultureInfo.InvariantCulture, out double fontScale))
+            store.FontScale.Value = Math.Clamp(Math.Round(fontScale, 2), 0.85, 1.4);
         if (Option("--bg-style") is { } bgStyleText && ThemeCatalog.TryParseBackgroundStyle(bgStyleText, out var parsedBgStyle))
             store.BackgroundStyle.Value = parsedBgStyle;
         if (Option("--bg-color") is { } bgColorText)
@@ -211,6 +213,21 @@ public static class Program
             if (Option("--menu-x") is { } mx && double.TryParse(mx, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedX)) menuX = parsedX;
             if (Option("--menu-y") is { } my && double.TryParse(my, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsedY)) menuY = parsedY;
             if (target is not null) store.OpenRowContextMenu(target, menuX, menuY);
+        }
+
+        if (Option("--service-menu") is { } serviceMenuName)
+        {
+            var services = ServiceCatalog.Load(out _);
+            var targetService = services.FirstOrDefault(s => string.Equals(s.Name, serviceMenuName, StringComparison.OrdinalIgnoreCase))
+                ?? services.FirstOrDefault();
+            if (targetService is not null) store.OpenServiceContextMenu(targetService, 460, 170);
+        }
+        if (Option("--service-select") is { } serviceSelectName)
+        {
+            var services = ServiceCatalog.Load(out _);
+            var targetService = services.FirstOrDefault(s => string.Equals(s.Name, serviceSelectName, StringComparison.OrdinalIgnoreCase))
+                ?? services.FirstOrDefault();
+            if (targetService is not null) store.SelectService(targetService.Name);
         }
 
         for (int i = 0; i < frames; i++)

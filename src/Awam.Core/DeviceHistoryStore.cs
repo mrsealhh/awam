@@ -72,6 +72,16 @@ public sealed class DeviceHistoryStore
                 (float)((n.RecvBytesPerSec + n.SendBytesPerSec) * toMb),
                 0);
         }
+        var gpus = snapshot.GpuDevices;
+        for (int i = 0; i < gpus.Length; i++)
+        {
+            var g = gpus[i];
+            Get("gpu:" + g.Id).Append(
+                (float)g.UtilizationPercent,
+                (float)(g.TemperatureC ?? 0),
+                (float)(g.PowerWatts ?? 0),
+                (float)(g.DedicatedBytes / 1048576.0));
+        }
     }
 
     /// <summary>Seeds plausible demo split history from the aggregate demo history frame, so previews show full charts.</summary>
@@ -88,6 +98,11 @@ public sealed class DeviceHistoryStore
             Get("disk:demo-disk-1").Append(disk * 0.34f, disk * 0.28f, disk * 0.31f, Math.Clamp(active * 0.72f, 0, 100));
             Get("net:demo-net-0").Append(recv * 0.86f, send * 0.74f, recv * 0.86f + send * 0.74f, 0);
             Get("net:demo-net-1").Append(recv * 0.14f, send * 0.26f, recv * 0.14f + send * 0.26f, 0);
+            float gpu = frame.Gpu.Length > i && float.IsFinite(frame.Gpu[i]) ? frame.Gpu[i] : 0;
+            float gpuTemp = 52 + gpu * 0.24f;
+            float gpuPower = 18 + gpu * 0.52f;
+            Get("gpu:demo-gpu-0").Append(gpu, gpuTemp, gpuPower, 2300 + gpu * 21);
+            Get("gpu:demo-gpu-1").Append(1.8f + 1.0f * MathF.Sin(i * 0.2f), 0, 0, 128);
         }
     }
 

@@ -23,10 +23,12 @@ public sealed record ServiceInfo(
     string BinaryPath,
     ServiceState State,
     int StartType,
-    int ProcessId)
+    int ProcessId,
+    string Description = "")
 {
     public bool CanStart => OperatingSystem.IsWindows() && State == ServiceState.Stopped;
     public bool CanStop => OperatingSystem.IsWindows() && State == ServiceState.Running;
+    public bool CanRestart => OperatingSystem.IsWindows() && State == ServiceState.Running;
     public bool IsRunning => State == ServiceState.Running;
 
     public string StartTypeLabel => Localizer.T(StartType switch
@@ -143,6 +145,7 @@ public static unsafe class ServiceCatalog
     {
         int startType = -1;
         string binaryPath = "";
+        string description = "";
         nint service = Native.OpenServiceW(manager, name, ServiceQueryConfig);
         if (service != 0)
         {
@@ -165,6 +168,20 @@ public static unsafe class ServiceCatalog
                     var config = Marshal.PtrToStructure<Native.QueryServiceConfig>((nint)buffer);
                     startType = (int)config.StartType;
                     binaryPath = Marshal.PtrToStringUni(config.BinaryPathName) ?? "";
+                    uint descNeeded;
+                    bool descOk = Native.QueryServiceConfig2W(service, 1 /* SERVICE_CONFIG_DESCRIPTION */, buffer, size, out descNeeded);
+                    if (!descOk && descNeeded > size)
+                    {
+                        NativeMemory.Free(buffer);
+                        size = descNeeded;
+                        buffer = (byte*)NativeMemory.Alloc(size);
+                        descOk = Native.QueryServiceConfig2W(service, 1, buffer, size, out descNeeded);
+                    }
+                    if (descOk && buffer != null)
+                    {
+                        nint descPtr = *(nint*)buffer;
+                        description = descPtr != 0 ? Marshal.PtrToStringUni(descPtr) ?? "" : "";
+                    }
                 }
             }
             finally
@@ -173,7 +190,7 @@ public static unsafe class ServiceCatalog
                 Native.CloseServiceHandle(service);
             }
         }
-        return new ServiceInfo(name, displayName, binaryPath, MapState(state), startType, pid);
+        return new ServiceInfo(name, displayName, binaryPath, MapState(state), startType, pid, description.Trim());
     }
 
     static ServiceState MapState(uint state) => state switch
@@ -224,6 +241,37 @@ public static unsafe class ServiceCatalog
                 if (Native.ControlService(service, ServiceControlStop, out _)) return null;
                 int err = Marshal.GetLastWin32Error();
                 return err == 1062 ? Localizer.T("服务未启动。") : new Win32Exception(err).Message;
+            }
+            finally { Native.CloseServiceHandle(service); }
+        }
+        finally { Native.CloseServiceHandle(manager); }
+    }
+
+    /// <summary>Stops and starts a running service, waiting briefly for the stop transition.</summary>
+    public static string? Restart(string name)
+    {
+        if (!OperatingSystem.IsWindows()) return MacCatalogs.Unsupported;
+        string? stopError = Stop(name);
+        if (stopError is not null) return stopError;
+        for (int i = 0; i < 50; i++)
+        {
+            if (QueryState(name) is ServiceState.Stopped or ServiceState.Unknown) break;
+            System.Threading.Thread.Sleep(100);
+        }
+        return Start(name);
+    }
+
+    static ServiceState QueryState(string name)
+    {
+        nint manager = Native.OpenSCManagerW(null, null, ScManagerConnect);
+        if (manager == 0) return ServiceState.Unknown;
+        try
+        {
+            nint service = Native.OpenServiceW(manager, name, ServiceQueryStatus);
+            if (service == 0) return ServiceState.Unknown;
+            try
+            {
+                return Native.QueryServiceStatus(service, out var status) ? MapState(status.CurrentState) : ServiceState.Unknown;
             }
             finally { Native.CloseServiceHandle(service); }
         }

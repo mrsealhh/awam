@@ -125,6 +125,9 @@ public static class DemoSnapshotFactory
         double gpu = Math.Clamp(34 + 17 * Math.Sin(t * 0.075 + 0.5) + 9 * Math.Sin(t * 0.19) + Smooth(tick, 60, seed, 11), 1, 98);
         long gpuDedicated = (long)((2300 + 420 * Math.Sin(t * 0.04) + gpu * 21) * 1024.0 * 1024.0);
         long gpuShared = (long)((196 + 26 * Math.Sin(t * 0.05)) * 1024.0 * 1024.0);
+        double gpuTemp = Math.Round(52 + gpu * 0.24 + 2.2 * Math.Sin(t * 0.031), 0);
+        double gpuPower = Math.Round(18 + gpu * 0.52 + 2.5 * Math.Sin(t * 0.047), 0);
+        double gpu2 = Math.Clamp(1.8 + 1.1 * Math.Sin(t * 0.06 + 1.1), 0, 6);
 
         // Distribute process CPU so the visible app rows sum to the host utilization.
         Span<double> raw = stackalloc double[s_specs.Length];
@@ -234,6 +237,13 @@ public static class DemoSnapshotFactory
             GpuDedicatedBytes = gpuDedicated,
             GpuSharedBytes = gpuShared,
             GpuAvailable = true,
+            GpuTemperatureC = gpuTemp,
+            GpuPowerWatts = gpuPower,
+            GpuDevices =
+            [
+                new("demo-gpu-0", "GPU 0", DemoHardware.Gpus[0].Name, gpu, gpuDedicated, gpuShared, gpuTemp, gpuPower),
+                new("demo-gpu-1", "GPU 1", DemoHardware.Gpus[1].Name, gpu2, (long)(128.0 * 1024 * 1024), (long)(44.0 * 1024 * 1024), null, null),
+            ],
             DiskDevices =
             [
                 new("demo-disk-0", DemoHardware.Disks[0].Name, "系统盘 · C:", diskRead * 0.66, diskWrite * 0.72, Math.Clamp(diskActive * 1.15, 0, 100)),
@@ -293,16 +303,26 @@ public static class DemoSnapshotFactory
         Architecture = "x64",
         MemoryTotalBytes = TotalMemoryBytes,
         MemoryType = "DDR5 5600 MT/s · 双通道",
+        MemoryTypeName = "DDR5",
+        MemorySpeedMTs = 5600,
+        MemoryFormFactor = "DIMM",
+        MemorySlotsUsed = 2,
+        MemorySlotsTotal = 2,
         OsName = "Windows 11 专业版",
         OsVersion = "演示环境",
         MachineName = "AWAM-DEMO",
         UserName = "演示用户",
         GpuName = "NVIDIA GeForce RTX 4060 Laptop GPU",
         GpuMemoryBytes = 8L * 1024 * 1024 * 1024,
+        Gpus =
+        [
+            new GpuHardwareInfo("NVIDIA GeForce RTX 4060 Laptop GPU", 8L * 1024 * 1024 * 1024, true, 0x000000010000D4E2UL, 0x10DE, 0x28E0),
+            new GpuHardwareInfo("Intel(R) UHD Graphics", 128L * 1024 * 1024, false, 0x000000010000D4E1UL, 0x8086, 0x46A8),
+        ],
         Disks =
         [
-            new DiskHardwareInfo("Samsung SSD 990 PRO 2TB", "系统盘", "NTFS", 2L * 1024 * 1024 * 1024 * 1024, "C:"),
-            new DiskHardwareInfo("WD Blue SN580 1TB", "数据盘", "NTFS", 1L * 1024 * 1024 * 1024 * 1024, "D:"),
+            new DiskHardwareInfo("Samsung SSD 990 PRO 2TB", "系统盘", "NTFS", 2L * 1024 * 1024 * 1024 * 1024, "C:", "Samsung SSD 990 PRO 2TB", "SSD", "NVMe", 0),
+            new DiskHardwareInfo("WD Blue SN580 1TB", "数据盘", "NTFS", 1L * 1024 * 1024 * 1024 * 1024, "D:", "WD Blue SN580 1TB", "SSD", "NVMe", 1),
         ],
         Adapters =
         [

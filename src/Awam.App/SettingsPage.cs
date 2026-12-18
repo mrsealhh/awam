@@ -235,6 +235,12 @@ public sealed partial class SettingsPage : Component
                         themeTiles,
                     ],
                 },
+                Row(Loc.T("字体大小"), [
+                    OptionButton("settings-font-85", Loc.T("紧凑 85%"), Math.Abs(store.FontScale.Value - 0.85) < 0.01, () => store.SetFontScale(0.85)),
+                    OptionButton("settings-font-100", Loc.T("标准 100%"), Math.Abs(store.FontScale.Value - 1.0) < 0.01, () => store.SetFontScale(1.0)),
+                    OptionButton("settings-font-115", Loc.T("大 115%"), Math.Abs(store.FontScale.Value - 1.15) < 0.01, () => store.SetFontScale(1.15)),
+                    OptionButton("settings-font-130", Loc.T("特大 130%"), Math.Abs(store.FontScale.Value - 1.3) < 0.01, () => store.SetFontScale(1.3)),
+                ]),
                 Row(Loc.T("动画"), [new AwA.Arc.Switch
                 {
                     Id = "settings-reduce-motion", Label = Loc.T("减少动态效果"),
@@ -557,7 +563,7 @@ public sealed partial class SettingsPage : Component
             Loc.T("窗口内快捷键仅在 Awam 窗口获得焦点时生效；Windows 下另注册 Ctrl+Alt+Esc（显示/隐藏主窗口）与 Shift+Space+Space（连按两次空格快速呼出）全局快捷键。按键事件从当前焦点控件冒泡到根组件处理。"),
             UiIcons.Terminal,
             [
-                new Text(Loc.T("Ctrl+F 聚焦搜索框　·　Ctrl+1 … Ctrl+9 切换到第 1–9 个页面　·　Ctrl+Tab / Ctrl+Shift+Tab 下一个 / 上一个页面")) { Class = (ClassValue)"about-list" },
+                new Text(Loc.T("Ctrl+F 聚焦搜索框　·　Ctrl+1–7 切换主导航页　·　Ctrl+8 我的关注　·　Ctrl+9 设置　·　Ctrl+Tab / Ctrl+Shift+Tab 下一个 / 上一个页面")) { Class = (ClassValue)"about-list" },
                 new Text(Loc.T("F5 立即采样一次　·　Ctrl+P 暂停 / 恢复采样　·　Ctrl+L 切换深色 / 浅色主题")) { Class = (ClassValue)"about-list" },
                 new Text(Loc.T("Ctrl+Alt+Esc：Windows 全局显示或隐藏主窗口　·　Shift+Space+Space：Windows 全局快速呼出主窗口（连按两次空格）")) { Class = (ClassValue)"about-list" },
                 new Text(Loc.T("Ctrl/Shift+单击进程：多选与范围选择　·　Delete：结束所选进程　·　Esc：清除多选")) { Class = (ClassValue)"about-list" },

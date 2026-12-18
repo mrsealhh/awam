@@ -152,11 +152,17 @@ public sealed record MonitorSnapshot
     public long GpuDedicatedBytes { get; init; }
     public long GpuSharedBytes { get; init; }
     public bool GpuAvailable { get; init; }
+    /// <summary>Primary discrete GPU temperature in degrees Celsius when the vendor driver exposes it.</summary>
+    public double? GpuTemperatureC { get; init; }
+    /// <summary>Primary discrete GPU board power draw in watts when the vendor driver exposes it.</summary>
+    public double? GpuPowerWatts { get; init; }
 
     /// <summary>Per-physical-disk telemetry when PDH exposes individual disk instances.</summary>
     public DiskDeviceSample[] DiskDevices { get; init; } = [];
     /// <summary>Per-adapter telemetry from PDH network interface instances.</summary>
     public NetworkDeviceSample[] NetworkDevices { get; init; } = [];
+    /// <summary>Per-adapter GPU telemetry (primary discrete GPU first).</summary>
+    public GpuDeviceSample[] GpuDevices { get; init; } = [];
 
     public ProcessInfo[] Processes { get; init; } = [];
     public int TotalProcesses { get; init; }
@@ -176,9 +182,27 @@ public sealed record MonitorSnapshot
     }
 }
 
-public sealed record DiskHardwareInfo(string Name, string Label, string FileSystem, long TotalBytes, string DriveLetter);
+public sealed record DiskHardwareInfo(
+    string Name,
+    string Label,
+    string FileSystem,
+    long TotalBytes,
+    string DriveLetter,
+    string Model = "",
+    string MediaKind = "",
+    string BusKind = "",
+    int PhysicalDiskIndex = -1);
 
 public sealed record NetworkAdapterInfo(string Name, string Description, long LinkSpeedBps, string Addresses);
+
+/// <summary>Detected display adapter metadata. Luid is the canonical DXGI LUID (high &lt;&lt; 32 | low) when available.</summary>
+public sealed record GpuHardwareInfo(
+    string Name,
+    long MemoryBytes,
+    bool IsDiscrete,
+    ulong Luid = 0,
+    uint VendorId = 0,
+    uint DeviceId = 0);
 
 /// <summary>One physical disk sample. Id is stable for a running session; Name/Detail are display-ready.</summary>
 public sealed record DiskDeviceSample(
@@ -190,6 +214,17 @@ public sealed record NetworkDeviceSample(
     string Id, string Name, string Detail,
     double RecvBytesPerSec, double SendBytesPerSec);
 
+/// <summary>One GPU adapter sample. Name is the display slot (GPU 0), Detail is the adapter model.</summary>
+public sealed record GpuDeviceSample(
+    string Id,
+    string Name,
+    string Detail,
+    double UtilizationPercent,
+    long DedicatedBytes,
+    long SharedBytes,
+    double? TemperatureC,
+    double? PowerWatts);
+
 public sealed record HardwareInfo
 {
     public string CpuName { get; init; } = "未知处理器";
@@ -199,12 +234,18 @@ public sealed record HardwareInfo
     public string Architecture { get; init; } = "x64";
     public long MemoryTotalBytes { get; init; }
     public string MemoryType { get; init; } = "物理内存";
+    public string MemoryTypeName { get; init; } = "";
+    public int MemorySpeedMTs { get; init; }
+    public string MemoryFormFactor { get; init; } = "";
+    public int MemorySlotsUsed { get; init; }
+    public int MemorySlotsTotal { get; init; }
     public string OsName { get; init; } = "Windows";
     public string OsVersion { get; init; } = "";
     public string MachineName { get; init; } = "";
     public string UserName { get; init; } = "";
     public string GpuName { get; init; } = "未检测到 GPU";
     public long GpuMemoryBytes { get; init; }
+    public GpuHardwareInfo[] Gpus { get; init; } = [];
     public DiskHardwareInfo[] Disks { get; init; } = [];
     public NetworkAdapterInfo[] Adapters { get; init; } = [];
     public bool IsAdministrator { get; init; }

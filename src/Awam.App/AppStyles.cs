@@ -1,8 +1,35 @@
+using System;
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Text.RegularExpressions;
+using AwAUI.Css;
+
 namespace Awam.App;
 
 /// <summary>Global CSS for Awam (AwAUI task manager; an independent Argus replica validation project).</summary>
-public static class AppStyles
+public static partial class AppStyles
 {
+    static readonly ConcurrentDictionary<double, StyleSheet> s_scaledSheets = new();
+
+    [GeneratedRegex(@"(font-size|line-height):\s*([0-9]+(?:\.[0-9]+)?)px")]
+    private static partial Regex FontDeclarationRegex();
+
+    /// <summary>Builds a stylesheet with all font-size/line-height declarations scaled for the main window.</summary>
+    public static StyleSheet StyleSheetFor(double scale)
+    {
+        scale = Math.Clamp(Math.Round(scale, 2), 0.85, 1.4);
+        return s_scaledSheets.GetOrAdd(scale, static value =>
+        {
+            string scaled = FontDeclarationRegex().Replace(Css, match =>
+            {
+                double px = double.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture) * value;
+                string text = px.ToString("0.###", CultureInfo.InvariantCulture);
+                return match.Groups[1].Value + ": " + text + "px !important";
+            });
+            return StyleSheet.Parse(scaled, "Awam scaled typography " + value.ToString("0.##", CultureInfo.InvariantCulture));
+        });
+    }
+
     public const string Css = """
         /* Calm, low-saturation theme palettes shared by classic and glass presets. */
         .motion .chip, .motion .icon-btn, .motion .stat-card {
@@ -710,6 +737,12 @@ public static class AppStyles
         .startup-missing { color: var(--warn); }
         .startup-state { gap: 6px; }
         .startup-state-note { color: var(--muted); font-size: 10px; white-space: nowrap; }
+        .services-page { gap: 10px; }
+        .service-detail { flex-shrink: 0; display: flex; flex-direction: column; gap: 6px; padding: 12px 16px; max-height: 190px; overflow-y: auto; }
+        .service-detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+        .service-detail-titlewrap { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+        .service-detail-path { color: var(--muted); font-family: "Cascadia Mono", "Consolas", "Microsoft YaHei UI", monospace; font-size: 10.5px; line-height: 16px; white-space: normal; word-break: break-all; }
+        .service-detail-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
         .conn-process { min-width: 0; display: flex; align-items: baseline; gap: 6px; overflow: hidden; }
         .conn-process .pfriendly { color: var(--text); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .conn-process .pexename { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -885,6 +918,7 @@ public static class AppStyles
         .rail-item.is-active { background-color: var(--card); border-color: var(--border-soft); }
         .rail-title { font-size: 13.5px; font-weight: 500; line-height: 19px; }
         .rail-sub { font-size: 11.5px; line-height: 16px; }
+        .rail-meta { color: var(--text-2); font-size: 11px; line-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .rail-thumb { width: 96px; height: 46px; flex-shrink: 0; border: 1px solid var(--border); border-radius: 5px; overflow: hidden; }
         .rail-thumb.cpu { border-color: rgba(51, 140, 237, 0.45); background-color: rgba(51, 140, 237, 0.06); }
         .rail-thumb.memory { border-color: rgba(226, 77, 139, 0.45); background-color: rgba(226, 77, 139, 0.06); }

@@ -35,6 +35,7 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
     HashSet<int> _visibleWindowPids = new(128);
     readonly PdhTelemetry _pdh = new();
     readonly KernelNetworkSampler _network = new();
+    readonly NvmlTelemetry? _nvml;
     readonly Dictionary<int, (long Sent, long Recv)> _netDelta = new(128);
     readonly Dictionary<int, (long Sent, long Recv)> _netPending = new(128);
     readonly Dictionary<int, (double Recv, double Send)> _netRates = new(128);
@@ -56,6 +57,7 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
     {
         _hardware = hardware ?? HardwareInfoCollector.Collect();
         _netWindowStartSeconds = Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
+        _nvml = NvmlTelemetry.TryCreate();
         _processBuffer = (byte*)NativeMemory.Alloc((nuint)_processBufferSize);
         _maxCoreCount = Math.Clamp(Environment.ProcessorCount, 1, MaxCores);
         _coreBuffer = (byte*)NativeMemory.Alloc((nuint)(MaxCores * CoreInfoSize));
@@ -112,6 +114,11 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
         }
 
         double durationMs = (Stopwatch.GetTimestamp() - started) * 1000.0 / Stopwatch.Frequency;
+        double cpuFrequencyMHz = _hardware.CpuBaseMHz > 0
+            ? _hardware.CpuBaseMHz * _pdh.CpuPerformancePercent / 100.0
+            : _hardware.CpuBaseMHz;
+        var gpuDevices = BuildGpuDevices();
+        GpuDeviceSample? primaryGpu = gpuDevices.Length > 0 ? gpuDevices[0] : null;
         var snapshot = new MonitorSnapshot
         {
             Timestamp = timestamp,
@@ -120,7 +127,7 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
             IsEmpty = false,
             CpuPercent = cpuPercent,
             CpuPerCore = (float[])_coreUsage.Clone(),
-            CpuFrequencyMHz = _hardware.CpuBaseMHz,
+            CpuFrequencyMHz = Math.Round(cpuFrequencyMHz, 0),
             MemoryUsedBytes = usedPhys,
             MemoryTotalBytes = totalPhys,
             MemoryPercent = totalPhys > 0 ? usedPhys * 100.0 / totalPhys : 0,
@@ -132,10 +139,13 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
             DiskActivePercent = diskActive,
             NetRecvBytesPerSec = _pdh.NetRecvBytesPerSec,
             NetSendBytesPerSec = _pdh.NetSendBytesPerSec,
-            GpuPercent = _pdh.HasGpu ? _pdh.GpuPercent : 0,
-            GpuDedicatedBytes = _pdh.GpuDedicatedBytes,
-            GpuSharedBytes = 0,
-            GpuAvailable = _pdh.HasGpu,
+            GpuPercent = primaryGpu?.UtilizationPercent ?? (_pdh.HasGpu ? _pdh.GpuPercent : 0),
+            GpuDedicatedBytes = primaryGpu?.DedicatedBytes ?? _pdh.GpuDedicatedBytes,
+            GpuSharedBytes = primaryGpu?.SharedBytes ?? 0,
+            GpuAvailable = _pdh.HasGpu || gpuDevices.Length > 0,
+            GpuTemperatureC = primaryGpu?.TemperatureC,
+            GpuPowerWatts = primaryGpu?.PowerWatts,
+            GpuDevices = gpuDevices,
             DiskDevices = BuildDiskDevices(),
             NetworkDevices = BuildNetworkDevices(),
             Processes = _lastProcesses!,
@@ -377,14 +387,81 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
             string detail = "";
             if (space > 0)
             {
-                name = Localizer.T("磁盘") + " " + raw[..space];
+                string indexText = raw[..space];
+                name = Localizer.T("磁盘") + " " + indexText;
                 detail = raw[(space + 1)..].Trim();
+                if (int.TryParse(indexText, out int diskIndex))
+                {
+                    for (int h = 0; h < _hardware.Disks.Length; h++)
+                    {
+                        var disk = _hardware.Disks[h];
+                        if (disk.PhysicalDiskIndex == diskIndex && !string.IsNullOrWhiteSpace(disk.Model))
+                        {
+                            detail = disk.Model;
+                            break;
+                        }
+                    }
+                }
             }
             result[n++] = new DiskDeviceSample(raw, name, detail, read, write, active);
         }
         if (n == result.Length) return result;
         Array.Resize(ref result, n);
         return result;
+    }
+
+    GpuDeviceSample[] BuildGpuDevices()
+    {
+        if (!_pdh.HasGpu) return [];
+        int pdhCount = _pdh.GpuDeviceCount;
+        var metrics = new (uint First, uint Second, double Percent, long Memory)[pdhCount];
+        for (int i = 0; i < pdhCount; i++)
+        {
+            _ = _pdh.TryGetGpuDevice(i, out uint first, out uint second, out double percent, out long memory);
+            metrics[i] = (first, second, percent, memory);
+        }
+        var used = new bool[pdhCount];
+        var result = new List<GpuDeviceSample>(Math.Max(1, Math.Max(_hardware.Gpus.Length, pdhCount)));
+        int slot = 0;
+        foreach (var hwGpu in _hardware.Gpus)
+        {
+            int match = -1;
+            for (int j = 0; j < metrics.Length; j++)
+            {
+                if (used[j] || !LuidMatches(hwGpu.Luid, metrics[j].First, metrics[j].Second)) continue;
+                match = j;
+                break;
+            }
+            double percent = match >= 0 ? metrics[match].Percent : 0;
+            long dedicated = match >= 0 ? metrics[match].Memory : 0;
+            if (match >= 0) used[match] = true;
+            double? temp = null, power = null;
+            _nvml?.Query(hwGpu.Name, out temp, out power);
+            string id = hwGpu.Luid != 0 ? "gpu:" + hwGpu.Luid.ToString("x16", System.Globalization.CultureInfo.InvariantCulture) : "gpu:hw" + slot.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            result.Add(new GpuDeviceSample(id, "GPU " + slot.ToString(System.Globalization.CultureInfo.InvariantCulture), hwGpu.Name, percent, dedicated, 0, temp, power));
+            slot++;
+        }
+        for (int j = 0; j < metrics.Length; j++)
+        {
+            if (used[j]) continue;
+            result.Add(new GpuDeviceSample("gpu:pdh" + slot.ToString(System.Globalization.CultureInfo.InvariantCulture), "GPU " + slot.ToString(System.Globalization.CultureInfo.InvariantCulture), "", metrics[j].Percent, metrics[j].Memory, 0, null, null));
+            slot++;
+        }
+        if (result.Count == 0)
+        {
+            double? temp = null, power = null;
+            _nvml?.Query(_hardware.GpuName, out temp, out power);
+            result.Add(new GpuDeviceSample("gpu:0", "GPU 0", _hardware.GpuName, _pdh.GpuPercent, _pdh.GpuDedicatedBytes, 0, temp, power));
+        }
+        return result.ToArray();
+    }
+
+    static bool LuidMatches(ulong hardwareLuid, uint first, uint second)
+    {
+        if (hardwareLuid == 0) return false;
+        uint low = (uint)hardwareLuid;
+        uint high = (uint)(hardwareLuid >> 32);
+        return (low == first && high == second) || (low == second && high == first);
     }
 
     NetworkDeviceSample[] BuildNetworkDevices()
@@ -447,6 +524,7 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
 
     public void Dispose()
     {
+        _nvml?.Dispose();
         _pdh.Dispose();
         _network.Dispose();
         if (_processBuffer != null)
