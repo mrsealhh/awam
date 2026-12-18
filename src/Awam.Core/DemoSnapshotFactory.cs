@@ -222,6 +222,7 @@ public static class DemoSnapshotFactory
             CpuPercent = cpuPercent,
             CpuPerCore = coreUsage,
             CpuFrequencyMHz = Math.Round(speed, 0),
+            CpuTemperatureC = Math.Round(Math.Clamp(42.0 + cpuPercent * 0.35 + 2.0 * Math.Sin(t * 0.05), 30.0, 95.0), 0),
             MemoryUsedBytes = memUsed,
             MemoryTotalBytes = TotalMemoryBytes,
             MemoryPercent = memUsed * 100.0 / TotalMemoryBytes,

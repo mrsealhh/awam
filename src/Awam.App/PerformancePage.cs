@@ -329,6 +329,7 @@ public sealed partial class PerformancePage : Component
                         (Loc.T("逻辑处理器"), Math.Max(1, snap.CpuPerCore.Length).ToString(System.Globalization.CultureInfo.InvariantCulture)),
                         (Loc.T("基准速度"), hardware.CpuBaseMHz > 0 ? $"{hardware.CpuBaseMHz / 1000.0:0.00} GHz" : "—"),
                         (Loc.T("架构"), hardware.Architecture),
+                        (Loc.T("温度"), snap.CpuTemperatureC is { } cpuTemp ? $"{cpuTemp:0.#} °C" : "—"),
                     ],
                     diskNet));
                 return card;

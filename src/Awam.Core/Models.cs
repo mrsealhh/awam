@@ -131,6 +131,8 @@ public sealed record MonitorSnapshot
     public double CpuPercent { get; init; }
     public float[] CpuPerCore { get; init; } = [];
     public double CpuFrequencyMHz { get; init; }
+    /// <summary>CPU/ACPI package temperature in degrees Celsius when the platform exposes a thermal zone.</summary>
+    public double? CpuTemperatureC { get; init; }
 
     public long MemoryUsedBytes { get; init; }
     public long MemoryTotalBytes { get; init; }

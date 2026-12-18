@@ -107,6 +107,19 @@ internal static unsafe class Native
     [DllImport("rstrtmgr.dll")]
     internal static extern int RmEndSession(uint sessionHandle);
 
+    [DllImport("powrprof.dll")]
+    internal static extern uint CallNtPowerInformation(int informationLevel, nint inputBuffer, uint inputBufferLength, nint outputBuffer, uint outputBufferLength);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    internal static extern nint LoadLibraryExW(string lpLibFileName, nint hFile, uint dwFlags);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Ansi, SetLastError = true, ExactSpelling = true, BestFitMapping = false, ThrowOnUnmappableChar = true)]
+    internal static extern nint GetProcAddress(nint hModule, string lpProcName);
+
+    [DllImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool FreeLibrary(nint hModule);
+
     [DllImport("pdh.dll", CharSet = CharSet.Unicode)]
     internal static extern uint PdhOpenQueryW(string? dataSource, nuint userData, out nint query);
 

@@ -90,34 +90,7 @@ internal static class HardwareInfoCollector
         GpuHardwareInfo[] gpus = [];
         try
         {
-            var adapters = ReadGpuAdaptersNative();
-            if (adapters.Count == 0) adapters = ReadGpuAdaptersLegacy();
-            if (adapters.Count > 1)
-            {
-                var unique = new List<GpuHardwareInfo>(adapters.Count);
-                foreach (var candidate in adapters)
-                {
-                    bool duplicate = false;
-                    foreach (var kept in unique)
-                    {
-                        if (string.Equals(kept.Name, candidate.Name, StringComparison.OrdinalIgnoreCase) &&
-                            kept.DeviceId == candidate.DeviceId && kept.MemoryBytes == candidate.MemoryBytes)
-                        {
-                            duplicate = true;
-                            break;
-                        }
-                    }
-                    if (!duplicate) unique.Add(candidate);
-                }
-                adapters = unique;
-            }
-            adapters.Sort(static (a, b) =>
-            {
-                int discrete = b.IsDiscrete.CompareTo(a.IsDiscrete);
-                if (discrete != 0) return discrete;
-                return b.MemoryBytes.CompareTo(a.MemoryBytes);
-            });
-            gpus = adapters.ToArray();
+            gpus = EnumerateGpuAdapters();
             if (gpus.Length > 0)
             {
                 gpuName = gpus[0].Name;
@@ -175,6 +148,40 @@ internal static class HardwareInfoCollector
             Adapters = netAdapters.ToArray(),
             IsAdministrator = SafeIsAdmin(),
         };
+    }
+
+    /// <summary>DXGI/legacy display adapter enumeration shared by hardware info and GPU sensor telemetry.</summary>
+    internal static GpuHardwareInfo[] EnumerateGpuAdapters()
+    {
+        if (!OperatingSystem.IsWindows()) return [];
+        var adapters = ReadGpuAdaptersNative();
+        if (adapters.Count == 0) adapters = ReadGpuAdaptersLegacy();
+        if (adapters.Count > 1)
+        {
+            var unique = new List<GpuHardwareInfo>(adapters.Count);
+            foreach (var candidate in adapters)
+            {
+                bool duplicate = false;
+                foreach (var kept in unique)
+                {
+                    if (string.Equals(kept.Name, candidate.Name, StringComparison.OrdinalIgnoreCase) &&
+                        kept.DeviceId == candidate.DeviceId && kept.MemoryBytes == candidate.MemoryBytes)
+                    {
+                        duplicate = true;
+                        break;
+                    }
+                }
+                if (!duplicate) unique.Add(candidate);
+            }
+            adapters = unique;
+        }
+        adapters.Sort(static (a, b) =>
+        {
+            int discrete = b.IsDiscrete.CompareTo(a.IsDiscrete);
+            if (discrete != 0) return discrete;
+            return b.MemoryBytes.CompareTo(a.MemoryBytes);
+        });
+        return adapters.ToArray();
     }
 
     static int SafeLogicalProcessorCount()

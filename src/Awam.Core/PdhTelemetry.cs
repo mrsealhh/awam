@@ -32,9 +32,12 @@ internal sealed unsafe class PdhTelemetry : IDisposable
 
     nint _gpuEngineBuffer, _gpuMemoryBuffer, _diskReadBuffer, _diskWriteBuffer, _diskIdleBuffer, _netRecvBuffer, _netSendBuffer, _cacheBuffer;
     uint _gpuEngineBufferSize, _gpuMemoryBufferSize, _diskReadBufferSize, _diskWriteBufferSize, _diskIdleBufferSize, _netRecvBufferSize, _netSendBufferSize, _cacheBufferSize;
-    nint _cpuPerformance;
+    nint _cpuPerformance, _cpuPerformanceCores, _thermalTemperature, _energyMeterPower;
+    nint _cpuPerformanceBuffer, _thermalTemperatureBuffer, _energyMeterBuffer;
+    uint _cpuPerformanceBufferSize, _thermalTemperatureBufferSize, _energyMeterBufferSize;
 
-    bool _hasDiskRead, _hasDiskWrite, _hasDiskIdle, _hasGpuEngine, _hasGpuMemory, _hasNetRecv, _hasNetSend, _hasCache, _hasCpuPerformance;
+    bool _hasDiskRead, _hasDiskWrite, _hasDiskIdle, _hasGpuEngine, _hasGpuMemory, _hasNetRecv, _hasNetSend, _hasCache,
+        _hasCpuPerformance, _hasCpuPerformanceCores, _hasThermalTemperature, _hasEnergyMeterPower;
     readonly double[] _engineTotals = new double[EngineTypeCount];
     readonly Dictionary<ulong, double> _pidEngineSums = new(512);
     readonly Dictionary<int, double> _gpuByProcess = new(128);
@@ -78,6 +81,9 @@ internal sealed unsafe class PdhTelemetry : IDisposable
     public double NetSendBytesPerSec { get; private set; }
     public long SystemCacheBytes { get; private set; }
     public double CpuPerformancePercent { get; private set; } = 100;
+    public double? CpuTemperatureC { get; private set; }
+    /// <summary>RAPL PP1 integrated-graphics rail from \Energy Meter(*)\Power (watts), when Windows exposes it.</summary>
+    public double? IntegratedGraphicsPowerWatts { get; private set; }
     public int GpuProcessCount => _gpuByProcess.Count;
     public int GpuDeviceCount => _gpuDeviceCount;
     public int DiskDeviceCount => _diskDeviceCount;
@@ -141,6 +147,9 @@ internal sealed unsafe class PdhTelemetry : IDisposable
         _hasNetSend = Add(_coreQuery, @"\Network Interface(*)\Bytes Sent/sec", out _netSend);
         _hasCache = Add(_coreQuery, @"\Memory\Cache Bytes", out _cacheBytes);
         _hasCpuPerformance = Add(_coreQuery, @"\Processor Information(_Total)\% Processor Performance", out _cpuPerformance);
+        _hasCpuPerformanceCores = Add(_coreQuery, @"\Processor Information(*)\% Processor Performance", out _cpuPerformanceCores);
+        _hasThermalTemperature = Add(_coreQuery, @"\Thermal Zone Information(*)\Temperature", out _thermalTemperature);
+        _hasEnergyMeterPower = Add(_coreQuery, @"\Energy Meter(*)\Power", out _energyMeterPower);
 
         if (Native.PdhOpenQueryW(null, 1, out _gpuQuery) != 0) _gpuQuery = 0;
         if (_gpuQuery != 0)
@@ -186,8 +195,9 @@ internal sealed unsafe class PdhTelemetry : IDisposable
             NetRecvBytesPerSec = Math.Max(0, _netTotalRecv);
             NetSendBytesPerSec = Math.Max(0, _netTotalSend);
             SystemCacheBytes = _hasCache ? (long)Math.Max(0, SumArray(_cacheBytes, ref _cacheBuffer, ref _cacheBufferSize, excludeVirtual: false)) : 0;
-            if (_hasCpuPerformance && Native.PdhGetFormattedCounterValue(_cpuPerformance, FmtDouble, out _, out double perf) == 0 && double.IsFinite(perf) && perf > 0)
-                CpuPerformancePercent = Math.Clamp(perf, 1, 400);
+            SampleCpuPerformance();
+            SampleCpuTemperature();
+            SampleIntegratedGraphicsPower();
             LastCoreReadMs = ElapsedMs(afterCoreCollect, System.Diagnostics.Stopwatch.GetTimestamp());
         }
 
@@ -207,6 +217,114 @@ internal sealed unsafe class PdhTelemetry : IDisposable
         for (int i = 0; i < _gpuKnown && _gpuDeviceCount < MaxGpus; i++)
             if (_gpuSeen[i]) _gpuOrder[_gpuDeviceCount++] = i;
         LastGpuReadMs = ElapsedMs(afterGpuCollect, System.Diagnostics.Stopwatch.GetTimestamp());
+    }
+
+    void SampleCpuPerformance()
+    {
+        // Prefer the per-core wildcard like Argus: the _Total instance can briefly return 1% on
+        // some systems, which previously made the overview frequency read as 0.03 GHz.
+        double sum = 0;
+        int count = 0;
+        double totalValue = 0;
+        bool hasTotal = false;
+        if (_hasCpuPerformanceCores &&
+            ReadArray(_cpuPerformanceCores, ref _cpuPerformanceBuffer, ref _cpuPerformanceBufferSize, out uint perfCount, out nint perfBuf))
+        {
+            int stride = IntPtr.Size == 8 ? InstanceStride64 : InstanceStride32;
+            int valueOffset = IntPtr.Size == 8 ? ValueOffset64 : ValueOffset32;
+            for (int i = 0; i < perfCount; i++)
+            {
+                nint item = perfBuf + i * stride;
+                double value = *(double*)(item + valueOffset);
+                if (!double.IsFinite(value) || value <= 0 || value > 500) continue;
+                nint namePtr = *(nint*)item;
+                bool isTotal = false;
+                if (namePtr != 0)
+                {
+                    var name = new ReadOnlySpan<char>((char*)namePtr, PtrLength((char*)namePtr));
+                    isTotal = IsTotalInstance(name);
+                }
+                if (isTotal)
+                {
+                    totalValue = value;
+                    hasTotal = true;
+                    continue;
+                }
+                sum += value;
+                count++;
+            }
+        }
+        if (count > 0)
+        {
+            CpuPerformancePercent = Math.Clamp(sum / count, 1, 400);
+            return;
+        }
+        if (hasTotal)
+        {
+            CpuPerformancePercent = Math.Clamp(totalValue, 1, 400);
+            return;
+        }
+        if (_hasCpuPerformance && Native.PdhGetFormattedCounterValue(_cpuPerformance, FmtDouble, out _, out double perf) == 0 &&
+            double.IsFinite(perf) && perf > 0)
+            CpuPerformancePercent = Math.Clamp(perf, 1, 400);
+    }
+
+    internal static double? ThermalZoneToCelsius(double value)
+    {
+        if (!double.IsFinite(value) || value <= 0) return null;
+        // PDH reports ACPI thermal zone temperatures in Kelvin; tolerate drivers that expose deci-Kelvin.
+        if (value > 1000) value /= 10.0;
+        if (value is < 200 or > 400) return null;
+        return Math.Clamp(value - 273.15, 0, 125);
+    }
+
+    void SampleCpuTemperature()
+    {
+        if (!_hasThermalTemperature ||
+            !ReadArray(_thermalTemperature, ref _thermalTemperatureBuffer, ref _thermalTemperatureBufferSize, out uint count, out nint buffer))
+            return;
+        int stride = IntPtr.Size == 8 ? InstanceStride64 : InstanceStride32;
+        int valueOffset = IntPtr.Size == 8 ? ValueOffset64 : ValueOffset32;
+        double hottestCelsius = 0;
+        for (int i = 0; i < count; i++)
+        {
+            double value = *(double*)(buffer + i * stride + valueOffset);
+            if (ThermalZoneToCelsius(value) is { } celsius && celsius > hottestCelsius) hottestCelsius = celsius;
+        }
+        if (hottestCelsius > 0) CpuTemperatureC = hottestCelsius;
+    }
+
+    internal static bool IsGraphicsRail(ReadOnlySpan<char> name)
+    {
+        if (name.Length == 3 && name.Equals("PP1", StringComparison.OrdinalIgnoreCase)) return true;
+        return name.Length > 4 && name[^4..].Equals("_PP1", StringComparison.OrdinalIgnoreCase);
+    }
+
+    void SampleIntegratedGraphicsPower()
+    {
+        if (!_hasEnergyMeterPower ||
+            !ReadArray(_energyMeterPower, ref _energyMeterBuffer, ref _energyMeterBufferSize, out uint count, out nint buffer))
+        {
+            IntegratedGraphicsPowerWatts = null;
+            return;
+        }
+        int stride = IntPtr.Size == 8 ? InstanceStride64 : InstanceStride32;
+        int valueOffset = IntPtr.Size == 8 ? ValueOffset64 : ValueOffset32;
+        double milliwatts = 0;
+        bool found = false;
+        for (int i = 0; i < count; i++)
+        {
+            nint item = buffer + i * stride;
+            nint namePtr = *(nint*)item;
+            if (namePtr == 0) continue;
+            var name = new ReadOnlySpan<char>((char*)namePtr, PtrLength((char*)namePtr));
+            if (!IsGraphicsRail(name)) continue;
+            double value = *(double*)(item + valueOffset);
+            if (!double.IsFinite(value) || value < 0 || value > 1_000_000) continue;
+            milliwatts += value;
+            found = true;
+        }
+        IntegratedGraphicsPowerWatts = found ? milliwatts / 1000.0 : null;
     }
 
     public double GetGpuPercentForProcess(int pid) =>
@@ -658,7 +776,11 @@ internal sealed unsafe class PdhTelemetry : IDisposable
         if (_netRecvBuffer != 0) Marshal.FreeHGlobal(_netRecvBuffer);
         if (_netSendBuffer != 0) Marshal.FreeHGlobal(_netSendBuffer);
         if (_cacheBuffer != 0) Marshal.FreeHGlobal(_cacheBuffer);
+        if (_cpuPerformanceBuffer != 0) Marshal.FreeHGlobal(_cpuPerformanceBuffer);
+        if (_thermalTemperatureBuffer != 0) Marshal.FreeHGlobal(_thermalTemperatureBuffer);
+        if (_energyMeterBuffer != 0) Marshal.FreeHGlobal(_energyMeterBuffer);
         _gpuEngineBuffer = _gpuMemoryBuffer = _diskReadBuffer = _diskWriteBuffer = _diskIdleBuffer = _netRecvBuffer = _netSendBuffer = _cacheBuffer = 0;
+        _cpuPerformanceBuffer = _thermalTemperatureBuffer = _energyMeterBuffer = 0;
         if (_coreQuery != 0) Native.PdhCloseQuery(_coreQuery);
         if (_gpuQuery != 0) Native.PdhCloseQuery(_gpuQuery);
         _coreQuery = 0;

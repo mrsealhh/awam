@@ -18,7 +18,22 @@ if (-not $NoBuild) {
 $exe = Join-Path $root "tools\Awam.Bench\bin\$Configuration\net10.0-windows\Awam.Bench.exe"
 if (-not (Test-Path $exe)) { throw "Bench executable not found: $exe" }
 
-$output = & $exe profile 2>&1 | Out-String
+# Capture stdout as raw text instead of PowerShell's 2>&1 pipeline: optional graphics
+# vendor libraries (e.g. Intel ControlLib/ze_loader) may write harmless trace lines to
+# stderr, which Windows PowerShell would otherwise promote to NativeCommandError.
+$psi = New-Object System.Diagnostics.ProcessStartInfo
+$psi.FileName = $exe
+$psi.Arguments = 'profile'
+$psi.UseShellExecute = $false
+$psi.RedirectStandardOutput = $true
+$psi.RedirectStandardError = $true
+$psi.CreateNoWindow = $true
+$process = [System.Diagnostics.Process]::Start($psi)
+$output = $process.StandardOutput.ReadToEnd()
+$stderr = $process.StandardError.ReadToEnd()
+$process.WaitForExit()
+if ($process.ExitCode -ne 0) { throw "Awam.Bench profile failed (exit $($process.ExitCode))." }
+$output = $output | Out-String
 $artifactDir = Join-Path $root 'artifacts'
 New-Item -ItemType Directory -Force $artifactDir | Out-Null
 Set-Content -Path (Join-Path $artifactDir 'bench-profile-gate.txt') -Value $output -Encoding UTF8

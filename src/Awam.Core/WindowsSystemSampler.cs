@@ -17,6 +17,7 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
 
     const int MaxCores = 256;
     const int CoreInfoSize = 48;
+    const int PowerInfoSize = 24; // PROCESSOR_POWER_INFORMATION
 
     byte* _processBuffer;
     int _processBufferSize = 1024 * 1024;
@@ -36,6 +37,7 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
     readonly PdhTelemetry _pdh = new();
     readonly KernelNetworkSampler _network = new();
     readonly GpuTelemetryCollector? _gpuTelemetry;
+    nint _powerInfoBuffer;
     readonly Dictionary<int, (long Sent, long Recv)> _netDelta = new(128);
     readonly Dictionary<int, (long Sent, long Recv)> _netPending = new(128);
     readonly Dictionary<int, (double Recv, double Send)> _netRates = new(128);
@@ -61,6 +63,7 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
         _processBuffer = (byte*)NativeMemory.Alloc((nuint)_processBufferSize);
         _maxCoreCount = Math.Clamp(Environment.ProcessorCount, 1, MaxCores);
         _coreBuffer = (byte*)NativeMemory.Alloc((nuint)(MaxCores * CoreInfoSize));
+        _powerInfoBuffer = (nint)NativeMemory.Alloc((nuint)(MaxCores * PowerInfoSize));
         _ = Sample(DateTimeOffset.Now); // prime CPU/IO/network counters; first published frame is the second call
     }
 
@@ -114,9 +117,8 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
         }
 
         double durationMs = (Stopwatch.GetTimestamp() - started) * 1000.0 / Stopwatch.Frequency;
-        double cpuFrequencyMHz = _hardware.CpuBaseMHz > 0
-            ? _hardware.CpuBaseMHz * _pdh.CpuPerformancePercent / 100.0
-            : _hardware.CpuBaseMHz;
+        double nativeCpuMhz = SampleNativeCpuMhz(out double nativeMaxMhz);
+        double cpuFrequencyMHz = ComputeCpuFrequency(_hardware.CpuBaseMHz, _pdh.CpuPerformancePercent, nativeCpuMhz, nativeMaxMhz);
         var gpuDevices = BuildGpuDevices();
         GpuDeviceSample? primaryGpu = gpuDevices.Length > 0 ? gpuDevices[0] : null;
         var snapshot = new MonitorSnapshot
@@ -128,6 +130,7 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
             CpuPercent = cpuPercent,
             CpuPerCore = (float[])_coreUsage.Clone(),
             CpuFrequencyMHz = Math.Round(cpuFrequencyMHz, 0),
+            CpuTemperatureC = _pdh.CpuTemperatureC is { } cpuTemp ? Math.Round(cpuTemp, 0) : null,
             MemoryUsedBytes = usedPhys,
             MemoryTotalBytes = totalPhys,
             MemoryPercent = totalPhys > 0 ? usedPhys * 100.0 / totalPhys : 0,
@@ -421,11 +424,17 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
             metrics[i] = (first, second, percent, memory);
         }
         var used = new bool[pdhCount];
-        var result = new List<GpuDeviceSample>(Math.Max(1, Math.Max(_hardware.Gpus.Length, pdhCount)));
-        int slot = 0;
-        for (int gpuIndex = 0; gpuIndex < _hardware.Gpus.Length; gpuIndex++)
+        var hwGpus = _hardware.Gpus;
+        if (hwGpus.Length == 0 && _gpuTelemetry?.HardwareAdapters is { Count: > 0 } discovered)
         {
-            var hwGpu = _hardware.Gpus[gpuIndex];
+            hwGpus = new GpuHardwareInfo[discovered.Count];
+            for (int i = 0; i < hwGpus.Length; i++) hwGpus[i] = discovered[i];
+        }
+        var result = new List<GpuDeviceSample>(Math.Max(1, Math.Max(hwGpus.Length, pdhCount)));
+        int slot = 0;
+        for (int gpuIndex = 0; gpuIndex < hwGpus.Length; gpuIndex++)
+        {
+            var hwGpu = hwGpus[gpuIndex];
             int match = -1;
             for (int j = 0; j < metrics.Length; j++)
             {
@@ -438,6 +447,7 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
             if (match >= 0) used[match] = true;
             double? temp = null, power = null;
             _gpuTelemetry?.Query(gpuIndex, hwGpu, out temp, out power);
+            if (power is null && IsIntegratedIntel(hwGpu)) power = _pdh.IntegratedGraphicsPowerWatts;
             string id = hwGpu.Luid != 0 ? "gpu:" + hwGpu.Luid.ToString("x16", System.Globalization.CultureInfo.InvariantCulture) : "gpu:hw" + slot.ToString(System.Globalization.CultureInfo.InvariantCulture);
             result.Add(new GpuDeviceSample(id, "GPU " + slot.ToString(System.Globalization.CultureInfo.InvariantCulture), hwGpu.Name, percent, dedicated, 0, temp, power));
             slot++;
@@ -445,7 +455,20 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
         for (int j = 0; j < metrics.Length; j++)
         {
             if (used[j]) continue;
-            result.Add(new GpuDeviceSample("gpu:pdh" + slot.ToString(System.Globalization.CultureInfo.InvariantCulture), "GPU " + slot.ToString(System.Globalization.CultureInfo.InvariantCulture), "", metrics[j].Percent, metrics[j].Memory, 0, null, null));
+            double? temp = null, power = null;
+            string name = "";
+            if (_gpuTelemetry?.HardwareAdapters is { Count: > 0 } discoveredAdapters)
+            {
+                for (int a = 0; a < discoveredAdapters.Count; a++)
+                {
+                    if (!LuidMatches(discoveredAdapters[a].Luid, metrics[j].First, metrics[j].Second)) continue;
+                    name = discoveredAdapters[a].Name;
+                    _gpuTelemetry.Query(a, discoveredAdapters[a], out temp, out power);
+                    if (power is null && IsIntegratedIntel(discoveredAdapters[a])) power = _pdh.IntegratedGraphicsPowerWatts;
+                    break;
+                }
+            }
+            result.Add(new GpuDeviceSample("gpu:pdh" + slot.ToString(System.Globalization.CultureInfo.InvariantCulture), "GPU " + slot.ToString(System.Globalization.CultureInfo.InvariantCulture), name, metrics[j].Percent, metrics[j].Memory, 0, temp, power));
             slot++;
         }
         if (result.Count == 0)
@@ -456,6 +479,9 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
         }
         return result.ToArray();
     }
+
+    static bool IsIntegratedIntel(GpuHardwareInfo gpu) =>
+        !gpu.IsDiscrete && (gpu.VendorId == 0x8086 || gpu.Name.Contains("Intel", StringComparison.OrdinalIgnoreCase));
 
     static bool LuidMatches(ulong hardwareLuid, uint first, uint second)
     {
@@ -516,6 +542,41 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
         return Native.StatusInfoLengthMismatch;
     }
 
+    internal static double ComputeCpuFrequency(double baseMhz, double perfPercent, double nativeMhz, double nativeMaxMhz)
+    {
+        if (baseMhz < 200 || baseMhz > 10000) baseMhz = nativeMaxMhz;
+        double frequency = baseMhz > 0 && perfPercent > 5 && perfPercent <= 500
+            ? baseMhz * perfPercent / 100.0
+            : 0;
+        if (frequency < 200 || frequency > 20_000)
+            frequency = nativeMhz > 0 ? nativeMhz : baseMhz;
+        return Math.Max(0, frequency);
+    }
+
+    double SampleNativeCpuMhz(out double maxMhz)
+    {
+        maxMhz = 0;
+        if (_powerInfoBuffer == 0) return 0;
+        uint bytes = (uint)(MaxCores * PowerInfoSize);
+        if (Native.CallNtPowerInformation(11 /* ProcessorInformation */, 0, 0, _powerInfoBuffer, bytes) != 0) return 0;
+        byte* p = (byte*)_powerInfoBuffer;
+        double sum = 0;
+        int count = 0;
+        for (int i = 0; i < MaxCores; i++)
+        {
+            uint max = *(uint*)(p + i * PowerInfoSize + 4);
+            uint current = *(uint*)(p + i * PowerInfoSize + 8);
+            if (max == 0 && current == 0) continue;
+            if (max > maxMhz) maxMhz = max;
+            if (current is >= 100 and <= 20_000)
+            {
+                sum += current;
+                count++;
+            }
+        }
+        return count > 0 ? sum / count : 0;
+    }
+
     void ResizeProcessBuffer(int newSize)
     {
         if (_processBuffer != null) NativeMemory.Free(_processBuffer);
@@ -537,6 +598,11 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
         {
             NativeMemory.Free(_coreBuffer);
             _coreBuffer = null;
+        }
+        if (_powerInfoBuffer != 0)
+        {
+            NativeMemory.Free((void*)_powerInfoBuffer);
+            _powerInfoBuffer = 0;
         }
     }
 }

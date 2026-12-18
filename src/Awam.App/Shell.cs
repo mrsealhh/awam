@@ -500,9 +500,20 @@ public sealed partial class OverviewStrip : Component
         var scroll = new ChartScroll(frame.EndMs, 60_000, store.IntervalMs.Value, ticker.Active) { SampleTimes = frame.SampleTimes };
         ticker.Begin(Root, scroll);
 
+        string cpuSub;
+        if (empty) cpuSub = Loc.T("等待第一个采样…");
+        else
+        {
+            string freq = snap.CpuFrequencyMHz > 0 ? Loc.F("{0:0.00} GHz", snap.CpuFrequencyMHz / 1000.0) : "";
+            string temp = snap.CpuTemperatureC is { } cpuTemp ? $"{cpuTemp:0}°C" : "";
+            if (freq.Length > 0 && temp.Length > 0) cpuSub = freq + " · " + temp;
+            else if (freq.Length > 0) cpuSub = freq;
+            else if (temp.Length > 0) cpuSub = temp;
+            else cpuSub = hardware.CpuName;
+        }
         Node cpu = Card("cpu", "CPU", 1, store,
             empty ? "—" : Formatting.StatPercent(snap.CpuPercent), empty ? "" : "%",
-            empty ? Loc.T("等待第一个采样…") : snap.CpuFrequencyMHz > 0 ? Loc.F("{0:0.00} GHz", snap.CpuFrequencyMHz / 1000.0) : hardware.CpuName,
+            cpuSub,
             frame.Cpu, 100f, "100%", palette.Cpu, palette, empty, ticker, scroll,
             tooltip: hardware.CpuName);
 
