@@ -1,7 +1,9 @@
 using System;
 using System.Linq;
+using System.Threading;
 using Awam.App;
 using Awam.Core;
+using AwAUI.UI;
 
 namespace Awam.Tests;
 
@@ -11,8 +13,16 @@ public class TableInteractionAndOptimizationTests
     public void ServicesTable_SupportsDragReorderAndResizeLikeProcessTable()
     {
         using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
-        using var session = HeadlessSession.Start(store, AwamPage.Services, light: true, frames: 12);
-        var state = store.FindDataTable("services");
+        using var session = HeadlessSession.Start(store, AwamPage.Services, light: true, frames: 6);
+        // Services are enumerated from the OS on a background task; wait for it instead of assuming a fixed
+        // number of frames is enough on slow CI runners.
+        DataTableLayoutState? state = null;
+        for (int i = 0; i < 120 && state is null; i++)
+        {
+            Thread.Sleep(50);
+            session.Settle(2);
+            state = store.FindDataTable("services");
+        }
         Assert.NotNull(state);
         var layout = state!.Layout.Peek();
         Assert.True(layout.Order.Count >= 6);
@@ -43,8 +53,16 @@ public class TableInteractionAndOptimizationTests
     public void OtherTables_ExposeInteractiveHeadersAndResizeHandles()
     {
         using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
-        using var session = HeadlessSession.Start(store, AwamPage.Connections, light: true, frames: 10);
-        Assert.NotNull(session.FindById("connections-head-protocol"));
+        using var session = HeadlessSession.Start(store, AwamPage.Connections, light: true, frames: 6);
+        // Connections are sampled on a background task; wait for the first populated table on slow runners.
+        Element? protocolHead = null;
+        for (int i = 0; i < 120 && protocolHead is null; i++)
+        {
+            Thread.Sleep(50);
+            session.Settle(2);
+            protocolHead = session.FindById("connections-head-protocol");
+        }
+        Assert.NotNull(protocolHead);
         Assert.NotNull(session.FindById("connections-resize-remote"));
         Assert.NotNull(store.FindDataTable("connections"));
         Assert.Equal(0, session.ErrorCount);
