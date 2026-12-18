@@ -220,17 +220,17 @@ public static partial class AppStyles
         .btn.disabled:hover { background-color: var(--card); border-color: var(--border); color: var(--muted); }
 
         .nav {
-            height: 40px; flex-shrink: 0; display: flex; align-items: stretch; gap: 1px; padding: 0 12px;
+            height: 40px; flex-shrink: 0; display: flex; align-items: center; gap: 4px; padding: 0 10px;
             background-color: var(--bg-elev); border-bottom: 1px solid var(--border);
         }
         .nav-item {
-            height: 40px; padding: 0 12px; flex-shrink: 0;
+            height: 30px; padding: 0 11px; flex-shrink: 0;
             display: flex; align-items: center; gap: 6px;
-            border: none; border-bottom: 2px solid transparent; border-radius: 0;
+            border: none; border-radius: 8px;
             background-color: transparent; color: var(--text-2); font-size: 12px; cursor: pointer;
         }
-        .nav-item:hover { background-color: transparent; color: var(--text); }
-        .nav-item.is-active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+        .nav-item:hover { background-color: var(--card-2); color: var(--text); }
+        .nav-item.is-active { color: var(--accent); background-color: var(--accent-soft); font-weight: 600; }
         .nav-spacer { flex: 1; }
         .nav-meta { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 10.5px; white-space: nowrap; }
 
@@ -783,11 +783,11 @@ public static partial class AppStyles
         .search-input { font-size: 13px; }
         .search-kbd { height: 20px; padding: 0 6px; font-size: 10.5px; background-color: transparent; }
 
-        .nav { height: 46px; gap: 2px; padding: 0 12px 0 8px; align-items: center; background-color: var(--bg); border-bottom: none; }
-        .nav-item { height: 46px; padding: 0 12px; font-size: 14px; color: var(--text-2); border-bottom: 3px solid transparent; }
-        .nav-item:hover { color: var(--text); }
-        .nav-item.is-active { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
-        .nav-tabs { position: relative; display: flex; flex-direction: row; align-items: center; gap: 2px; height: 46px; }
+        .nav { height: 46px; gap: 4px; padding: 0 12px 0 8px; align-items: center; background-color: var(--bg); border-bottom: none; }
+        .nav-item { height: 32px; padding: 0 12px; font-size: 14px; color: var(--text-2); border: none; border-radius: 9px; background-color: transparent; }
+        .nav-item:hover { background-color: var(--card-2); color: var(--text); }
+        .nav-item.is-active { color: var(--accent); font-weight: 600; background-color: var(--accent-soft); }
+        .nav-tabs { position: relative; display: flex; flex-direction: row; align-items: center; gap: 4px; height: 46px; }
         .nav-seg { margin-right: 6px; background-color: var(--card); border-color: var(--border-soft); }
         .nav-seg .seg-btn { width: 32px; height: 28px; padding: 0; justify-content: center; color: var(--muted); }
         .nav-seg .seg-btn.is-active { background-color: var(--card-3); border-color: transparent; color: var(--text); }

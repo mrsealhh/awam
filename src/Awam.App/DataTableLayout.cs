@@ -22,16 +22,19 @@ public sealed record DataTableColumn(
 /// <summary>Immutable column order + widths for secondary tables (services, startup, connections, files).</summary>
 public sealed record DataTableLayout
 {
-    public DataTableLayout(IReadOnlyList<string> order, IReadOnlyDictionary<string, double> widths, string? flexColumnId, bool flexible)
+    public DataTableLayout(IReadOnlyList<string> order, IReadOnlyDictionary<string, double> widths, string? flexColumnId, bool flexible,
+        IReadOnlyDictionary<string, double>? minWidths = null)
     {
         Order = order;
         Widths = widths;
+        MinWidths = minWidths ?? new Dictionary<string, double>(widths.Count);
         FlexColumnId = flexColumnId ?? string.Empty;
         Flexible = flexible && !string.IsNullOrEmpty(flexColumnId);
     }
 
     public IReadOnlyList<string> Order { get; }
     public IReadOnlyDictionary<string, double> Widths { get; }
+    public IReadOnlyDictionary<string, double> MinWidths { get; }
     public string FlexColumnId { get; }
     public bool Flexible { get; }
 
@@ -39,15 +42,17 @@ public sealed record DataTableLayout
     {
         var order = new string[columns.Count];
         var widths = new Dictionary<string, double>(columns.Count);
+        var minWidths = new Dictionary<string, double>(columns.Count);
         string? flex = null;
         for (int i = 0; i < columns.Count; i++)
         {
             var c = columns[i];
             order[i] = c.Id;
             widths[c.Id] = c.DefaultWidth;
+            minWidths[c.Id] = c.MinWidth;
             if (c.Flexible && flex is null) flex = c.Id;
         }
-        return new DataTableLayout(order, widths, flex, flex is not null);
+        return new DataTableLayout(order, widths, flex, flex is not null, minWidths);
     }
 
     public double Width(string id) => Widths.TryGetValue(id, out double w) ? w : 100;
@@ -65,7 +70,7 @@ public sealed record DataTableLayout
         for (int i = 0; i < Order.Count; i++) next[Order[i]] = Width(Order[i]);
         next[id] = clamped;
         bool flexible = Flexible && id != FlexColumnId;
-        return new DataTableLayout(Order.ToArray(), next, FlexColumnId, flexible);
+        return new DataTableLayout(Order.ToArray(), next, FlexColumnId, flexible, MinWidths);
     }
 
     public DataTableLayout FreezeRendered(IReadOnlyDictionary<string, double> renderedWidths, IReadOnlyDictionary<string, DataTableColumn> map)
@@ -78,7 +83,7 @@ public sealed record DataTableLayout
             double width = renderedWidths.TryGetValue(id, out double rendered) && rendered > 0 ? rendered : Width(id);
             next[id] = Math.Round(Math.Clamp(width, MinWidth(id, map), MaxWidth(id, map)) * 10.0) / 10.0;
         }
-        return new DataTableLayout(Order.ToArray(), next, FlexColumnId, flexible: false);
+        return new DataTableLayout(Order.ToArray(), next, FlexColumnId, flexible: false, MinWidths);
     }
 
     public DataTableLayout MoveTo(string id, int targetIndex)
@@ -92,7 +97,7 @@ public sealed record DataTableLayout
         var next = Order.ToList();
         next.RemoveAt(current);
         next.Insert(targetIndex, id);
-        return new DataTableLayout(next, new Dictionary<string, double>(Widths), FlexColumnId, Flexible);
+        return new DataTableLayout(next, new Dictionary<string, double>(Widths), FlexColumnId, Flexible, MinWidths);
     }
 
     public double MinTableWidth
@@ -100,7 +105,14 @@ public sealed record DataTableLayout
         get
         {
             double sum = 0;
-            for (int i = 0; i < Order.Count; i++) sum += Width(Order[i]);
+            for (int i = 0; i < Order.Count; i++)
+            {
+                string id = Order[i];
+                double w = Flexible
+                    ? (MinWidths.TryGetValue(id, out double min) ? min : Math.Min(Width(id), 42))
+                    : Width(id);
+                sum += w;
+            }
             return Math.Ceiling(sum + Math.Max(0, Order.Count - 1) * 3 + 22);
         }
     }
@@ -116,10 +128,17 @@ public sealed record DataTableLayout
                 string id = Order[i];
                 double w = Width(id);
                 if (Flexible)
-                    sb.Append("minmax(").Append(w.ToString("0.#", CultureInfo.InvariantCulture)).Append("px, ")
+                {
+                    double min = MinWidths.TryGetValue(id, out double minimum) ? minimum : Math.Min(w, 42);
+                    // Default fit-to-width: every track is proportional with a readable minimum instead of fixed pixels,
+                    // so tables fill the viewport without showing a horizontal scrollbar at normal window sizes.
+                    sb.Append("minmax(").Append(min.ToString("0.#", CultureInfo.InvariantCulture)).Append("px, ")
                       .Append(w.ToString("0.#", CultureInfo.InvariantCulture)).Append("fr)");
+                }
                 else
+                {
                     sb.Append(w.ToString("0.#", CultureInfo.InvariantCulture)).Append("px");
+                }
             }
             return sb.ToString();
         }

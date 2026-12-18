@@ -383,10 +383,12 @@ public sealed partial class ProcessPage : Component
     static Div BuildHeader(AwamStore store, MonitorSnapshot snap, Node titleRow, ProcessSortColumn current, bool descending, ProcessTableLayout layout, string gridStyle)
     {
         var children = new NodeList();
-        var nameTrackRef = new Ref<Element>();
+        var trackRefs = new Dictionary<ProcessSortColumn, Ref<Element>>(layout.Order.Count);
         foreach (var column in layout.Order)
         {
             var col = column;
+            var trackRef = new Ref<Element>();
+            trackRefs[col] = trackRef;
             bool active = current == col;
             bool isName = col == ProcessSortColumn.Name;
             string cls = (isName ? "th name" : "th") + (active ? " is-active" : "");
@@ -434,8 +436,15 @@ public sealed partial class ProcessPage : Component
                     e.PreventDefault();
                     e.StopPropagation();
                     e.CurrentTarget?.SetPointerCapture(e.PointerId);
-                    double nameWidth = nameTrackRef.Current?.BoundingRect.Width ?? layout.Width(ProcessSortColumn.Name);
-                    store.BeginColumnResize(col, e.Position.X, nameWidth);
+                    double nameWidth = trackRefs.TryGetValue(ProcessSortColumn.Name, out var nameRef) && nameRef.Current is { } nameEl
+                        ? nameEl.BoundingRect.Width : layout.Width(ProcessSortColumn.Name);
+                    var rendered = new Dictionary<ProcessSortColumn, double>(trackRefs.Count);
+                    foreach (var pair in trackRefs)
+                    {
+                        double measured = pair.Value.Current?.BoundingRect.Width ?? 0;
+                        if (measured > 0) rendered[pair.Key] = measured;
+                    }
+                    store.BeginColumnResize(col, e.Position.X, nameWidth, rendered);
                 },
                 OnPointerUp = e =>
                 {
@@ -449,7 +458,7 @@ public sealed partial class ProcessPage : Component
                 Class = (AwAUI.UI.ClassValue)(isName ? "th-wrap name" : "th-wrap"),
                 Children = isName ? [titleRow, head, resizer] : [head, resizer],
             };
-            if (isName) wrap.Ref = nameTrackRef;
+            wrap.Ref = trackRef;
             children.Add(wrap);
         }
         return new Div
@@ -755,6 +764,12 @@ public sealed partial class ProcessPage : Component
 
 public sealed partial class ProcessDetailPanel : Component
 {
+    // Detail content is replaced per tab/process and refreshed live; scroll anchoring would chase reused
+    // element instances across those swaps and jump to the end. We reset to the top explicitly instead.
+    readonly ScrollController _detailScroll = new() { ScrollAnchoring = false };
+    int _detailScrollPid;
+    int _detailScrollTab = -1;
+
     protected override Node Build()
     {
         var store = Use<AwamStore>();
@@ -816,9 +831,25 @@ public sealed partial class ProcessDetailPanel : Component
             ],
         };
 
-        var scroll = new Div { Class = (AwAUI.UI.ClassValue)"side-scroll" };
         int detailTab = store.DetailTab.Value;
-        if (detailTab == AwamStore.DetailTabHandles)
+        // Jump back to the top whenever the pane switches process or tab (AwAUI otherwise hands the new
+        // element the previous pane's scroll offset, which made long lists like Ports/Files open at the bottom).
+        if (_detailScrollPid != p.Pid || _detailScrollTab != detailTab)
+        {
+            _detailScrollPid = p.Pid;
+            _detailScrollTab = detailTab;
+            _detailScroll.JumpTo(0, 0);
+        }
+        var scroll = new Div
+        {
+            Class = (AwAUI.UI.ClassValue)"side-scroll",
+            ScrollController = _detailScroll,
+        };
+        if (detailTab == AwamStore.DetailTabActivity)
+        {
+            AddActivityTab(store, scroll);
+        }
+        else if (detailTab == AwamStore.DetailTabHandles)
         {
             AddHandlesTab(store, scroll);
         }
@@ -873,6 +904,7 @@ public sealed partial class ProcessDetailPanel : Component
             Children =
             [
                 DetailTabButton(store, AwamStore.DetailTabOverview, "detail-tab-overview", Loc.T("概览")),
+                DetailTabButton(store, AwamStore.DetailTabActivity, "detail-tab-activity", Loc.T("端口/文件")),
                 DetailTabButton(store, AwamStore.DetailTabHandles, "detail-tab-handles", Loc.T("句柄")),
                 DetailTabButton(store, AwamStore.DetailTabFingerprint, "detail-tab-fingerprint", Loc.T("指纹")),
             ],
@@ -926,6 +958,116 @@ public sealed partial class ProcessDetailPanel : Component
                 Ui.Button(retryId, Loc.T("重试"), _ => store.RefreshDetailInspection(), "btn sm"),
             ],
         });
+    }
+
+    static void AddActivityTab(AwamStore store, Div scroll)
+    {
+        var state = store.DetailActivity.Value;
+        if (state.Loading)
+        {
+            scroll.Children.Add(new Text(Loc.T("正在读取端口与文件占用…")) { Class = (AwAUI.UI.ClassValue)"detail-text" });
+            return;
+        }
+        if (state.Error is { Length: > 0 } error)
+        {
+            AddRetryMessage(store, scroll, error, "detail-activity-retry");
+            return;
+        }
+        if (state.Result is not { } result)
+        {
+            AddRetryMessage(store, scroll, Loc.T("读取端口与文件占用失败。"), "detail-activity-retry");
+            return;
+        }
+
+        scroll.Children.Add(new Div
+        {
+            Id = "detail-activity-summary",
+            Class = (AwAUI.UI.ClassValue)"handle-toolbar",
+            Children =
+            [
+                new Text(Loc.F("{0} 个端口 · {1} 个文件", result.Connections.Length, result.Files.Length)) { Class = (AwAUI.UI.ClassValue)"section-label" },
+                Ui.IconButton("detail-activity-refresh", UiIcons.Refresh, Loc.T("刷新"), _ => store.RefreshDetailInspection(), "btn sm ghost icon-btn", size: "12px"),
+            ],
+        });
+
+        var portsSection = new Div { Id = "detail-activity-ports", Class = (AwAUI.UI.ClassValue)"side-section" };
+        portsSection.Children.Add(new Text(Loc.F("占用端口（{0}）", result.Connections.Length)) { Class = (AwAUI.UI.ClassValue)"section-label" });
+        if (result.PortsError is { Length: > 0 } portsError)
+            portsSection.Children.Add(new Text(portsError) { Class = (AwAUI.UI.ClassValue)"detail-text" });
+        else if (result.Connections.Length == 0)
+            portsSection.Children.Add(new Text(Loc.T("未发现该进程占用的 TCP/UDP 端口")) { Class = (AwAUI.UI.ClassValue)"detail-text" });
+        else
+        {
+            var portList = new Div { Class = (AwAUI.UI.ClassValue)"handle-list" };
+            const int maxPorts = 80;
+            int shownPorts = Math.Min(result.Connections.Length, maxPorts);
+            for (int i = 0; i < shownPorts; i++)
+            {
+                var conn = result.Connections[i];
+                string endpoint = string.IsNullOrEmpty(conn.RemoteAddress) || (conn.RemotePort == 0 && conn.IsUdp)
+                    ? conn.LocalEndpoint
+                    : conn.LocalEndpoint + " → " + conn.RemoteEndpoint;
+                var portRow = new Div
+                {
+                    Class = (AwAUI.UI.ClassValue)"handle-row",
+                    Children =
+                    [
+                        new Div
+                        {
+                            Class = (AwAUI.UI.ClassValue)"handle-top",
+                            Children =
+                            [
+                                new Text(conn.IsUdp ? Loc.T("UDP · 监听") : $"TCP · {conn.State}") { Class = (AwAUI.UI.ClassValue)"handle-type" },
+                                new Text($"{conn.FriendlyName} · PID {conn.Pid.ToString(CultureInfo.InvariantCulture)}") { Class = (AwAUI.UI.ClassValue)"handle-value" },
+                            ],
+                        },
+                        new Text(endpoint) { Class = (AwAUI.UI.ClassValue)"handle-name mono" },
+                    ],
+                };
+                portRow.Attributes["title"] = endpoint;
+                portList.Children.Add(portRow);
+            }
+            portsSection.Children.Add(portList);
+            if (result.Connections.Length > shownPorts)
+                portsSection.Children.Add(new Text(Loc.F("仅显示前 {0} 个端口（共 {1} 个）", shownPorts, result.Connections.Length)) { Class = (AwAUI.UI.ClassValue)"detail-text" });
+        }
+        scroll.Children.Add(portsSection);
+
+        var filesSection = new Div { Id = "detail-activity-files", Class = (AwAUI.UI.ClassValue)"side-section" };
+        filesSection.Children.Add(new Text(Loc.F("打开 / 扫描的文件（{0}）", result.Files.Length)) { Class = (AwAUI.UI.ClassValue)"section-label" });
+        if (result.FilesError is { Length: > 0 } filesError)
+            filesSection.Children.Add(new Text(filesError) { Class = (AwAUI.UI.ClassValue)"detail-text" });
+        else if (result.Files.Length == 0)
+            filesSection.Children.Add(new Text(Loc.T("未发现文件句柄（目标进程可能以更高权限运行）")) { Class = (AwAUI.UI.ClassValue)"detail-text" });
+        else
+        {
+            if (result.Truncated)
+                filesSection.Children.Add(new Text(Loc.T("仅解析了前一部分句柄，文件列表可能不完整。")) { Class = (AwAUI.UI.ClassValue)"detail-text" });
+            const int maxFiles = 120;
+            int shownFiles = Math.Min(result.Files.Length, maxFiles);
+            var fileList = new Div { Class = (AwAUI.UI.ClassValue)"handle-list" };
+            for (int i = 0; i < shownFiles; i++)
+            {
+                var file = result.Files[i];
+                string meta = Loc.F("{0} 个句柄 · {1} · PID {2}", file.HandleCount, file.ProcessName, file.Pid.ToString(CultureInfo.InvariantCulture));
+                var fileRow = new Div
+                {
+                    Class = (AwAUI.UI.ClassValue)"handle-row",
+                    Children =
+                    [
+                        new Text(file.Path) { Class = (AwAUI.UI.ClassValue)"handle-name mono" },
+                        new Text(meta) { Class = (AwAUI.UI.ClassValue)"handle-value" },
+                    ],
+                };
+                fileRow.Attributes["title"] = file.Path;
+                fileList.Children.Add(fileRow);
+            }
+            filesSection.Children.Add(fileList);
+            if (result.Files.Length > shownFiles)
+                filesSection.Children.Add(new Text(Loc.F("仅显示前 {0} 个文件（共 {1} 个）", shownFiles, result.Files.Length)) { Class = (AwAUI.UI.ClassValue)"detail-text" });
+        }
+        scroll.Children.Add(filesSection);
+        scroll.Children.Add(new Text(Loc.T("端口来自系统 TCP/UDP 端点表；文件来自进程打开的文件句柄（包含读取、扫描、映射与锁定）。部分系统进程可能需要管理员权限。")) { Class = (AwAUI.UI.ClassValue)"tip-line" });
     }
 
     static void AddHandlesTab(AwamStore store, Div scroll)

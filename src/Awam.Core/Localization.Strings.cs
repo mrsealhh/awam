@@ -1108,5 +1108,28 @@ public static partial class Localizer
         Add("CPU 排行", "CPU ranking", "CPU 순위");
         Add("进程 {0} 已退出。", "Process {0} has exited.", "프로세스 {0}이(가) 종료되었습니다.");
         Add("结束 {0}", "End {0}", "{0} 종료");
+
+        // v0.20: process ports/open-files activity tab.
+        Add("端口/文件", "Ports / Files", "포트/파일");
+        Add("请选择一个进程。", "Select a process.", "프로세스를 선택하세요.");
+        Add("演示模式不读取真实端口与文件占用。", "Demo mode does not read real ports or open files.", "데모 모드에서는 실제 포트나 열린 파일을 읽지 않습니다.");
+        Add("当前平台不支持查看进程端口与文件占用。", "Viewing process ports and open files is not supported on this platform.", "이 플랫폼에서는 프로세스 포트와 열린 파일 보기를 지원하지 않습니다.");
+        Add("读取端口与文件占用失败：{0}", "Failed to read ports and open files: {0}", "포트 및 열린 파일을 읽지 못했습니다: {0}");
+        Add("读取进程句柄失败：{0}", "Failed to read process handles: {0}", "프로세스 핸들을 읽지 못했습니다: {0}");
+        Add("读取进程句柄失败。", "Failed to read process handles.", "프로세스 핸들을 읽지 못했습니다.");
+        Add("无法读取进程的端口与文件占用。", "Unable to read the process ports and open files.", "프로세스의 포트와 열린 파일을 읽을 수 없습니다.");
+        Add("正在读取端口与文件占用…", "Reading ports and open files…", "포트 및 열린 파일을 읽는 중…");
+        Add("读取端口与文件占用失败。", "Failed to read ports and open files.", "포트 및 열린 파일을 읽지 못했습니다.");
+        Add("{0} 个端口 · {1} 个文件", "{0} ports · {1} files", "포트 {0}개 · 파일 {1}개");
+        Add("占用端口（{0}）", "Occupied ports ({0})", "사용 중인 포트 ({0})");
+        Add("未发现该进程占用的 TCP/UDP 端口", "No TCP/UDP ports occupied by this process were found", "이 프로세스가 사용 중인 TCP/UDP 포트가 없습니다");
+        Add("UDP · 监听", "UDP · Listening", "UDP · 수신 대기");
+        Add("仅显示前 {0} 个端口（共 {1} 个）", "Showing first {0} ports ({1} total)", "처음 {0}개 포트만 표시합니다(총 {1}개)");
+        Add("打开 / 扫描的文件（{0}）", "Opened / scanned files ({0})", "열린 / 검사 중인 파일 ({0})");
+        Add("未发现文件句柄（目标进程可能以更高权限运行）", "No file handles found (the target process may be running with higher privileges)", "파일 핸들을 찾지 못했습니다(대상 프로세스가 더 높은 권한으로 실행 중일 수 있음)");
+        Add("仅解析了前一部分句柄，文件列表可能不完整。", "Only the first portion of handles was resolved; the file list may be incomplete.", "핸들의 앞부분만 확인했으므로 파일 목록이 불완전할 수 있습니다.");
+        Add("{0} 个句柄 · {1} · PID {2}", "{0} handles · {1} · PID {2}", "핸들 {0}개 · {1} · PID {2}");
+        Add("仅显示前 {0} 个文件（共 {1} 个）", "Showing first {0} files ({1} total)", "처음 {0}개 파일만 표시합니다(총 {1}개)");
+        Add("端口来自系统 TCP/UDP 端点表；文件来自进程打开的文件句柄（包含读取、扫描、映射与锁定）。部分系统进程可能需要管理员权限。", "Ports come from the system TCP/UDP endpoint table; files come from the process's open file handles (including reading, scanning, mapping and locking). Some system processes may require administrator rights.", "포트는 시스템 TCP/UDP 엔드포인트 테이블에서, 파일은 프로세스가 연 파일 핸들(읽기, 검사, 매핑, 잠금 포함)에서 가져옵니다. 일부 시스템 프로세스는 관리자 권한이 필요할 수 있습니다.");
     }
 }

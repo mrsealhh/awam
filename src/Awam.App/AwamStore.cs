@@ -47,6 +47,12 @@ public sealed record ProcessHandlesInspection(bool Loading, ProcessHandleSnapsho
     public static readonly ProcessHandlesInspection Idle = new(false, null, null);
 }
 
+/// <summary>On-demand ports and opened/scanned files state for the selected process (or application cluster).</summary>
+public sealed record ProcessActivityInspection(bool Loading, ProcessActivitySnapshot? Result, string? Error)
+{
+    public static readonly ProcessActivityInspection Idle = new(false, null, null);
+}
+
 /// <summary>On-demand SHA-256/Authenticode fingerprint state for the selected process.</summary>
 public sealed record ProcessFingerprintInspection(bool Loading, ProcessFingerprint? Result, string? Error)
 {
@@ -475,10 +481,12 @@ public sealed class AwamStore : IDisposable
     public State<int> SelectedPid { get; } = new(0);
     public State<int> SelectionVersion { get; } = new(0);
     public const int DetailTabOverview = 0;
-    public const int DetailTabHandles = 1;
-    public const int DetailTabFingerprint = 2;
-    /// <summary>Detail-pane tab: 0 overview, 1 handles, 2 fingerprint. Resets whenever selection changes.</summary>
+    public const int DetailTabActivity = 1;
+    public const int DetailTabHandles = 2;
+    public const int DetailTabFingerprint = 3;
+    /// <summary>Detail-pane tab: overview, ports/files activity, handles, fingerprint. Resets whenever selection changes.</summary>
     public State<int> DetailTab { get; } = new(DetailTabOverview);
+    public State<ProcessActivityInspection> DetailActivity { get; } = new(ProcessActivityInspection.Idle);
     public State<ProcessHandlesInspection> DetailHandles { get; } = new(ProcessHandlesInspection.Idle);
     public State<ProcessFingerprintInspection> DetailFingerprint { get; } = new(ProcessFingerprintInspection.Idle);
     int _detailRequestVersion;
@@ -559,7 +567,7 @@ public sealed class AwamStore : IDisposable
     public State<int> ServiceReloadVersion { get; } = new(0);
     public State<int> StartupReloadVersion { get; } = new(0);
     public State<string> SelectedServiceName { get; } = new(string.Empty);
-    public const string AppVersion = "0.19.1";
+    public const string AppVersion = "0.20.0";
     public State<bool> IsMaximized { get; } = new(false);
     public State<bool> IsTopmost { get; } = new(false);
 
@@ -685,10 +693,16 @@ public sealed class AwamStore : IDisposable
         return suppressed;
     }
 
-    public void BeginColumnResize(ProcessSortColumn column, double x, double? renderedNameWidth = null)
+    public void BeginColumnResize(ProcessSortColumn column, double x, double? renderedNameWidth = null,
+        IReadOnlyDictionary<ProcessSortColumn, double>? renderedWidths = null)
     {
         var layout = TableLayout.Peek();
-        if (layout.NameFlexible && renderedNameWidth is > 0)
+        if (layout.NameFlexible && renderedWidths is { Count: > 0 })
+        {
+            layout = layout.FreezeRendered(renderedWidths);
+            TableLayout.Value = layout;
+        }
+        else if (layout.NameFlexible && renderedNameWidth is > 0)
         {
             layout = layout.FreezeName(renderedNameWidth.Value);
             TableLayout.Value = layout;
@@ -696,6 +710,7 @@ public sealed class AwamStore : IDisposable
         _resizeColumn = column;
         _resizeStartX = x;
         _resizeStartWidth = layout.Width(column);
+        if (layout.NameFlexible) _resizeStartWidth = layout.Width(column);
     }
 
     public void UpdateColumnResize(double x)
@@ -2271,6 +2286,7 @@ public sealed class AwamStore : IDisposable
     {
         Interlocked.Increment(ref _detailRequestVersion);
         if (DetailTab.Peek() != DetailTabOverview) DetailTab.Value = DetailTabOverview;
+        if (!ReferenceEquals(DetailActivity.Peek(), ProcessActivityInspection.Idle)) DetailActivity.Value = ProcessActivityInspection.Idle;
         if (!ReferenceEquals(DetailHandles.Peek(), ProcessHandlesInspection.Idle)) DetailHandles.Value = ProcessHandlesInspection.Idle;
         if (!ReferenceEquals(DetailFingerprint.Peek(), ProcessFingerprintInspection.Idle)) DetailFingerprint.Value = ProcessFingerprintInspection.Idle;
     }
@@ -3085,7 +3101,8 @@ public sealed class AwamStore : IDisposable
         if (_disposed || tab < DetailTabOverview || tab > DetailTabFingerprint) return;
         if (DetailTab.Peek() == tab) return;
         DetailTab.Value = tab;
-        if (tab == DetailTabHandles) StartHandlesInspection();
+        if (tab == DetailTabActivity) StartActivityInspection();
+        else if (tab == DetailTabHandles) StartHandlesInspection();
         else if (tab == DetailTabFingerprint) StartFingerprintInspection();
     }
 
@@ -3093,8 +3110,58 @@ public sealed class AwamStore : IDisposable
     {
         if (_disposed) return;
         int tab = DetailTab.Peek();
-        if (tab == DetailTabHandles) StartHandlesInspection();
+        if (tab == DetailTabActivity) StartActivityInspection();
+        else if (tab == DetailTabHandles) StartHandlesInspection();
         else if (tab == DetailTabFingerprint) StartFingerprintInspection();
+    }
+
+    void StartActivityInspection()
+    {
+        int version = Interlocked.Increment(ref _detailRequestVersion);
+        int pid = SelectedPid.Peek();
+        var snapshot = Snapshot.Peek();
+        if (pid == 0 || snapshot.FindProcess(pid) is null)
+        {
+            DetailActivity.Value = new ProcessActivityInspection(false, null, Localizer.T("请选择一个进程。"));
+            return;
+        }
+        if (IsDemo.Peek())
+        {
+            DetailActivity.Value = new ProcessActivityInspection(false, null, Localizer.T("演示模式不读取真实端口与文件占用。"));
+            return;
+        }
+        if (!OperatingSystem.IsWindows())
+        {
+            DetailActivity.Value = new ProcessActivityInspection(false, null, Localizer.T("当前平台不支持查看进程端口与文件占用。"));
+            return;
+        }
+        var pids = new List<int>(8) { pid };
+        if (ProcessViewLogic.TryGetApplicationCluster(snapshot, pid, out var members, out _))
+        {
+            for (int i = 0; i < members.Length && i < 32; i++)
+            {
+                int memberPid = members[i].Pid;
+                if (!pids.Contains(memberPid)) pids.Add(memberPid);
+            }
+        }
+        DetailActivity.Value = new ProcessActivityInspection(true, null, null);
+        _ = LoadActivityAsync(version, pids.ToArray(), snapshot);
+    }
+
+    async Task LoadActivityAsync(int version, int[] pids, MonitorSnapshot snapshot)
+    {
+        ProcessActivitySnapshot result;
+        try
+        {
+            result = await Task.Run(() => ProcessActivityService.Load(pids, snapshot)).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            result = new ProcessActivitySnapshot(false, Localizer.F("读取端口与文件占用失败：{0}", ex.Message),
+                null, null, [], [], 0, false);
+        }
+        if (_disposed || version != Volatile.Read(ref _detailRequestVersion)) return;
+        DetailActivity.Value = new ProcessActivityInspection(false, result, result.Success ? null : result.Error ?? Localizer.T("读取端口与文件占用失败。"));
     }
 
     void StartHandlesInspection()

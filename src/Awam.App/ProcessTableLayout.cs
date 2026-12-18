@@ -6,7 +6,7 @@ using Awam.Core;
 
 namespace Awam.App;
 
-/// <summary>Immutable table column order + widths. Name column has a flexible minimum; other columns are fixed pixels.</summary>
+/// <summary>Immutable table column order + widths. Default layout proportionally fits all visible columns; manual resize freezes exact pixels.</summary>
 public sealed record ProcessTableLayout
 {
     /// <summary>Every column the table can show, in its canonical order (used for widths and the column picker).</summary>
@@ -68,7 +68,7 @@ public sealed record ProcessTableLayout
 
     public IReadOnlyList<ProcessSortColumn> Order { get; }
     public IReadOnlyDictionary<ProcessSortColumn, double> Widths { get; }
-    /// <summary>Default layout lets the name column absorb spare table width; once the user resizes it, every column uses its exact pixel width.</summary>
+    /// <summary>Default layout proportionally fits all visible columns into the viewport (no horizontal scroll); after a user resize every column uses its exact pixel width.</summary>
     public bool NameFlexible { get; }
 
     public double Width(ProcessSortColumn column) => Widths.TryGetValue(column, out double w) ? w : 80;
@@ -96,6 +96,19 @@ public sealed record ProcessTableLayout
         foreach (var c in AllColumns) next[c] = Width(c);
         double width = Math.Clamp(renderedWidth, MinWidth(ProcessSortColumn.Name), MaxWidth(ProcessSortColumn.Name));
         next[ProcessSortColumn.Name] = Math.Round(width * 10.0) / 10.0;
+        return new ProcessTableLayout(Order.ToArray(), next, nameFlexible: false);
+    }
+
+    /// <summary>Freezes all currently rendered proportional column widths before a manual resize starts.</summary>
+    public ProcessTableLayout FreezeRendered(IReadOnlyDictionary<ProcessSortColumn, double> renderedWidths)
+    {
+        if (!NameFlexible || renderedWidths.Count == 0) return this;
+        var next = new Dictionary<ProcessSortColumn, double>();
+        foreach (var c in AllColumns)
+        {
+            double width = renderedWidths.TryGetValue(c, out double rendered) && rendered > 0 ? rendered : Width(c);
+            next[c] = Math.Round(Math.Clamp(width, MinWidth(c), MaxWidth(c)) * 10.0) / 10.0;
+        }
         return new ProcessTableLayout(Order.ToArray(), next, nameFlexible: false);
     }
 
@@ -141,7 +154,8 @@ public sealed record ProcessTableLayout
         get
         {
             double sum = 0;
-            for (int i = 0; i < Order.Count; i++) sum += Width(Order[i]);
+            for (int i = 0; i < Order.Count; i++)
+                sum += NameFlexible ? MinWidth(Order[i]) : Width(Order[i]);
             return Math.Ceiling(sum + Math.Max(0, Order.Count - 1) * 3 + 22);
         }
     }
@@ -151,15 +165,23 @@ public sealed record ProcessTableLayout
         get
         {
             var sb = new StringBuilder();
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
             for (int i = 0; i < Order.Count; i++)
             {
                 if (i > 0) sb.Append(' ');
                 var c = Order[i];
                 double w = Width(c);
-                if (c == ProcessSortColumn.Name && NameFlexible)
-                    sb.Append("minmax(").Append(w.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)).Append("px, 1fr)");
+                if (NameFlexible)
+                {
+                    // Fit-to-width default: proportional tracks shrink/grow with the viewport down to readable minima,
+                    // so tables do not show a horizontal scrollbar unless the window is narrower than their minima.
+                    sb.Append("minmax(").Append(MinWidth(c).ToString("0.#", inv)).Append("px, ")
+                      .Append(w.ToString("0.#", inv)).Append("fr)");
+                }
                 else
-                    sb.Append(w.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)).Append("px");
+                {
+                    sb.Append(w.ToString("0.#", inv)).Append("px");
+                }
             }
             return sb.ToString();
         }

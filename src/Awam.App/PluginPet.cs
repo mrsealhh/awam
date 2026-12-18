@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading;
 using Awam.Core;
@@ -15,24 +16,56 @@ public interface IPluginPetHost
     void CloseWindow();
 }
 
-/// <summary>Pure placement/clamping for the optional desktop pet (logical screen coordinates, default bottom-right).</summary>
+/// <summary>Pure placement/clamping for the optional desktop pet (screen coordinates, default bottom-right of primary).</summary>
 public static class PluginPetPlacement
 {
     public const double DefaultMargin = 24;
 
     public static Point Resolve(DesktopRect workArea, double scale, double savedX, double savedY,
-        double width, double height, double margin = DefaultMargin)
+        double width, double height, double margin = DefaultMargin) =>
+        Resolve(new[] { workArea }, scale, savedX, savedY, width, height, margin, primaryFirst: true);
+
+    /// <summary>
+    /// Places the pet on any monitor work area. A saved position stays where it is when still visible on a connected
+    /// monitor; otherwise it is clamped into the nearest work area (never left off-screen after monitor removal or
+    /// layout changes). The default position is the bottom-right corner of the primary work area.
+    /// </summary>
+    public static Point Resolve(IReadOnlyList<DesktopRect> workAreas, double scale, double savedX, double savedY,
+        double width, double height, double margin = DefaultMargin, bool primaryFirst = true)
     {
+        if (workAreas is null || workAreas.Count == 0) workAreas = new[] { new DesktopRect(0, 0, 1920, 1080) };
         if (!(scale > 0) || double.IsInfinity(scale)) scale = 1.0;
-        double left = workArea.Left / scale + margin;
-        double top = workArea.Top / scale + margin;
-        double right = workArea.Right / scale - margin;
-        double bottom = workArea.Bottom / scale - margin;
-        double maxX = Math.Max(left, right - width);
-        double maxY = Math.Max(top, bottom - height);
         if (double.IsFinite(savedX) && double.IsFinite(savedY))
-            return new Point((float)Math.Clamp(savedX, left, maxX), (float)Math.Clamp(savedY, top, maxY));
-        return new Point((float)Math.Max(left, right - width), (float)Math.Max(top, bottom - height));
+        {
+            double bestX = 0, bestY = 0, bestDistance = double.PositiveInfinity;
+            for (int i = 0; i < workAreas.Count; i++)
+            {
+                var area = workAreas[i];
+                double left = area.Left / scale + margin;
+                double top = area.Top / scale + margin;
+                double right = area.Right / scale - margin;
+                double bottom = area.Bottom / scale - margin;
+                double maxX = Math.Max(left, right - width);
+                double maxY = Math.Max(top, bottom - height);
+                double cx = Math.Clamp(savedX, left, maxX);
+                double cy = Math.Clamp(savedY, top, maxY);
+                double dx = cx - savedX, dy = cy - savedY;
+                double distance = dx * dx + dy * dy;
+                if (distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    bestX = cx;
+                    bestY = cy;
+                }
+            }
+            return new Point((float)bestX, (float)bestY);
+        }
+        var primary = workAreas[0];
+        double pLeft = primary.Left / scale + margin;
+        double pTop = primary.Top / scale + margin;
+        double pRight = primary.Right / scale - margin;
+        double pBottom = primary.Bottom / scale - margin;
+        return new Point((float)Math.Max(pLeft, pRight - width), (float)Math.Max(pTop, pBottom - height));
     }
 }
 
@@ -51,11 +84,19 @@ public enum PluginPetMood
 /// </summary>
 public sealed class DesktopPetRoamer
 {
+    sealed class PetArea
+    {
+        public DesktopRect Raw;
+        public double RawLeft, RawTop, RawRight, RawBottom;
+        public double MinX, MaxX, MinY, MaxY;
+    }
+
     readonly Random _random;
+    readonly List<PetArea> _areas = new(4);
+    int _activeArea;
     double _moodTime;
     bool _facingLeft = true;
     bool _thrown;
-    double _minX, _maxX, _minY, _maxY;
 
     public double X { get; private set; }
     public double Y { get; private set; }
@@ -73,34 +114,107 @@ public sealed class DesktopPetRoamer
         }
     }
     public bool JustEnteredPlayful { get; private set; }
-    public double MinX => _minX;
-    public double MaxX => _maxX;
-    public double MinY => _minY;
-    public double MaxY => _maxY;
+    public int AreaIndex => _activeArea;
+    public int AreaCount => _areas.Count;
+    PetArea? CurrentArea => _activeArea >= 0 && _activeArea < _areas.Count ? _areas[_activeArea] : null;
+    public double MinX => CurrentArea?.MinX ?? 0;
+    public double MaxX => CurrentArea?.MaxX ?? 0;
+    public double MinY => CurrentArea?.MinY ?? 0;
+    public double MaxY => CurrentArea?.MaxY ?? 0;
 
     public DesktopPetRoamer(DesktopRect workArea, double scale, double width, double height, double x, double y, int? seed = null)
+        : this(new[] { workArea }, scale, width, height, x, y, seed)
+    {
+    }
+
+    public DesktopPetRoamer(IReadOnlyList<DesktopRect> workAreas, double scale, double width, double height, double x, double y, int? seed = null)
     {
         _random = seed.HasValue ? new Random(seed.Value) : new Random();
-        SetBounds(workArea, scale, width, height);
+        SetBounds(workAreas, scale, width, height);
         PlaceAt(x, y);
         BeginSwim();
     }
 
-    public void SetBounds(DesktopRect workArea, double scale, double width, double height, double margin = PluginPetPlacement.DefaultMargin)
+    public void SetBounds(DesktopRect workArea, double scale, double width, double height, double margin = PluginPetPlacement.DefaultMargin) =>
+        SetBounds(new[] { workArea }, scale, width, height, margin);
+
+    public void SetBounds(IReadOnlyList<DesktopRect> workAreas, double scale, double width, double height, double margin = PluginPetPlacement.DefaultMargin)
     {
         if (!(scale > 0) || double.IsInfinity(scale)) scale = 1.0;
-        _minX = workArea.Left / scale + margin;
-        _minY = workArea.Top / scale + margin;
-        _maxX = Math.Max(_minX, workArea.Right / scale - margin - width);
-        _maxY = Math.Max(_minY, workArea.Bottom / scale - margin - height);
-        X = Math.Clamp(X, _minX, _maxX);
-        Y = Math.Clamp(Y, _minY, _maxY);
+        var next = new List<PetArea>(Math.Max(1, workAreas.Count));
+        for (int i = 0; i < workAreas.Count; i++)
+        {
+            var raw = workAreas[i];
+            var area = new PetArea
+            {
+                Raw = raw,
+                RawLeft = raw.Left / scale,
+                RawTop = raw.Top / scale,
+                RawRight = raw.Right / scale,
+                RawBottom = raw.Bottom / scale,
+            };
+            area.MinX = area.RawLeft + margin;
+            area.MinY = area.RawTop + margin;
+            area.MaxX = Math.Max(area.MinX, area.RawRight - margin - width);
+            area.MaxY = Math.Max(area.MinY, area.RawBottom - margin - height);
+            next.Add(area);
+        }
+        if (next.Count == 0)
+            next.Add(new PetArea
+            {
+                Raw = new DesktopRect(0, 0, 1920, 1080),
+                RawLeft = 0, RawTop = 0, RawRight = 1920, RawBottom = 1080,
+                MinX = margin, MinY = margin, MaxX = Math.Max(margin, 1920 - margin - width), MaxY = Math.Max(margin, 1080 - margin - height),
+            });
+        bool preserve = _areas.Count > 0;
+        double oldX = X, oldY = Y;
+        _areas.Clear();
+        _areas.AddRange(next);
+        _activeArea = Math.Clamp(_activeArea, 0, _areas.Count - 1);
+        if (preserve)
+        {
+            ClampToNearest(oldX, oldY, out double cx, out double cy, out int index);
+            X = cx;
+            Y = cy;
+            _activeArea = index;
+        }
+        else
+        {
+            X = 0;
+            Y = 0;
+            _activeArea = 0;
+        }
     }
 
     public void PlaceAt(double x, double y)
     {
-        X = Math.Clamp(x, _minX, _maxX);
-        Y = Math.Clamp(y, _minY, _maxY);
+        ClampToNearest(x, y, out double cx, out double cy, out int index);
+        X = cx;
+        Y = cy;
+        _activeArea = index;
+    }
+
+    void ClampToNearest(double x, double y, out double resultX, out double resultY, out int index)
+    {
+        resultX = x;
+        resultY = y;
+        index = 0;
+        double best = double.PositiveInfinity;
+        for (int i = 0; i < _areas.Count; i++)
+        {
+            var area = _areas[i];
+            double cx = Math.Clamp(x, area.MinX, area.MaxX);
+            double cy = Math.Clamp(y, area.MinY, area.MaxY);
+            double dx = cx - x, dy = cy - y;
+            double distance = dx * dx + dy * dy;
+            if (distance < best)
+            {
+                best = distance;
+                resultX = cx;
+                resultY = cy;
+                index = i;
+            }
+        }
     }
 
     public void Wake()
@@ -111,7 +225,7 @@ public sealed class DesktopPetRoamer
             _moodTime = Math.Max(_moodTime, 1.5);
     }
 
-    /// <summary>Guesture/poke reaction: a short playful wiggle without losing the current direction.</summary>
+    /// <summary>Gesture/poke reaction: a short playful wiggle without losing the current direction.</summary>
     public void Startle()
     {
         Mood = PluginPetMood.Playful;
@@ -202,14 +316,94 @@ public sealed class DesktopPetRoamer
         _facingLeft = dir < 0;
     }
 
+    int FindHorizontalNeighbor(int fromIndex, bool left)
+    {
+        var from = _areas[fromIndex];
+        int best = -1;
+        double bestOverlap = 0;
+        for (int i = 0; i < _areas.Count; i++)
+        {
+            if (i == fromIndex) continue;
+            var to = _areas[i];
+            bool adjacent = left
+                ? Math.Abs(to.RawRight - from.RawLeft) <= 2.5
+                : Math.Abs(to.RawLeft - from.RawRight) <= 2.5;
+            if (!adjacent) continue;
+            double overlap = Math.Min(from.RawBottom, to.RawBottom) - Math.Max(from.RawTop, to.RawTop);
+            if (overlap > 1 && overlap > bestOverlap)
+            {
+                bestOverlap = overlap;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    int FindVerticalNeighbor(int fromIndex, bool up)
+    {
+        var from = _areas[fromIndex];
+        int best = -1;
+        double bestOverlap = 0;
+        for (int i = 0; i < _areas.Count; i++)
+        {
+            if (i == fromIndex) continue;
+            var to = _areas[i];
+            bool adjacent = up
+                ? Math.Abs(to.RawBottom - from.RawTop) <= 2.5
+                : Math.Abs(to.RawTop - from.RawBottom) <= 2.5;
+            if (!adjacent) continue;
+            double overlap = Math.Min(from.RawRight, to.RawRight) - Math.Max(from.RawLeft, to.RawLeft);
+            if (overlap > 1 && overlap > bestOverlap)
+            {
+                bestOverlap = overlap;
+                best = i;
+            }
+        }
+        return best;
+    }
+
     void Move(double dt)
     {
-        X += Vx * dt;
-        Y += Vy * dt;
-        if (X < _minX) { X = _minX; Vx = Math.Abs(Vx); }
-        else if (X > _maxX) { X = _maxX; Vx = -Math.Abs(Vx); }
-        if (Y < _minY) { Y = _minY; Vy = Math.Abs(Vy); }
-        else if (Y > _maxY) { Y = _maxY; Vy = -Math.Abs(Vy); }
+        if (_areas.Count == 0) return;
+        var area = _areas[_activeArea];
+        double nx = X + Vx * dt;
+        double ny = Y + Vy * dt;
+
+        if (nx < area.MinX || nx > area.MaxX)
+        {
+            bool movingLeft = nx < area.MinX;
+            int neighbor = FindHorizontalNeighbor(_activeArea, movingLeft);
+            if (neighbor >= 0)
+            {
+                var next = _areas[neighbor];
+                X = movingLeft ? next.MaxX : next.MinX;
+                Y = Math.Clamp(ny, next.MinY, next.MaxY);
+                _activeArea = neighbor;
+                if (Math.Abs(Vx) > 0.5) _facingLeft = Vx < 0;
+                return;
+            }
+        }
+        if (ny < area.MinY || ny > area.MaxY)
+        {
+            bool movingUp = ny < area.MinY;
+            int neighbor = FindVerticalNeighbor(_activeArea, movingUp);
+            if (neighbor >= 0)
+            {
+                var next = _areas[neighbor];
+                Y = movingUp ? next.MaxY : next.MinY;
+                X = Math.Clamp(nx, next.MinX, next.MaxX);
+                _activeArea = neighbor;
+                if (Math.Abs(Vx) > 0.5) _facingLeft = Vx < 0;
+                return;
+            }
+        }
+
+        if (nx < area.MinX) { nx = area.MinX; if (Vx < 0) Vx = -Vx; }
+        else if (nx > area.MaxX) { nx = area.MaxX; if (Vx > 0) Vx = -Vx; }
+        if (ny < area.MinY) { ny = area.MinY; if (Vy < 0) Vy = -Vy; }
+        else if (ny > area.MaxY) { ny = area.MaxY; if (Vy > 0) Vy = -Vy; }
+        X = nx;
+        Y = ny;
         if (Math.Abs(Vx) > 0.5) _facingLeft = Vx < 0;
     }
 }
@@ -369,6 +563,10 @@ public sealed class PluginPetHost : IPluginPetHost
     const int SmCxScreen = 0;
     const int SmCyScreen = 1;
     const int RoamPeriodMs = 16;
+    const uint SwpNoSize = 0x0001;
+    const uint SwpNoZOrder = 0x0004;
+    const uint SwpNoActivate = 0x0010;
+    const uint MonitorInfoPrimary = 0x00000001;
 
     [StructLayout(LayoutKind.Sequential)]
     struct NativeRect
@@ -382,14 +580,39 @@ public sealed class PluginPetHost : IPluginPetHost
         public int X, Y;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    struct MonitorInfo
+    {
+        public int Size;
+        public NativeRect Monitor;
+        public NativeRect Work;
+        public uint Flags;
+    }
+
+    delegate bool MonitorEnumProc(nint hMonitor, nint hdc, ref NativeRect lprcMonitor, nint data);
+
     [DllImport("user32.dll")]
     static extern uint GetDpiForSystem();
+    [DllImport("user32.dll")]
+    static extern uint GetDpiForWindow(nint hwnd);
     [DllImport("user32.dll", SetLastError = true)]
     static extern bool SystemParametersInfoW(uint uiAction, uint uiParam, out NativeRect pvParam, uint fWinIni);
     [DllImport("user32.dll")]
     static extern int GetSystemMetrics(int nIndex);
     [DllImport("user32.dll")]
     static extern bool GetCursorPos(out NativePoint point);
+    [DllImport("user32.dll")]
+    static extern bool GetWindowRect(nint hwnd, out NativeRect rect);
+    [DllImport("user32.dll")]
+    static extern bool SetWindowPos(nint hwnd, nint insertAfter, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32.dll")]
+    static extern bool EnumDisplayMonitors(nint hdc, nint clip, MonitorEnumProc proc, nint data);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern bool GetMonitorInfoW(nint monitor, ref MonitorInfo info);
+
+    static readonly MonitorEnumProc s_monitorCallback = MonitorCallback;
+
+    readonly record struct PetLayout(DesktopRect[] Areas, double Scale, double Width, double Height, double Margin, double UnitScale, bool Physical);
 
     readonly AwamStore _store;
     Window? _window;
@@ -405,7 +628,10 @@ public sealed class PluginPetHost : IPluginPetHost
     bool _lastPlaying;
     double _renderX;
     double _renderY;
+    double _unitScale = 1.0;
+    int _lastRoamArea;
     int _lastLean;
+    PetLayout _dragLayout;
 
     public PluginPetHost(AwamStore store) => _store = store;
 
@@ -426,11 +652,15 @@ public sealed class PluginPetHost : IPluginPetHost
         RunOnUi(() =>
         {
             if (_closed || _window is not { } window || !_shown) return;
-            var point = ResolvePosition();
-            window.Position = point;
-            _roamer = new DesktopPetRoamer(GetWorkArea(), GetDpiScale(), PetWidth, PetHeight, point.X, point.Y);
+            var layout = CaptureLayout();
+            var point = PluginPetPlacement.Resolve(layout.Areas, layout.Scale, double.NaN, double.NaN,
+                layout.Width, layout.Height, layout.Margin);
+            SetWindowOrigin(point);
+            _roamer = new DesktopPetRoamer(layout.Areas, layout.Scale, layout.Width, layout.Height, point.X, point.Y);
             _renderX = point.X;
             _renderY = point.Y;
+            _unitScale = layout.UnitScale;
+            _lastRoamArea = _roamer.AreaIndex;
             _lastLean = 0;
             _store.SetPluginPetLean(0);
             _lastTickMs = Environment.TickCount64;
@@ -461,15 +691,19 @@ public sealed class PluginPetHost : IPluginPetHost
         if (_window is not { } window || window.IsClosed) return;
         if (!_shown)
         {
-            var point = ResolvePosition();
-            _roamer = new DesktopPetRoamer(GetWorkArea(), GetDpiScale(), PetWidth, PetHeight, point.X, point.Y);
+            var layout = CaptureLayout();
+            var point = PluginPetPlacement.Resolve(layout.Areas, layout.Scale, _store.PluginPetX, _store.PluginPetY,
+                layout.Width, layout.Height, layout.Margin);
+            _roamer = new DesktopPetRoamer(layout.Areas, layout.Scale, layout.Width, layout.Height, point.X, point.Y);
             _renderX = point.X;
             _renderY = point.Y;
+            _unitScale = layout.UnitScale;
+            _lastRoamArea = _roamer.AreaIndex;
             _lastLean = 0;
-            window.Position = point;
+            window.Position = ToInitialShowPosition(point, layout);
             window.Show();
             _shown = true;
-            window.Position = point;
+            SetWindowOrigin(point);
             _lastTickMs = Environment.TickCount64;
             _resumeAtMs = _lastTickMs + 800;
             _boundsTicks = 0;
@@ -499,7 +733,7 @@ public sealed class PluginPetHost : IPluginPetHost
     {
         var window = new Window(new WindowOptions
         {
-            Title = "Awam · 大肥鱼看板娘",
+            Title = "Awam ? ??????",
             Size = new Size((float)PetWidth, (float)PetHeight),
             Resizable = false,
             Decorations = WindowDecorations.None,
@@ -529,8 +763,33 @@ public sealed class PluginPetHost : IPluginPetHost
         _store.SetPluginPetMotion(PluginPetViewKind.Front, false);
     }
 
-    Point ResolvePosition() => PluginPetPlacement.Resolve(
-        GetWorkArea(), GetDpiScale(), _store.PluginPetX, _store.PluginPetY, PetWidth, PetHeight);
+    Point ToInitialShowPosition(Point point, in PetLayout layout)
+    {
+        if (!OperatingSystem.IsWindows()) return point;
+        double systemScale = layout.UnitScale > 0 ? layout.UnitScale : GetDpiScale();
+        return new Point((float)(point.X / systemScale), (float)(point.Y / systemScale));
+    }
+
+    PetLayout CaptureLayout()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            double scale = GetWindowScaleForLayout(out _);
+            if (!(scale > 0) || double.IsInfinity(scale)) scale = 1.0;
+            return new PetLayout(GetPhysicalWorkAreas(), 1.0,
+                PetWidth * scale, PetHeight * scale, PluginPetPlacement.DefaultMargin * scale, scale, true);
+        }
+        double dpi = GetDpiScale();
+        if (!(dpi > 0) || double.IsInfinity(dpi)) dpi = 1.0;
+        return new PetLayout(new[] { GetWorkArea() }, dpi, PetWidth, PetHeight, PluginPetPlacement.DefaultMargin, 1.0, false);
+    }
+
+    Point ResolvePosition()
+    {
+        var layout = CaptureLayout();
+        return PluginPetPlacement.Resolve(layout.Areas, layout.Scale, _store.PluginPetX, _store.PluginPetY,
+            layout.Width, layout.Height, layout.Margin);
+    }
 
     void StartRoaming()
     {
@@ -564,7 +823,7 @@ public sealed class PluginPetHost : IPluginPetHost
     void TickRoam()
     {
         Interlocked.Exchange(ref _roamPending, 0);
-        if (_closed || !_shown || _userDragging || _roamer is not { } roamer || _window is not { IsClosed: false } window)
+        if (_closed || !_shown || _userDragging || _roamer is not { } roamer || _window is not { IsClosed: false })
             return;
         long now = Environment.TickCount64;
         double dt = (now - _lastTickMs) / 1000.0;
@@ -572,30 +831,45 @@ public sealed class PluginPetHost : IPluginPetHost
         if (now < _resumeAtMs) return;
         if (_store.PluginAnalysisBusy.Peek())
         {
-            // Stand still and play the "thinking" animation while background analysis is running.
             _lastPlaying = false;
             _store.SetPluginPetMotion(PluginPetViewKind.Front, false, PluginPetMood.Idle);
             UpdateCursorLean(roamer);
             return;
         }
         if (dt <= 0 || dt > 0.5) dt = RoamPeriodMs / 1000.0;
-        if ((++_boundsTicks % 60) == 0)
-            roamer.SetBounds(GetWorkArea(), GetDpiScale(), PetWidth, PetHeight);
+
+        double currentScale = OperatingSystem.IsWindows() ? GetWindowScaleForLayout(out _) : 1.0;
+        bool scaleChanged = Math.Abs(currentScale - _unitScale) > 0.001;
+        if (scaleChanged || (++_boundsTicks % 60) == 0)
+        {
+            var layout = CaptureLayout();
+            _unitScale = layout.UnitScale;
+            roamer.SetBounds(layout.Areas, layout.Scale, layout.Width, layout.Height, layout.Margin);
+            if (scaleChanged && OperatingSystem.IsWindows() && TryGetWindowRectPhysical(out var actual))
+            {
+                roamer.PlaceAt(actual.Left, actual.Top);
+                _renderX = roamer.X;
+                _renderY = roamer.Y;
+                _lastRoamArea = roamer.AreaIndex;
+            }
+        }
+
         roamer.Step(dt);
-        // Ease the rendered window toward the logical roamer position so bounces and mood changes
-        // stay fluid instead of snapping frame-to-frame at the 16 ms timer cadence.
         double follow = 1.0 - Math.Exp(-dt * 22.0);
-        if (Math.Abs(roamer.X - _renderX) + Math.Abs(roamer.Y - _renderY) > 400)
+        double snapThreshold = 400.0 * Math.Max(0.5, _unitScale);
+        if (roamer.AreaIndex != _lastRoamArea ||
+            Math.Abs(roamer.X - _renderX) + Math.Abs(roamer.Y - _renderY) > snapThreshold)
         {
             _renderX = roamer.X;
             _renderY = roamer.Y;
+            _lastRoamArea = roamer.AreaIndex;
         }
         else
         {
             _renderX += (roamer.X - _renderX) * follow;
             _renderY += (roamer.Y - _renderY) * follow;
         }
-        try { window.Position = new Point((float)_renderX, (float)_renderY); } catch { }
+        SetWindowOrigin(new Point((float)_renderX, (float)_renderY));
         UpdateCursorLean(roamer);
         bool playing = roamer.Mood == PluginPetMood.Playful;
         _store.SetPluginPetMotion(roamer.View, playing, roamer.Mood);
@@ -610,17 +884,33 @@ public sealed class PluginPetHost : IPluginPetHost
         {
             if (GetCursorPos(out var cursor))
             {
-                double scale = GetDpiScale();
-                if (!(scale > 0)) scale = 1.0;
-                double cx = roamer.X + PetWidth * 0.5;
-                double cy = roamer.Y + PetHeight * 0.55;
-                double dx = cursor.X / scale - cx;
-                double dy = cursor.Y / scale - cy;
-                double distance = Math.Sqrt(dx * dx + dy * dy);
-                if (distance > 48 && distance < 480)
+                double cursorX, cursorY;
+                double factor;
+                if (OperatingSystem.IsWindows())
                 {
-                    if (dx < -36) lean = -1;
-                    else if (dx > 36) lean = 1;
+                    factor = Math.Max(0.5, _unitScale);
+                    cursorX = cursor.X;
+                    cursorY = cursor.Y;
+                }
+                else
+                {
+                    double s = GetDpiScale();
+                    if (!(s > 0)) s = 1.0;
+                    factor = 1.0;
+                    cursorX = cursor.X / s;
+                    cursorY = cursor.Y / s;
+                }
+                double petW = OperatingSystem.IsWindows() ? PetWidth * factor : PetWidth;
+                double petH = OperatingSystem.IsWindows() ? PetHeight * factor : PetHeight;
+                double cx = roamer.X + petW * 0.5;
+                double cy = roamer.Y + petH * 0.55;
+                double dx = cursorX - cx;
+                double dy = cursorY - cy;
+                double distance = Math.Sqrt(dx * dx + dy * dy);
+                if (distance > 48 * factor && distance < 480 * factor)
+                {
+                    if (dx < -36 * factor) lean = -1;
+                    else if (dx > 36 * factor) lean = 1;
                 }
             }
         }
@@ -630,29 +920,79 @@ public sealed class PluginPetHost : IPluginPetHost
         _store.SetPluginPetLean(lean);
     }
 
+    internal bool UsesPhysicalCoordinates => OperatingSystem.IsWindows();
+
+    internal bool TryGetPointerScreen(out Point point)
+    {
+        point = default;
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                if (GetCursorPos(out var cursor))
+                {
+                    point = new Point(cursor.X, cursor.Y);
+                    return true;
+                }
+            }
+            catch { }
+        }
+        return false;
+    }
+
+    internal Point GetWindowOrigin()
+    {
+        if (OperatingSystem.IsWindows() && TryGetWindowRectPhysical(out var rect))
+            return new Point(rect.Left, rect.Top);
+        return _window?.Position ?? default;
+    }
+
+    internal Point ClampDragOrigin(Point origin)
+    {
+        var layout = _userDragging ? _dragLayout : CaptureLayout();
+        return PluginPetPlacement.Resolve(layout.Areas, layout.Scale, origin.X, origin.Y,
+            layout.Width, layout.Height, margin: 0);
+    }
+
+    internal void MoveWindowOrigin(Point origin)
+    {
+        var clamped = ClampDragOrigin(origin);
+        _renderX = clamped.X;
+        _renderY = clamped.Y;
+        SetWindowOrigin(clamped);
+    }
+
     internal void BeginUserPointer()
     {
         _userDragging = true;
+        _dragLayout = CaptureLayout();
         _resumeAtMs = Environment.TickCount64 + 60_000;
     }
 
     internal void EndUserPointer(bool moved, Point position, double releaseVx = 0, double releaseVy = 0)
     {
+        var layout = _userDragging ? _dragLayout : CaptureLayout();
         _userDragging = false;
         long now = Environment.TickCount64;
         _lastTickMs = now;
         if (moved)
         {
-            _renderX = position.X;
-            _renderY = position.Y;
+            var clamped = PluginPetPlacement.Resolve(layout.Areas, layout.Scale, position.X, position.Y,
+                layout.Width, layout.Height, layout.Margin);
+            _renderX = clamped.X;
+            _renderY = clamped.Y;
             _lastLean = 0;
             _store.SetPluginPetLean(0);
+            SetWindowOrigin(clamped);
             if (_roamer is { } roamer)
             {
-                roamer.PlaceAt(position.X, position.Y);
+                roamer.SetBounds(layout.Areas, layout.Scale, layout.Width, layout.Height, layout.Margin);
+                roamer.PlaceAt(clamped.X, clamped.Y);
                 roamer.Throw(releaseVx, releaseVy);
+                _lastRoamArea = roamer.AreaIndex;
             }
-            _store.SavePluginPetPosition(position.X, position.Y);
+            _unitScale = layout.UnitScale;
+            _store.SavePluginPetPosition(clamped.X, clamped.Y);
             _resumeAtMs = now + 250;
             _lastPlaying = false;
         }
@@ -662,6 +1002,42 @@ public sealed class PluginPetHost : IPluginPetHost
             _lastPlaying = true;
             _resumeAtMs = now + 1400;
         }
+    }
+
+    bool TryGetHwnd(out nint hwnd)
+    {
+        hwnd = 0;
+        if (!OperatingSystem.IsWindows() || _window is null) return false;
+        var handle = _window.TryGetPlatformHandle();
+        if (handle.HasValue && handle.Value.IsValid)
+        {
+            hwnd = handle.Value.Handle;
+            return hwnd != 0;
+        }
+        return false;
+    }
+
+    bool TryGetWindowRectPhysical(out NativeRect rect)
+    {
+        rect = default;
+        return TryGetHwnd(out nint hwnd) && GetWindowRect(hwnd, out rect) &&
+               rect.Right > rect.Left && rect.Bottom > rect.Top;
+    }
+
+    void SetWindowOrigin(Point origin)
+    {
+        if (_window is not { IsClosed: false } window) return;
+        if (OperatingSystem.IsWindows() && TryGetHwnd(out nint hwnd))
+        {
+            try
+            {
+                _ = SetWindowPos(hwnd, 0, (int)Math.Round(origin.X), (int)Math.Round(origin.Y), 0, 0,
+                    SwpNoSize | SwpNoZOrder | SwpNoActivate);
+                return;
+            }
+            catch { }
+        }
+        try { window.Position = origin; } catch { }
     }
 
     void RunOnUi(Action action)
@@ -684,6 +1060,69 @@ public sealed class PluginPetHost : IPluginPetHost
             return dpi >= 72 ? dpi / 96.0 : 1.0;
         }
         catch { return 1.0; }
+    }
+
+    double GetWindowScaleForLayout(out nint hwnd)
+    {
+        hwnd = 0;
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                if (TryGetHwnd(out hwnd))
+                {
+                    uint dpi = GetDpiForWindow(hwnd);
+                    if (dpi >= 72) return dpi / 96.0;
+                }
+                uint sysDpi = GetDpiForSystem();
+                if (sysDpi >= 72) return sysDpi / 96.0;
+            }
+            catch { }
+        }
+        return 1.0;
+    }
+
+    static bool MonitorCallback(nint monitor, nint hdc, ref NativeRect lprcMonitor, nint data)
+    {
+        try
+        {
+            if (GCHandle.FromIntPtr(data).Target is not List<(DesktopRect Rect, bool Primary)> list) return true;
+            var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+            if (!GetMonitorInfoW(monitor, ref info)) return true;
+            if (info.Work.Right <= info.Work.Left || info.Work.Bottom <= info.Work.Top) return true;
+            list.Add((new DesktopRect(info.Work.Left, info.Work.Top, info.Work.Right, info.Work.Bottom),
+                (info.Flags & MonitorInfoPrimary) != 0));
+        }
+        catch { }
+        return true;
+    }
+
+    static DesktopRect[] GetPhysicalWorkAreas()
+    {
+        var found = new List<(DesktopRect Rect, bool Primary)>(4);
+        if (OperatingSystem.IsWindows())
+        {
+            GCHandle handle = default;
+            try
+            {
+                handle = GCHandle.Alloc(found);
+                EnumDisplayMonitors(0, 0, s_monitorCallback, GCHandle.ToIntPtr(handle));
+            }
+            catch { }
+            finally
+            {
+                if (handle.IsAllocated) handle.Free();
+            }
+        }
+        if (found.Count == 0)
+        {
+            var primary = GetWorkArea();
+            found.Add((primary, true));
+        }
+        found.Sort(static (a, b) => b.Primary.CompareTo(a.Primary));
+        var result = new DesktopRect[found.Count];
+        for (int i = 0; i < found.Count; i++) result[i] = found[i].Rect;
+        return result;
     }
 
     static DesktopRect GetWorkArea()
@@ -715,8 +1154,11 @@ public sealed partial class PluginPetView : Component
     bool _dragMoved;
     Point _dragStartPointer;
     Point _dragStartWindow;
+    Point _dragGrabPhysical;
     double _dragVx;
     double _dragVy;
+    float _dragStartScreenX;
+    float _dragStartScreenY;
     float _dragLastScreenX;
     float _dragLastScreenY;
     long _dragLastMoveMs;
@@ -957,19 +1399,49 @@ public sealed partial class PluginPetView : Component
                 if (_window is not null)
                 {
                     _dragStartWindow = _window.Position;
-                    // Track the pointer in screen space (window origin + local point) so moving the window
-                    // never feeds back into the next local PointerMove coordinate and causes jitter.
-                    _dragLastScreenX = _dragStartWindow.X + _dragStartPointer.X;
-                    _dragLastScreenY = _dragStartWindow.Y + _dragStartPointer.Y;
+                    var cursorPhysical = default(Point);
+                    bool physicalPointer = _host is { UsesPhysicalCoordinates: true } &&
+                        _host.TryGetPointerScreen(out cursorPhysical);
+                    if (physicalPointer && _host is not null)
+                    {
+                        var origin = _host.GetWindowOrigin();
+                        _dragGrabPhysical = new Point(cursorPhysical.X - origin.X, cursorPhysical.Y - origin.Y);
+                        _dragLastScreenX = cursorPhysical.X;
+                        _dragLastScreenY = cursorPhysical.Y;
+                    }
+                    else
+                    {
+                        // Track the pointer in screen space (window origin + local point) so moving the window
+                        // never feeds back into the next local PointerMove coordinate and causes jitter.
+                        _dragLastScreenX = _dragStartWindow.X + _dragStartPointer.X;
+                        _dragLastScreenY = _dragStartWindow.Y + _dragStartPointer.Y;
+                    }
+                    _dragStartScreenX = _dragLastScreenX;
+                    _dragStartScreenY = _dragLastScreenY;
+                    e.CurrentTarget?.SetPointerCapture(e.PointerId);
                     _host?.BeginUserPointer();
                 }
             },
             OnPointerMove = e =>
             {
                 if (!_pointerDown || _window is null) return;
-                Point currentWindow = _window.Position;
-                float screenX = currentWindow.X + e.Position.X;
-                float screenY = currentWindow.Y + e.Position.Y;
+                var cursor = default(Point);
+                bool physical = _host is { UsesPhysicalCoordinates: true } && _host.TryGetPointerScreen(out cursor);
+                Point target;
+                float screenX, screenY;
+                if (physical)
+                {
+                    screenX = cursor.X;
+                    screenY = cursor.Y;
+                    target = new Point(cursor.X - _dragGrabPhysical.X, cursor.Y - _dragGrabPhysical.Y);
+                }
+                else
+                {
+                    Point currentWindow = _window.Position;
+                    screenX = currentWindow.X + e.Position.X;
+                    screenY = currentWindow.Y + e.Position.Y;
+                    target = ComputeDragWindowPosition(currentWindow, e.Position, _dragStartPointer);
+                }
                 long now = Environment.TickCount64;
                 long elapsed = now - _dragLastMoveMs;
                 float moveX = screenX - _dragLastScreenX;
@@ -982,11 +1454,8 @@ public sealed partial class PluginPetView : Component
                 }
                 _dragLastScreenX = screenX;
                 _dragLastScreenY = screenY;
-                // Grab-offset target: current window origin + (local pointer - local grab point).
-                // Because local coordinates are relative to the already-moved window, applying the delta
-                // to the current origin is stable; using the original origin here would oscillate.
-                float dx = e.Position.X - _dragStartPointer.X;
-                float dy = e.Position.Y - _dragStartPointer.Y;
+                float dx = physical ? screenX - _dragStartScreenX : e.Position.X - _dragStartPointer.X;
+                float dy = physical ? screenY - _dragStartScreenY : e.Position.Y - _dragStartPointer.Y;
                 if (!_dragMoved && (Math.Abs(dx) > 4 || Math.Abs(dy) > 4))
                 {
                     _dragMoved = true;
@@ -994,23 +1463,41 @@ public sealed partial class PluginPetView : Component
                 }
                 if (_dragMoved)
                 {
-                    try { _window.Position = ComputeDragWindowPosition(currentWindow, e.Position, _dragStartPointer); } catch { }
+                    if (physical && _host is not null) _host.MoveWindowOrigin(target);
+                    else
+                    {
+                        try { _window.Position = target; } catch { }
+                    }
                 }
             },
             OnPointerUp = e =>
             {
                 if (!_pointerDown) return;
                 _pointerDown = false;
+                try { e.CurrentTarget?.ReleasePointerCapture(e.PointerId); } catch { }
                 _store.SetPluginPetDragging(false);
                 if (_window is not null && _dragMoved)
                 {
                     // Only throw when motion was recent; stopping before release should simply drop in place.
                     bool recent = Environment.TickCount64 - _dragLastMoveMs < 140;
-                    _host?.EndUserPointer(true, _window.Position, recent ? _dragVx : 0, recent ? _dragVy : 0);
+                    bool physical = _host is { UsesPhysicalCoordinates: true };
+                    Point position = physical && _host is not null ? _host.GetWindowOrigin() : _window.Position;
+                    _host?.EndUserPointer(true, position, recent ? _dragVx : 0, recent ? _dragVy : 0);
                     return;
                 }
                 _host?.EndUserPointer(false, default);
                 _store.PokePluginPet();
+            },
+            OnPointerCancel = e =>
+            {
+                if (!_pointerDown) return;
+                _pointerDown = false;
+                bool moved = _dragMoved;
+                _dragMoved = false;
+                try { e.CurrentTarget?.ReleasePointerCapture(e.PointerId); } catch { }
+                _store.SetPluginPetDragging(false);
+                Point position = _host is { UsesPhysicalCoordinates: true } ? _host.GetWindowOrigin() : (_window?.Position ?? default);
+                _host?.EndUserPointer(moved, moved ? position : default);
             },
             Children =
             [
