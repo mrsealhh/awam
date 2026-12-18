@@ -308,7 +308,7 @@ public sealed partial class NavView : Component
         children.Add(favButton);
         bool onPlugins = current == AwamPage.Plugins;
         bool pluginModeOn = store.PluginModeEnabled.Value;
-        children.Add(Ui.IconButton("nav-plugins", UiIcons.Plugin, pluginModeOn ? Loc.T("插件与扩展 · 已启用") : Loc.T("插件与扩展"),
+        children.Add(Ui.IconButton("nav-plugins", UiIcons.Plugin, pluginModeOn ? Loc.T("配件与扩展 · 已启用") : Loc.T("配件与扩展"),
             _ => store.Navigate(AwamPage.Plugins),
             (onPlugins ? "nav-icon is-active" : "nav-icon") + (pluginModeOn ? " has-plugin" : ""), size: "15px"));
         children.Add(Ui.IconButton("more-menu", UiIcons.Ellipsis, hasUpdate ? Loc.T("更多 · 有可用更新") : Loc.T("更多"), _ => store.ToggleMenu(AwamStore.MoreMenuId),
@@ -391,7 +391,7 @@ public sealed partial class HeaderMenuOverlay : Component
                 _ => "简体中文",
             };
             items.Add(Item("open-settings", Loc.T("设置"), UiIcons.Settings, () => store.Navigate(AwamPage.Settings)));
-            items.Add(Item("open-plugins", Loc.T("插件与扩展"), UiIcons.Plugin, () => store.Navigate(AwamPage.Plugins),
+            items.Add(Item("open-plugins", Loc.T("配件与扩展"), UiIcons.Plugin, () => store.Navigate(AwamPage.Plugins),
                 hint: store.PluginModeEnabled.Value ? Loc.T("已启用") : null));
             items.Add(Item("lang-switch", Loc.T("语言"), UiIcons.Globe, () => store.CycleLanguage(), hint: language));
             items.Add(Item("toggle-theme", Loc.T("外观"), store.IsLight.Value ? UiIcons.Sun : UiIcons.Moon, () => store.ToggleTheme(),

@@ -717,9 +717,19 @@ public sealed partial class PluginPetView : Component
     Point _dragStartWindow;
     double _dragVx;
     double _dragVy;
-    float _dragLastX;
-    float _dragLastY;
+    float _dragLastScreenX;
+    float _dragLastScreenY;
     long _dragLastMoveMs;
+
+    /// <summary>
+    /// Computes the next window origin from the current origin, the pointer's window-local position,
+    /// and the local grab offset captured at pointer-down. Because local coordinates are always
+    /// relative to the already-moved window, applying the grab delta to the current origin is stable;
+    /// applying it to the original origin would make a stationary pointer oscillate every frame.
+    /// </summary>
+    internal static Point ComputeDragWindowPosition(Point currentWindowPosition, Point localPointer, Point grabOffset) =>
+        new(currentWindowPosition.X + localPointer.X - grabOffset.X,
+            currentWindowPosition.Y + localPointer.Y - grabOffset.Y);
 
     public PluginPetView(AwamStore store, PluginPetHost? host = null, Window? window = null)
     {
@@ -747,10 +757,13 @@ public sealed partial class PluginPetView : Component
         bool poked = reaction is not null;
         string speech = _store.PluginPetSpeech.Value ?? Loc.T("主人好～我会在桌面自由游动，点我就能打开主页面，点气泡查看分析报告哦～");
         string busyText = Loc.T("后台分析中…");
-        string bubbleHint = busy ? Loc.T("后台静默分析中") : unread ? Loc.T("NEW · 点击查看分析") : Loc.T("点击气泡打开插件页");
+        string bubbleHint = busy ? Loc.T("后台静默分析中") : unread ? Loc.T("NEW · 点击查看分析") : Loc.T("点击气泡打开配件页");
         var clip = PluginPetAnims.ResolveClip(dragging, poked, busy, playing, mood, pose);
-        var artSource = PluginPetAnims.Source(clip);
-        bool mirrored = PluginPetAnims.IsMirrored(clip, pose);
+        string customPath = _store.PluginPetCustomPath.Value;
+        var customSource = PluginPetCustomPets.Source(clip, customPath);
+        bool usingCustom = customSource is not null;
+        var artSource = customSource ?? PluginPetAnims.Source(clip);
+        bool mirrored = !usingCustom && PluginPetAnims.IsMirrored(clip, pose);
         bool walking = !poked && !playing && !busy && mood == PluginPetMood.Swim;
         string motionClass = poked ? " is-poked" : playing ? " is-playing" : walking ? " is-walking" : " is-idle";
         bool showUnreadBadge = unread && !showBubble;
@@ -909,7 +922,7 @@ public sealed partial class PluginPetView : Component
                     MenuItem("plugin-pet-menu-dismiss", Loc.T("本次退出"), UiIcons.Close, () => _store.DismissPluginPetForSession()),
                     MenuItem("plugin-pet-menu-close", Loc.T("关闭桌宠"), UiIcons.Power, () => _store.ClosePluginPetFromMenu(), " danger"),
                     new Div { Class = (ClassValue)"plugin-pet-menu-sep" },
-                    MenuItem("plugin-pet-menu-plugins", Loc.T("插件设置"), UiIcons.Settings, () => _store.OpenPluginSettingsFromPetMenu()),
+                    MenuItem("plugin-pet-menu-plugins", Loc.T("配件设置"), UiIcons.Settings, () => _store.OpenPluginSettingsFromPetMenu()),
                 ],
             });
         }
@@ -938,32 +951,40 @@ public sealed partial class PluginPetView : Component
                 _pointerDown = true;
                 _dragMoved = false;
                 _dragStartPointer = e.Position;
-                _dragLastX = e.Position.X;
-                _dragLastY = e.Position.Y;
                 _dragVx = 0;
                 _dragVy = 0;
                 _dragLastMoveMs = Environment.TickCount64;
                 if (_window is not null)
                 {
                     _dragStartWindow = _window.Position;
+                    // Track the pointer in screen space (window origin + local point) so moving the window
+                    // never feeds back into the next local PointerMove coordinate and causes jitter.
+                    _dragLastScreenX = _dragStartWindow.X + _dragStartPointer.X;
+                    _dragLastScreenY = _dragStartWindow.Y + _dragStartPointer.Y;
                     _host?.BeginUserPointer();
                 }
             },
             OnPointerMove = e =>
             {
                 if (!_pointerDown || _window is null) return;
+                Point currentWindow = _window.Position;
+                float screenX = currentWindow.X + e.Position.X;
+                float screenY = currentWindow.Y + e.Position.Y;
                 long now = Environment.TickCount64;
                 long elapsed = now - _dragLastMoveMs;
-                float moveX = e.Position.X - _dragLastX;
-                float moveY = e.Position.Y - _dragLastY;
+                float moveX = screenX - _dragLastScreenX;
+                float moveY = screenY - _dragLastScreenY;
                 if (elapsed > 0 && elapsed < 200 && (Math.Abs(moveX) > 0.01 || Math.Abs(moveY) > 0.01))
                 {
                     _dragVx = _dragVx * 0.45 + (moveX / (elapsed / 1000.0)) * 0.55;
                     _dragVy = _dragVy * 0.45 + (moveY / (elapsed / 1000.0)) * 0.55;
-                    _dragLastX = e.Position.X;
-                    _dragLastY = e.Position.Y;
                     _dragLastMoveMs = now;
                 }
+                _dragLastScreenX = screenX;
+                _dragLastScreenY = screenY;
+                // Grab-offset target: current window origin + (local pointer - local grab point).
+                // Because local coordinates are relative to the already-moved window, applying the delta
+                // to the current origin is stable; using the original origin here would oscillate.
                 float dx = e.Position.X - _dragStartPointer.X;
                 float dy = e.Position.Y - _dragStartPointer.Y;
                 if (!_dragMoved && (Math.Abs(dx) > 4 || Math.Abs(dy) > 4))
@@ -973,7 +994,7 @@ public sealed partial class PluginPetView : Component
                 }
                 if (_dragMoved)
                 {
-                    try { _window.Position = new Point(_dragStartWindow.X + dx, _dragStartWindow.Y + dy); } catch { }
+                    try { _window.Position = ComputeDragWindowPosition(currentWindow, e.Position, _dragStartPointer); } catch { }
                 }
             },
             OnPointerUp = e =>

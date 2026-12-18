@@ -46,6 +46,7 @@ public sealed class UserPreferences
     public double PluginPetX { get; set; } = double.NaN;
     public double PluginPetY { get; set; } = double.NaN;
     public double PluginThemeBackgroundOpacity { get; set; } = PluginAiConfig.DefaultBackgroundOpacity;
+    public string PluginPetCustomPath { get; set; } = string.Empty;
     public List<ProcessRule> Rules { get; } = new();
     /// <summary>Normalized executable image keys (e.g. <c>chrome.exe</c>) watched on the My Favorites page.</summary>
     public List<string> Favorites { get; } = new();
@@ -121,6 +122,9 @@ public sealed class UserPreferences
                         case "pluginBgOpacity" when double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var pluginBgOpacity) && double.IsFinite(pluginBgOpacity):
                             prefs.PluginThemeBackgroundOpacity = Math.Clamp(pluginBgOpacity, 0.05, 1.0);
                             break;
+                        case "pluginPetCustom":
+                            prefs.PluginPetCustomPath = value;
+                            break;
                         case "autoUpdate" when bool.TryParse(value, out var auto): prefs.AutoUpdate = auto; break;
                         case "allowPrerelease" when bool.TryParse(value, out var pre): prefs.AllowPrerelease = pre; break;
                         case "backgroundLowPower" when bool.TryParse(value, out var lowPower): prefs.BackgroundLowPower = lowPower; break;
@@ -182,6 +186,7 @@ public sealed class UserPreferences
                 "pluginPetX=" + (double.IsFinite(PluginPetX) ? PluginPetX.ToString("0.###", CultureInfo.InvariantCulture) : ""),
                 "pluginPetY=" + (double.IsFinite(PluginPetY) ? PluginPetY.ToString("0.###", CultureInfo.InvariantCulture) : ""),
                 "pluginBgOpacity=" + PluginThemeBackgroundOpacity.ToString("0.###", CultureInfo.InvariantCulture),
+                "pluginPetCustom=" + PluginPetCustomPath.Replace('\r', ' ').Replace('\n', ' '),
                 "reduceMotion=" + (ReduceMotion ? "true" : "false"),
                 "autoUpdate=" + (AutoUpdate ? "true" : "false"),
                 "allowPrerelease=" + (AllowPrerelease ? "true" : "false"),

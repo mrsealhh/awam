@@ -4,7 +4,7 @@ namespace Awam.Core;
 
 public static partial class Localizer
 {
-    // Plugin mode exploration strings (plugin 1 mascot/AI threshold analysis, plugin 2 theme background opacity).
+    // Add-on mode exploration strings (add-on 1 mascot/AI threshold analysis, add-on 2 theme background opacity).
     static partial void AddPluginStrings()
     {
         Add("AI 返回不是有效 JSON：{0}", "AI response is not valid JSON: {0}", "AI 응답이 올바른 JSON이 아닙니다: {0}");
@@ -19,7 +19,7 @@ public static partial class Localizer
         Add("AI 接口地址必须是 http 或 https 的完整 URL。", "The AI endpoint must be a full http or https URL.", "AI 엔드포인트는 http 또는 https 전체 URL이어야 합니다.");
         Add("AI 接口返回 HTTP {0}：{1}", "AI endpoint returned HTTP {0}: {1}", "AI 엔드포인트가 HTTP {0}을(를) 반환했습니다: {1}");
         Add("AI 配置不可用：{0}", "AI configuration unavailable: {0}", "AI 구성을 사용할 수 없습니다: {0}");
-        Add("AI 配置尚未填写完整，可点击气泡打开插件页完成配置。", "AI configuration is incomplete. Click the speech bubble to finish setting it up on the Plugins page.", "AI 구성이 완전하지 않습니다. 말풍선을 클릭해 플러그인 페이지에서 설정을 완료하세요.");
+        Add("AI 配置尚未填写完整，可点击气泡打开配件页完成配置。", "AI configuration is incomplete. Click the speech bubble to finish setting it up on the Add-ons page.", "AI 구성이 완전하지 않습니다. 말풍선을 클릭해 추가 기능 페이지에서 설정을 완료하세요.");
         Add("AI 配置无效。", "Invalid AI configuration.", "AI 구성이 유효하지 않습니다.");
         Add("AI 配置无效：{0}", "Invalid AI configuration: {0}", "AI 구성이 유효하지 않습니다: {0}");
         Add("AI 配置已保存：性能指标超过阈值时将后台静默分析并通知主人。", "AI configuration saved. When a metric crosses its threshold, Awam analyzes silently in the background and notifies you.", "AI 구성이 저장되었습니다. 지표가 임계값을 넘으면 백그라운드에서 조용히 분석하고 알려 드립니다.");
@@ -33,29 +33,29 @@ public static partial class Localizer
         Add("按住我拖动位置 · 点击气泡查看", "Drag me to move · click the bubble to view", "끌어서 이동 · 말풍선을 클릭해 보기");
         Add("保存 AI 配置", "Save AI configuration", "AI 구성 저장");
         Add("背景不透明度", "Background opacity", "배경 불투명도");
-        Add("背景风格与本地图片沿用“设置 → 磨砂玻璃与背景”中的选项；该插件不会改变卡片不透明度。", "Background style and local images follow the options in Settings → Frosted glass & background; this plugin does not change card opacity.", "배경 스타일과 로컬 이미지는 설정 → 프로스트 글래스 및 배경의 옵션을 따르며 이 플러그인은 카드 불투명도를 변경하지 않습니다.");
-        Add("插件 1 · 个人任务看板娘桌宠", "Plugin 1 · Personal task mascot desktop pet", "플러그인 1 · 개인 작업 마스코트 데스크톱 펫");
-        Add("插件 2 · 自定义主题背景透明度", "Plugin 2 · Custom theme background opacity", "플러그인 2 · 사용자 지정 테마 배경 불투명도");
-        Add("插件模式", "Plugin mode", "플러그인 모드");
-        Add("插件模式是隔离的路线探索功能，默认关闭。启用前会再次提示可能存在的性能损耗；所有插件都需要先启用插件模式才会运行，且可单独开关。", "Plugin mode is an isolated route-exploration feature, off by default. Enabling it warns about possible performance overhead first; every plugin requires plugin mode and has its own switch.", "플러그인 모드는 기본적으로 꺼져 있는 격리된 탐색 기능입니다. 활성화 전에 성능 저하 가능성을 다시 알려 주며 모든 플러그인은 플러그인 모드가 켜져 있어야 실행되고 개별적으로 켜고 끌 수 있습니다.");
-        Add("插件模式未启用", "Plugin mode is off", "플러그인 모드 꺼짐");
-        Add("插件模式未启用：请先在上方打开插件模式，再启用看板娘桌宠与 AI 分析。", "Plugin mode is off. Enable plugin mode above before enabling the mascot desktop pet and AI analysis.", "플러그인 모드가 꺼져 있습니다. 위에서 플러그인 모드를 먼저 켠 뒤 마스코트 데스크톱 펫과 AI 분석을 활성화하세요.");
-        Add("插件模式未启用：请先在上方打开插件模式，再自定义主题背景透明度。", "Plugin mode is off. Enable plugin mode above before customizing theme background opacity.", "플러그인 모드가 꺼져 있습니다. 위에서 플러그인 모드를 먼저 켠 뒤 테마 배경 불투명도를 설정하세요.");
-        Add("插件模式已关闭，所有插件已暂停。", "Plugin mode disabled; all plugins are paused.", "플러그인 모드를 껐습니다. 모든 플러그인이 일시 중지되었습니다.");
-        Add("插件模式已启用", "Plugin mode enabled", "플러그인 모드 켜짐");
-        Add("插件模式已启用：如出现卡顿或额外资源占用，可随时关闭插件模式。", "Plugin mode enabled. If you notice stutter or extra resource usage, turn plugin mode off at any time.", "플러그인 모드를 활성화했습니다. 끊김이나 추가 리소스 사용이 발생하면 언제든 플러그인 모드를 끌 수 있습니다.");
-        Add("插件模式用于路线探索。启用后，桌面宠物窗口、后台 AI 请求与自定义背景透明层可能带来额外的 CPU、内存、网络或渲染开销；如出现卡顿可随时关闭插件模式，关闭后不会影响原有任务管理器功能。", "Plugin mode is for route exploration. When enabled, the desktop pet window, background AI requests and custom transparent background layer may add CPU, memory, network or rendering overhead; turn plugin mode off if you notice stutter without affecting the original task manager features.", "플러그인 모드는 탐색용 기능입니다. 활성화하면 데스크톱 펫 창, 백그라운드 AI 요청, 사용자 지정 투명 배경 레이어로 인해 CPU, 메모리, 네트워크 또는 렌더링 오버헤드가 생길 수 있습니다. 끊김이 발생하면 플러그인 모드를 끄면 기존 작업 관리자 기능에는 영향이 없습니다.");
-        Add("插件模式用于路线探索：启用后桌面宠物窗口、后台 AI 网络请求以及自定义透明背景层可能带来额外性能损耗。是否仍要启用？", "Plugin mode is for route exploration: enabling it may introduce extra overhead from the desktop pet window, background AI network requests and custom transparent background layers. Enable anyway?", "플러그인 모드는 탐색용 기능입니다. 활성화하면 데스크톱 펫 창, 백그라운드 AI 네트워크 요청 및 사용자 지정 투명 배경 레이어로 인해 추가 성능 저하가 발생할 수 있습니다. 그래도 활성화할까요?");
-        Add("插件与扩展", "Plugins & extensions", "플러그인 및 확장");
-        Add("插件与扩展 · 已启用", "Plugins & extensions · enabled", "플러그인 및 확장 · 활성화됨");
+        Add("背景风格与本地图片沿用“设置 → 磨砂玻璃与背景”中的选项；该配件不会改变卡片不透明度。", "Background style and local images follow the options in Settings → Frosted glass & background; this add-on does not change card opacity.", "배경 스타일과 로컬 이미지는 설정 → 프로스트 글래스 및 배경의 옵션을 따르며 이 추가 기능은 카드 불투명도를 변경하지 않습니다.");
+        Add("配件 1 · 个人任务看板娘桌宠", "Add-on 1 · Personal task mascot desktop pet", "추가 기능 1 · 개인 작업 마스코트 데스크톱 펫");
+        Add("配件 2 · 自定义主题背景透明度", "Add-on 2 · Custom theme background opacity", "추가 기능 2 · 사용자 지정 테마 배경 불투명도");
+        Add("配件模式", "Add-on mode", "추가 기능 모드");
+        Add("配件模式是隔离的路线探索功能，默认关闭。启用前会再次提示可能存在的性能损耗；所有配件都需要先启用配件模式才会运行，且可单独开关。", "Add-on mode is an isolated route-exploration feature, off by default. Enabling it warns about possible performance overhead first; every add-on requires add-on mode and has its own switch.", "추가 기능 모드는 기본적으로 꺼져 있는 격리된 탐색 기능입니다. 활성화 전에 성능 저하 가능성을 다시 알려 주며 모든 추가 기능은 추가 기능 모드가 켜져 있어야 실행되고 개별적으로 켜고 끌 수 있습니다.");
+        Add("配件模式未启用", "Add-on mode is off", "추가 기능 모드 꺼짐");
+        Add("配件模式未启用：请先在上方打开配件模式，再启用看板娘桌宠与 AI 分析。", "Add-on mode is off. Enable add-on mode above before enabling the mascot desktop pet and AI analysis.", "추가 기능 모드가 꺼져 있습니다. 위에서 추가 기능 모드를 먼저 켠 뒤 마스코트 데스크톱 펫과 AI 분석을 활성화하세요.");
+        Add("配件模式未启用：请先在上方打开配件模式，再自定义主题背景透明度。", "Add-on mode is off. Enable add-on mode above before customizing theme background opacity.", "추가 기능 모드가 꺼져 있습니다. 위에서 추가 기능 모드를 먼저 켠 뒤 테마 배경 불투명도를 설정하세요.");
+        Add("配件模式已关闭，所有配件已暂停。", "Add-on mode disabled; all add-ons are paused.", "추가 기능 모드를 껐습니다. 모든 추가 기능이 일시 중지되었습니다.");
+        Add("配件模式已启用", "Add-on mode enabled", "추가 기능 모드 켜짐");
+        Add("配件模式已启用：如出现卡顿或额外资源占用，可随时关闭配件模式。", "Add-on mode enabled. If you notice stutter or extra resource usage, turn add-on mode off at any time.", "추가 기능 모드를 활성화했습니다. 끊김이나 추가 리소스 사용이 발생하면 언제든 추가 기능 모드를 끌 수 있습니다.");
+        Add("配件模式用于路线探索。启用后，桌面宠物窗口、后台 AI 请求与自定义背景透明层可能带来额外的 CPU、内存、网络或渲染开销；如出现卡顿可随时关闭配件模式，关闭后不会影响原有任务管理器功能。", "Add-on mode is for route exploration. When enabled, the desktop pet window, background AI requests and custom transparent background layer may add CPU, memory, network or rendering overhead; turn add-on mode off if you notice stutter without affecting the original task manager features.", "추가 기능 모드는 탐색용 기능입니다. 활성화하면 데스크톱 펫 창, 백그라운드 AI 요청, 사용자 지정 투명 배경 레이어로 인해 CPU, 메모리, 네트워크 또는 렌더링 오버헤드가 생길 수 있습니다. 끊김이 발생하면 추가 기능 모드를 끄면 기존 작업 관리자 기능에는 영향이 없습니다.");
+        Add("配件模式用于路线探索：启用后桌面宠物窗口、后台 AI 网络请求以及自定义透明背景层可能带来额外性能损耗。是否仍要启用？", "Add-on mode is for route exploration: enabling it may introduce extra overhead from the desktop pet window, background AI network requests and custom transparent background layers. Enable anyway?", "추가 기능 모드는 탐색용 기능입니다. 활성화하면 데스크톱 펫 창, 백그라운드 AI 네트워크 요청 및 사용자 지정 투명 배경 레이어로 인해 추가 성능 저하가 발생할 수 있습니다. 그래도 활성화할까요?");
+        Add("配件与扩展", "Add-ons & extensions", "추가 기능 및 확장");
+        Add("配件与扩展 · 已启用", "Add-ons & extensions · enabled", "추가 기능 및 확장 · 활성화됨");
         Add("查看最近报告", "View latest report", "최근 보고서 보기");
         Add("超过阈值时后台静默分析并主动通知", "Analyze silently in background above threshold and notify proactively", "임계값 초과 시 백그라운드에서 조용히 분석하고 먼저 알림");
         Add("触发冷却", "Trigger cooldown", "트리거 쿨다운");
         Add("触发原因：{0}。请分析当前系统性能快照并给出优化建议。", "Trigger reason: {0}. Analyze the current system performance snapshot and suggest optimizations.", "트리거 사유: {0}. 현재 시스템 성능 스냅샷을 분석하고 최적화 제안을 해 주세요.");
-        Add("打开插件页", "Open Plugins page", "플러그인 페이지 열기");
-        Add("打开插件与扩展", "Open Plugins & extensions", "플러그인 및 확장 열기");
+        Add("打开配件页", "Open Add-ons page", "추가 기능 페이지 열기");
+        Add("打开配件与扩展", "Open Add-ons & extensions", "추가 기능 및 확장 열기");
         Add("当前还没有可分析的性能快照，请稍候再试。", "No performance snapshot is available to analyze yet. Please try again shortly.", "아직 분석할 성능 스냅샷이 없습니다. 잠시 후 다시 시도하세요.");
-        Add("点击打开插件页", "Click to open the Plugins page", "클릭하여 플러그인 페이지 열기");
+        Add("点击打开配件页", "Click to open the Add-ons page", "클릭하여 추가 기능 페이지 열기");
         Add("分析没成功：{0}", "Analysis failed: {0}", "분석에 실패했습니다: {0}");
         Add("分析失败：{0}", "Analysis failed: {0}", "분석 실패: {0}");
         Add("分析完成 · {0}", "Analysis complete · {0}", "분석 완료 · {0}");
@@ -81,7 +81,7 @@ public static partial class Localizer
         Add("模型名称", "Model name", "모델 이름");
         Add("内存 {0}%（阈值 {1}%）", "Memory {0}% (threshold {1}%)", "메모리 {0}%(임계값 {1}%)");
         Add("内存触发阈值", "Memory trigger threshold", "메모리 트리거 임계값");
-        Add("启用插件模式", "Enable plugin mode", "플러그인 모드 활성화");
+        Add("启用配件模式", "Enable add-on mode", "추가 기능 모드 활성화");
         Add("启用看板娘桌宠", "Enable mascot desktop pet", "마스코트 데스크톱 펫 활성화");
         Add("启用自定义主题背景透明度", "Enable custom theme background opacity", "사용자 지정 테마 배경 불투명도 활성화");
         Add("请分析当前系统性能快照（手动触发）。", "Analyze the current system performance snapshot (manual trigger).", "현재 시스템 성능 스냅샷을 분석해 주세요(수동 트리거).");
@@ -89,17 +89,17 @@ public static partial class Localizer
         Add("请使用{0}输出分析结果。", "Please output the analysis in {0}.", "{0}(으)로 분석 결과를 출력하세요.");
         Add("请填写 AI 接口地址。", "Please enter the AI endpoint URL.", "AI 엔드포인트 URL을 입력하세요.");
         Add("请填写 AI 模型名称。", "Please enter the AI model name.", "AI 모델 이름을 입력하세요.");
-        Add("请先点击气泡，在插件页填写 AI 配置哦～", "Click the speech bubble first and fill in the AI configuration on the Plugins page.", "먼저 말풍선을 클릭해 플러그인 페이지에서 AI 구성을 입력해 주세요.");
-        Add("请先启用插件模式，再启用看板娘桌宠。", "Enable plugin mode before enabling the mascot desktop pet.", "마스코트 데스크톱 펫을 활성화하기 전에 플러그인 모드를 먼저 켜세요.");
-        Add("请先启用插件模式，再启用自定义主题背景透明度。", "Enable plugin mode before enabling custom theme background opacity.", "사용자 지정 테마 배경 불투명도를 활성화하기 전에 플러그인 모드를 먼저 켜세요.");
-        Add("请先启用插件模式和看板娘桌宠，再让看板娘分析。", "Enable plugin mode and the mascot desktop pet before asking the mascot to analyze.", "마스코트에게 분석을 요청하기 전에 플러그인 모드와 마스코트 데스크톱 펫을 먼저 활성화하세요.");
+        Add("请先点击气泡，在配件页填写 AI 配置哦～", "Click the speech bubble first and fill in the AI configuration on the Add-ons page.", "먼저 말풍선을 클릭해 추가 기능 페이지에서 AI 구성을 입력해 주세요.");
+        Add("请先启用配件模式，再启用看板娘桌宠。", "Enable add-on mode before enabling the mascot desktop pet.", "마스코트 데스크톱 펫을 활성화하기 전에 추가 기능 모드를 먼저 켜세요.");
+        Add("请先启用配件模式，再启用自定义主题背景透明度。", "Enable add-on mode before enabling custom theme background opacity.", "사용자 지정 테마 배경 불투명도를 활성화하기 전에 추가 기능 모드를 먼저 켜세요.");
+        Add("请先启用配件模式和看板娘桌宠，再让看板娘分析。", "Enable add-on mode and the mascot desktop pet before asking the mascot to analyze.", "마스코트에게 분석을 요청하기 전에 추가 기능 모드와 마스코트 데스크톱 펫을 먼저 활성화하세요.");
         Add("让我悄悄看一眼性能数据…", "Let me take a quiet look at the performance data…", "성능 데이터를 조용히 살펴볼게요…");
         Add("仍然启用", "Enable anyway", "그래도 활성화");
         Add("时间：{0}；数据源：{1}", "Time: {0}; source: {1}", "시간: {0}; 데이터 소스: {1}");
-        Add("实验性功能提示：启用插件模式可能存在性能损耗", "Experimental feature notice: plugin mode may cause performance overhead", "실험적 기능 안내: 플러그인 모드를 활성화하면 성능 저하가 발생할 수 있습니다");
-        Add("实验性路线探索：个人任务看板娘桌宠与 AI 性能分析通知、自定义主题背景透明度。启用插件模式可能存在额外性能损耗，可在插件页单独开关每个插件。", "Route exploration: personal mascot desktop pet with AI threshold analysis notifications, and custom theme background opacity. Plugin mode may add overhead; each plugin can be toggled on the Plugins page.", "탐색 기능: AI 임계값 분석 알림이 있는 개인 마스코트 데스크톱 펫과 사용자 지정 테마 배경 불투명도. 플러그인 모드는 추가 오버헤드가 있을 수 있으며 플러그인 페이지에서 개별적으로 켜고 끌 수 있습니다.");
+        Add("实验性功能提示：启用配件模式可能存在性能损耗", "Experimental feature notice: add-on mode may cause performance overhead", "실험적 기능 안내: 추가 기능 모드를 활성화하면 성능 저하가 발생할 수 있습니다");
+        Add("实验性路线探索：个人任务看板娘桌宠与 AI 性能分析通知、自定义主题背景透明度。启用配件模式可能存在额外性能损耗，可在配件页单独开关每个配件。", "Route exploration: personal mascot desktop pet with AI threshold analysis notifications, and custom theme background opacity. Add-on mode may add overhead; each add-on can be toggled on the Add-ons page.", "탐색 기능: AI 임계값 분석 알림이 있는 개인 마스코트 데스크톱 펫과 사용자 지정 테마 배경 불투명도. 추가 기능 모드는 추가 오버헤드가 있을 수 있으며 추가 기능 페이지에서 개별적으로 켜고 끌 수 있습니다.");
         Add("手动分析", "Manual analysis", "수동 분석");
-        Add("所有插件设置仅保存在本机 preferences.txt；AI 分析会将当前性能快照摘要发送到你在插件 1 中配置的接口。", "All plugin settings stay in local preferences.txt; AI analysis sends a summary of the current performance snapshot to the endpoint configured in Plugin 1.", "모든 플러그인 설정은 로컬 preferences.txt에만 저장되며 AI 분석은 현재 성능 스냅샷 요약을 플러그인 1에서 구성한 엔드포인트로 전송합니다.");
+        Add("所有配件设置仅保存在本机 preferences.txt；AI 分析会将当前性能快照摘要发送到你在配件 1 中配置的接口。", "All add-on settings stay in local preferences.txt; AI analysis sends a summary of the current performance snapshot to the endpoint configured in Add-on 1.", "모든 추가 기능 설정은 로컬 preferences.txt에만 저장되며 AI 분석은 현재 성능 스냅샷 요약을 추가 기능 1에서 구성한 엔드포인트로 전송합니다.");
         Add("提示：分析结果由 AI 生成，请结合本机实际情况判断；可按 Esc 关闭。", "Note: AI-generated analysis may be inaccurate; verify against actual system behavior. Press Esc to close.", "참고: 분석 결과는 AI가 생성하므로 실제 시스템 상황과 함께 판단하세요. Esc로 닫을 수 있습니다.");
         Add("提示：配置好 AI 后，看板娘会在 CPU 或内存达到阈值时自动分析，并在桌宠气泡与提示中通知主人；点击桌宠气泡可查看完整报告。", "Tip: once AI is configured, the mascot analyzes automatically when CPU or memory reaches its threshold and notifies you via the pet bubble and toast; click the bubble for the full report.", "팁: AI를 구성하면 CPU 또는 메모리가 임계값에 도달할 때 마스코트가 자동으로 분석하고 펫 말풍선과 알림으로 알려 드립니다. 말풍선을 클릭하면 전체 보고서를 볼 수 있습니다.");
         Add("未启用", "Off", "꺼짐");
@@ -127,7 +127,7 @@ public static partial class Localizer
         Add("总开关", "Master switch", "마스터 스위치");
         Add("总体：CPU {0}%（{1} 逻辑处理器）；内存 {2}%（已用 {3} / 总共 {4}）；GPU {5}；磁盘读 {6} 写 {7}；网络接收 {8} 发送 {9}；进程数 {10}。", "Overall: CPU {0}% ({1} logical processors); memory {2}% ({3} used / {4} total); GPU {5}; disk read {6} write {7}; network receive {8} send {9}; processes {10}.", "전체: CPU {0}%({1} 논리 프로세서); 메모리 {2}%(사용 {3} / 전체 {4}); GPU {5}; 디스크 읽기 {6} 쓰기 {7}; 네트워크 수신 {8} 송신 {9}; 프로세스 {10}개.");
         Add("最近分析 · {0} · {1} · {2}", "Latest analysis · {0} · {1} · {2}", "최근 분석 · {0} · {1} · {2}");
-        // v2 pet (roaming big-fat-fish mascot) and plugin-2 preview additions.
+        // v2 pet (roaming big-fat-fish mascot) and add-on-2 preview additions.
         Add("主人好～我会在桌面自由游动，点我就能打开主页面，点气泡查看分析报告哦～", "Hello, master~ I will swim around your desktop freely. Click me to open the main page, or click the bubble to view analysis reports.", "주인님 안녕하세요~ 바탕 화면을 자유롭게 헤엄칠게요. 저를 클릭하면 메인 페이지가 열리고 말풍선을 클릭하면 분석 보고서를 볼 수 있어요.");
         Add("咕噜咕噜～打闹中", "Blub blub~ playing around", "보글보글~ 장난치는 중");
         Add("大肥鱼待命中", "Chubby fish standing by", "뚱뚱 물고기 대기 중");
@@ -144,19 +144,45 @@ public static partial class Localizer
         Add("扑通！一起看系统状态吧～", "Splash! Let's check the system together~", "풍덩! 함께 시스템 상태를 살펴봐요~");
         Add("实时预览", "Live preview", "실시간 미리보기");
         Add("背景层不透明度 {0}% · 越低越透出主题底色", "Background layer opacity {0}% · lower shows more theme base color", "배경 레이어 불투명도 {0}% · 낮을수록 테마 기본색이 더 보임");
-        Add("点击气泡打开插件页", "Click the bubble to open the Plugins page", "말풍선을 클릭해 플러그인 페이지 열기");
+        Add("点击气泡打开配件页", "Click the bubble to open the Add-ons page", "말풍선을 클릭해 추가 기능 페이지 열기");
         Add("在桌面上放置一位像大肥鱼一样的二次元看板娘桌宠：会在桌面自由游动、偶尔打闹，可拖动位置并配置 AI 接口。点击大肥鱼会触发互动并打开主页面；当 CPU 或内存指标超过设定阈值时，自动在后台静默调用 AI 分析当前性能快照，完成后通过桌宠气泡、应用提示和可交互分析报告主动通知主人。", "Places a cute chubby-fish mascot on your desktop: it swims freely, plays around, can be dragged, and has configurable AI settings. Clicking the fish reacts and opens the main page; when CPU or memory crosses its threshold, Awam silently analyzes the current snapshot in the background and notifies you via the pet bubble, toast and interactive report.", "바탕 화면에 뚱뚱한 물고기 마스코트를 표시합니다. 자유롭게 헤엄치고 장난치며 드래그와 AI 설정을 지원합니다. 물고기를 클릭하면 반응하며 메인 페이지가 열리고, CPU 또는 메모리가 임계값을 넘으면 백그라운드에서 조용히 분석해 말풍선, 알림 및 대화형 보고서로 알려 드립니다.");
         Add("桌宠动画素材来自 Bai-Cute/big-blue-fish-desktop-pet（PC2005-cloud/dsh-pet，MIT License）；Awam 将其预处理为透明 WebP 嵌入资源并自行实现状态机播放，未打包 WebView/ffmpeg 运行时。", "Pet animation assets come from Bai-Cute/big-blue-fish-desktop-pet (PC2005-cloud/dsh-pet, MIT License); Awam pre-processes them into transparent embedded WebP clips and implements its own state-machine playback, without bundling WebView or ffmpeg runtime.", "데스크톱 펫 애니메이션 소재는 Bai-Cute/big-blue-fish-desktop-pet(PC2005-cloud/dsh-pet, MIT License)에서 가져왔으며, Awam이 투명 WebP 내장 리소스로 가공해 자체 상태 머신으로 재생합니다. WebView나 ffmpeg 런타임은 포함하지 않습니다.");
         Add("本次退出", "Exit for this session", "이번 실행에서 종료");
         Add("关闭桌宠", "Close pet", "펫 닫기");
-        Add("桌宠已在本次运行中退出；可在「插件与扩展」中重新打开。", "Pet exited for this session; reopen it from Plugins & extensions.", "펫이 이번 실행에서 종료되었습니다. 플러그인 및 확장에서 다시 열 수 있습니다.");
+        Add("桌宠已在本次运行中退出；可在「配件与扩展」中重新打开。", "Pet exited for this session; reopen it from Add-ons & extensions.", "펫이 이번 실행에서 종료되었습니다. 추가 기능 및 확장에서 다시 열 수 있습니다.");
         Add("本次已退出", "Exited this session", "이번 실행 종료됨");
         Add("桌宠已关闭", "Pet closed", "펫 닫힘");
         Add("重新打开桌宠", "Reopen pet", "펫 다시 열기");
         Add("桌宠已重新打开。", "Pet reopened.", "펫을 다시 열었습니다.");
         Add("主人好～我又回来啦！", "Hello, master~ I'm back!", "주인님 안녕하세요~ 다시 돌아왔어요!");
-        Add("请先启用插件模式，再重新打开桌宠。", "Enable plugin mode before reopening the pet.", "펫을 다시 열기 전에 플러그인 모드를 먼저 켜세요.");
+        Add("请先启用配件模式，再重新打开桌宠。", "Enable add-on mode before reopening the pet.", "펫을 다시 열기 전에 추가 기능 모드를 먼저 켜세요.");
         Add("打开主页面", "Open main page", "메인 페이지 열기");
-        Add("插件设置", "Plugin settings", "플러그인 설정");
+        Add("配件设置", "Add-on settings", "추가 기능 설정");
+        Add("配件中心", "Add-ons", "추가 기능 센터");
+        Add("配件", "Accessories", "추가 기능");
+        Add("按需开启看板娘桌宠、AI 性能分析与主题背景透明度；所有配件默认关闭，设置仅保存在本机。", "Enable the mascot desktop pet, AI performance analysis and theme background opacity on demand; all add-ons are off by default and settings stay local.", "마스코트 데스크톱 펫, AI 성능 분석, 테마 배경 불투명도를 필요할 때 켜세요. 모든 추가 기능은 기본적으로 꺼져 있으며 설정은 로컬에만 저장됩니다.");
+        Add("看板娘与 AI 分析", "Mascot & AI analysis", "마스코트 및 AI 분석");
+        Add("外观与扩展", "Appearance & extensions", "외관 및 확장");
+        Add("主题背景透明度", "Theme background opacity", "테마 배경 불투명도");
+        Add("自定义桌宠形象", "Custom pet appearance", "사용자 지정 데스크톱 펫");
+        Add("更换看板娘外观，无需修改程序；自定义素材仅保存在本机，不会上传到网络。", "Change the mascot look without rebuilding the app; custom assets are stored locally and never uploaded.", "앱을 다시 빌드하지 않고 마스코트 외형을 바꿉니다. 사용자 지정 소재는 로컬에만 저장되며 업로드되지 않습니다.");
+        Add("当前形象", "Current look", "현재 외형");
+        Add("默认大肥鱼动画", "Default big-fat-fish animation", "기본 뚱뚱 물고기 애니메이션");
+        Add("自定义：{0}", "Custom: {0}", "사용자 지정: {0}");
+        Add("导入形象", "Import look", "외형 가져오기");
+        Add("导入自定义桌宠…", "Import custom pet…", "사용자 지정 펫 가져오기…");
+        Add("恢复默认形象", "Restore default look", "기본 외형 복원");
+        Add("复制 AI 制作提示词", "Copy AI prompt", "AI 제작 프롬프트 복사");
+        Add("支持透明动画 WebP / GIF 或 PNG/JPG 静态图（推荐 220×208）。单个文件会用于全部状态；也可在同一文件夹放入 idle / walk / float / wave / happy / drag / think 命名的分状态动画，缺失状态自动回退。", "Supports transparent animated WebP / GIF or static PNG/JPG (220×208 recommended). A single file is used for every state; optionally place per-state clips named idle / walk / float / wave / happy / drag / think in the same folder, and missing states fall back automatically.", "투명 애니메이션 WebP / GIF 또는 PNG/JPG 정지 이미지(220×208 권장)를 지원합니다. 단일 파일은 모든 상태에 사용되며, 같은 폴더에 idle / walk / float / wave / happy / drag / think 이름의 상태별 클립을 넣으면 누락된 상태는 자동으로 대체됩니다.");
+        Add("点击“复制 AI 制作提示词”，把规格与动作清单交给 AI 生成透明素材，再回到这里导入即可，不需要重新编译 Awam。", "Click “Copy AI prompt” to give the AI the exact specs and action list, then import the generated transparent assets here — no rebuild needed.", "“AI 제작 프롬프트 복사”를 클릭해 규격과 동작 목록을 AI에 전달한 뒤 생성된 투명 소재를 여기서 가져오세요. 다시 빌드할 필요가 없습니다.");
+        Add("选择自定义桌宠形象", "Choose custom pet appearance", "사용자 지정 데스크톱 펫 선택");
+        Add("桌宠动画 / 图片", "Pet animation / image", "펫 애니메이션 / 이미지");
+        Add("当前平台没有提供原生文件选择器，无法导入自定义桌宠形象。", "The current platform has no native file picker, so a custom pet appearance cannot be imported.", "현재 플랫폼에는 기본 파일 선택기가 없어 사용자 지정 데스크톱 펫을 가져올 수 없습니다.");
+        Add("已复制 AI 制作提示词，可交给 AI 生成自定义桌宠动画。", "AI prompt copied; give it to an AI to generate custom pet animations.", "AI 제작 프롬프트를 복사했습니다. AI에 전달해 사용자 지정 펫 애니메이션을 생성하세요.");
+        Add("复制失败：当前平台不支持剪贴板。", "Copy failed: clipboard is unavailable on this platform.", "복사 실패: 현재 플랫폼은 클립보드를 지원하지 않습니다.");
+        Add("导入自定义桌宠形象失败：{0}", "Failed to import custom pet appearance: {0}", "사용자 지정 데스크톱 펫 가져오기 실패: {0}");
+        Add("已导入自定义桌宠形象：{0}", "Custom pet appearance imported: {0}", "사용자 지정 데스크톱 펫을 가져왔습니다: {0}");
+        Add("自定义形象", "Custom look", "사용자 지정 외형");
+        Add("已恢复默认桌宠形象。", "Default pet appearance restored.", "기본 데스크톱 펫 외형을 복원했습니다.");
     }
 }

@@ -912,7 +912,7 @@ public static partial class Localizer
         Add("应用颜色", "Apply color", "색상 적용");
         Add("清除颜色", "Clear color", "색상 지우기");
         Add("背景图片", "Background image", "배경 이미지");
-        Add("本地图片路径（PNG / JPG / WebP / BMP）", "Local image path (PNG / JPG / WebP / BMP)", "로컬 이미지 경로(PNG / JPG / WebP / BMP)");
+        Add("图片路径（PNG / JPG / WebP）", "Image path (PNG / JPG / WebP)", "이미지 경로(PNG / JPG / WebP)");
         Add("应用图片", "Apply image", "이미지 적용");
         Add("选择图片…", "Choose image…", "이미지 선택…");
         Add("清除图片", "Clear image", "이미지 지우기");
@@ -1028,5 +1028,12 @@ public static partial class Localizer
         Add("Ctrl/Shift+单击进程：多选与范围选择　·　Delete：结束所选进程　·　Esc：清除多选",
             "Ctrl/Shift+click processes: multi-select and range select · Delete: end selected process · Esc: clear selection",
             "Ctrl/Shift+클릭: 다중/범위 선택 · Delete: 선택한 프로세스 종료 · Esc: 선택 해제");
+        Add("偏好设置", "Preferences", "환경 설정");
+        Add("管理界面、采样与系统集成，所有更改会立即保存到本机。", "Manage appearance, sampling and system integration. Changes are saved locally immediately.", "모양, 샘플링 및 시스템 통합을 관리합니다. 변경 사항은 즉시 로컬에 저장됩니다.");
+        Add("外观与体验", "Appearance & Experience", "외관 및 환경");
+        Add("桌面与系统", "Desktop & System", "데스크톱 및 시스템");
+        Add("监控与隐私", "Monitoring & Privacy", "모니터링 및 개인 정보");
+        Add("隐私与快捷键", "Privacy & Shortcuts", "개인 정보 및 단축키");
+        Add("维护与扩展", "Maintenance & Extensions", "유지 관리 및 확장");
     }
 }

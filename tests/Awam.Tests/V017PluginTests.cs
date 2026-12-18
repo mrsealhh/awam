@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Awam.App;
 using Awam.Core;
+using AwAUI;
 using AwAUI.Platform;
 
 namespace Awam.Tests;
@@ -185,6 +186,8 @@ public class V017PluginTests
             store.SetPluginAiCooldownSeconds(45);
             store.SetPluginThemeBackgroundOpacity(0.55);
             store.SavePluginPetPosition(321.5, 210.25);
+            string customPetDir = Path.Combine(dir, "custom-pet");
+            store.PluginPetCustomPath.Value = customPetDir;
             store.SetPluginAiAutoAnalyze(false);
 
             var loaded = UserPreferences.Load(path);
@@ -201,6 +204,7 @@ public class V017PluginTests
             Assert.Equal(0.55, loaded.PluginThemeBackgroundOpacity, 2);
             Assert.Equal(321.5, loaded.PluginPetX, 2);
             Assert.Equal(210.25, loaded.PluginPetY, 2);
+            Assert.Equal(customPetDir, loaded.PluginPetCustomPath);
 
             using var reloaded = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
             reloaded.AttachPreferences(loaded);
@@ -212,6 +216,7 @@ public class V017PluginTests
             Assert.Equal(0.55, reloaded.PluginThemeBackgroundOpacity.Peek(), 2);
             Assert.Equal(321.5, reloaded.PluginPetX, 2);
             Assert.Equal(210.25, reloaded.PluginPetY, 2);
+            Assert.Equal(customPetDir, reloaded.PluginPetCustomPath.Peek());
 
             // Invalid endpoint/model are rejected without changing the saved config.
             Assert.False(reloaded.SavePluginAiConfig("ftp://bad", "k", "m"));
@@ -232,7 +237,7 @@ public class V017PluginTests
         using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
         store.SetPluginPetEnabled(true);
         Assert.False(store.PluginPetEnabled.Peek());
-        Assert.Contains("请先启用插件模式", store.NoticeText.Peek()!);
+        Assert.Contains("请先启用配件模式", store.NoticeText.Peek()!);
 
         store.RequestPluginMode(true);
         Assert.False(store.PluginModeEnabled.Peek());
@@ -478,7 +483,7 @@ public class V017PluginTests
     {
         using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
         store.PluginAnalysisRunner = (_, _, _) => Ok("建议关闭不必要的后台程序，并观察 CPU 是否回落。");
-        using var session = HeadlessSession.Start(store, AwamPage.Plugins, light: true, frames: 6);
+        using var session = HeadlessSession.Start(store, AwamPage.Plugins, light: true, frames: 6, width: 1600, height: 1460);
         Assert.Equal(0, session.ErrorCount);
         Assert.NotNull(session.FindById("plugin-mode-warning"));
         Assert.NotNull(session.FindById("nav-plugins"));
@@ -707,7 +712,7 @@ public class V017PluginTests
             session.Settle(2);
             store.ReopenPluginPet();
             Assert.False(store.IsPluginPetActive);
-            Assert.Contains("插件模式", store.NoticeText.Peek()!);
+            Assert.Contains("配件模式", store.NoticeText.Peek()!);
             Assert.Equal(0, session.ErrorCount);
         }
         finally
@@ -747,6 +752,80 @@ public class V017PluginTests
             Assert.False(store.PluginPetMenuOpen.Peek());
             Assert.Equal(0, session.ErrorCount);
         }
+    }
+
+    [Fact]
+    public void PetCustomImport_CopiesSingleOrPerStateClips_AndResolvesWithFallback()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "awam-custom-pet-" + Guid.NewGuid().ToString("N"));
+        string src1 = Path.Combine(dir, "src1");
+        string src2 = Path.Combine(dir, "src2");
+        string root = Path.Combine(dir, "root");
+        Directory.CreateDirectory(src1);
+        Directory.CreateDirectory(src2);
+        try
+        {
+            File.WriteAllBytes(Path.Combine(src1, "my-pet.webp"), PluginPetAnims.EncodedBytes(PluginPetClip.Idle));
+            File.WriteAllBytes(Path.Combine(src1, "walk.webp"), PluginPetAnims.EncodedBytes(PluginPetClip.Walk));
+            File.WriteAllText(Path.Combine(src1, "bad.txt"), "not an image");
+            Assert.False(PluginPetCustomPets.TryImport(Path.Combine(src1, "bad.txt"), out _, out string badError, root));
+            Assert.Contains("仅支持", badError);
+
+            Assert.True(PluginPetCustomPets.TryImport(Path.Combine(src1, "my-pet.webp"), out string imported, out string error, root), error);
+            Assert.Equal(string.Empty, error);
+            Assert.True(File.Exists(Path.Combine(imported, "custom.webp")));
+            Assert.True(File.Exists(Path.Combine(imported, "walk.webp")));
+            Assert.Equal("my-pet.webp", PluginPetCustomPets.DisplayName(imported));
+            Assert.NotNull(PluginPetCustomPets.Source(PluginPetClip.Walk, imported));
+            Assert.NotNull(PluginPetCustomPets.Source(PluginPetClip.Think, imported));
+            Assert.Null(PluginPetCustomPets.Source(PluginPetClip.Walk, string.Empty));
+
+            File.WriteAllBytes(Path.Combine(src2, "solo.webp"), PluginPetAnims.EncodedBytes(PluginPetClip.Happy));
+            Assert.True(PluginPetCustomPets.TryImport(Path.Combine(src2, "solo.webp"), out string imported2, out _, root));
+            Assert.Equal(imported, imported2);
+            Assert.Equal("solo.webp", PluginPetCustomPets.DisplayName(imported2));
+            Assert.False(File.Exists(Path.Combine(imported2, "walk.webp")));
+            Assert.NotNull(PluginPetCustomPets.Source(PluginPetClip.Walk, imported2));
+            Assert.NotNull(PluginPetCustomPets.Source(PluginPetClip.Idle, imported2));
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public void PetDragTarget_StationaryPointerDoesNotOscillate()
+    {
+        var origin = new Point(100, 100);
+        var grab = new Point(120, 80);
+        var firstPointer = new Point(grab.X + 30, grab.Y + 10);
+        Point moved = PluginPetView.ComputeDragWindowPosition(origin, firstPointer, grab);
+        Assert.Equal(origin.X + 30, moved.X, 3);
+        Assert.Equal(origin.Y + 10, moved.Y, 3);
+        // Next pointer event with the pointer stationary: local coordinates shift back by the window delta.
+        var stationaryLocal = new Point(firstPointer.X - (moved.X - origin.X), firstPointer.Y - (moved.Y - origin.Y));
+        Assert.Equal(moved, PluginPetView.ComputeDragWindowPosition(moved, stationaryLocal, grab));
+    }
+
+    [Fact]
+    public void AccessoriesPage_UsesSettingsRefreshLayout_AndShowsCustomPetControls()
+    {
+        using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
+        store.SetPluginModeEnabled(true);
+        using var session = HeadlessSession.Start(store, AwamPage.Plugins, light: true, frames: 6);
+        Assert.Equal(0, session.ErrorCount);
+        Assert.NotNull(session.FindById("plugin-pet-custom-import"));
+        Assert.NotNull(session.FindById("plugin-pet-custom-prompt"));
+        Assert.NotNull(session.FindById("plugin-pet-custom-name"));
+        Assert.Contains("默认大肥鱼动画", session.FindById("plugin-pet-custom-name")!.TextContent ?? "");
+        Assert.Contains("配件模式", session.Descendants().Select(e => e.TextContent).FirstOrDefault(t => t?.Contains("配件模式") == true) ?? "");
+        // Same refreshed card layout as Settings: hero + status tiles + section labels + settings-card heads with icons.
+        Assert.Contains(session.Descendants(), e => (e.GetAttribute("class") ?? "").Contains("settings-hero"));
+        Assert.Contains(session.Descendants(), e => (e.GetAttribute("class") ?? "").Contains("settings-columns"));
+        Assert.Contains(session.Descendants(), e => (e.GetAttribute("class") ?? "").Contains("settings-section-label"));
+        Assert.True(session.Descendants().Count(e => (e.GetAttribute("class") ?? "").Contains("settings-card-icon")) >= 3);
+        Assert.DoesNotContain("插件", string.Join("\n", session.Descendants().Select(e => e.TextContent)));
     }
 
     [Fact]

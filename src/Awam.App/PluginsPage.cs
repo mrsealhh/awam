@@ -1,14 +1,16 @@
 using System;
+using System.Threading.Tasks;
 using Awam.Core;
 using AwAUI.Platform;
+using AwAUI.Svg;
 using AwAUI.UI;
 
 namespace Awam.App;
 
 /// <summary>
-/// Plugin mode exploration page: master warning/consent switch plus two isolated optional plugins
-/// (personal task mascot desktop pet with AI threshold analysis, and custom theme background opacity).
-/// Uses Arc controls/switches consistent with the rest of the app.
+/// Accessories page: warning/consent master switch, the mascot desktop pet with custom appearance
+/// import and AI threshold analysis, and custom theme background opacity. Uses the same calm
+/// hero/columns/section/card layout as the refreshed Settings page and Arc controls throughout.
 /// </summary>
 public sealed partial class PluginsPage : Component
 {
@@ -16,6 +18,53 @@ public sealed partial class PluginsPage : Component
     readonly State<string> _apiKeyDraft = new(string.Empty);
     readonly State<string> _modelDraft = new(PluginAiConfig.DefaultModel);
     bool _seeded;
+
+    void PickCustomPet(AwamStore store) => _ = PickCustomPetAsync(store);
+
+    async Task PickCustomPetAsync(AwamStore store)
+    {
+        try
+        {
+            var provider = Root?.StorageProvider;
+            if (provider is null)
+            {
+                store.Notify(Loc.T("当前平台没有提供原生文件选择器，无法导入自定义桌宠形象。"), NoticeKind.Error);
+                return;
+            }
+            var options = new FilePickerOptions { Title = Loc.T("选择自定义桌宠形象") };
+            var filter = new FilePickerFileType(Loc.T("桌宠动画 / 图片"));
+            foreach (string pattern in new[] { "*.webp", "*.gif", "*.png", "*.jpg", "*.jpeg" })
+                filter.Patterns.Add(pattern);
+            options.FileTypes.Add(filter);
+            var file = await provider.OpenFileAsync(options);
+            if (file is null) return;
+            store.ImportPluginPetCustom(file.Path);
+        }
+        catch (Exception ex)
+        {
+            store.Notify(Loc.F("打开图片选择器失败：{0}", ex.Message), NoticeKind.Error);
+        }
+    }
+
+    void CopyCustomPetPrompt(AwamStore store) => _ = CopyCustomPetPromptAsync(store);
+
+    async Task CopyCustomPetPromptAsync(AwamStore store)
+    {
+        var clipboard = Root?.Input.Clipboard;
+        bool ok = false;
+        try
+        {
+            if (clipboard is not null)
+                ok = await clipboard.SetTextAsync(PluginPetCustomPets.AiPrompt).ConfigureAwait(true);
+        }
+        catch
+        {
+            ok = false;
+        }
+        store.Notify(
+            ok ? Loc.T("已复制 AI 制作提示词，可交给 AI 生成自定义桌宠动画。") : Loc.T("复制失败：当前平台不支持剪贴板。"),
+            ok ? NoticeKind.Success : NoticeKind.Error);
+    }
 
     protected override Node Build()
     {
@@ -37,9 +86,47 @@ public sealed partial class PluginsPage : Component
         bool auto = store.PluginAiAutoAnalyze.Value;
         var latest = store.PluginLatestAnalysis.Value;
         string? aiStatus = store.PluginAiStatus.Value;
-        var scroll = new Div { Class = (ClassValue)"settings-scroll" };
+        string customPath = store.PluginPetCustomPath.Value;
+        string? customName = PluginPetCustomPets.DisplayName(customPath);
+        bool hasCustom = customName is not null;
+        bool bgOn = store.PluginThemeTransparencyEnabled.Value;
+        double opacityPct = Math.Round(store.PluginThemeBackgroundOpacity.Value * 100);
 
-        // ---- Warning banner (always visible on the plugins page) -------------------------------------------
+        var scroll = new Div { Class = (ClassValue)"settings-scroll" };
+        var columns = new Div { Class = (ClassValue)"settings-columns" };
+        var leftColumn = new Div { Class = (ClassValue)"settings-column" };
+        var rightColumn = new Div { Class = (ClassValue)"settings-column" };
+
+        // ---- Hero: accessories summary + live status tiles ------------------------------------------------
+        scroll.Children.Add(new Div
+        {
+            Class = (ClassValue)"settings-hero",
+            Children =
+            [
+                new Div
+                {
+                    Class = (ClassValue)"settings-hero-main",
+                    Children =
+                    [
+                        new Text(Loc.T("配件中心")) { Class = (ClassValue)"settings-eyebrow" },
+                        new Text(Loc.T("配件")) { Class = (ClassValue)"settings-hero-title" },
+                        new Text(Loc.T("按需开启看板娘桌宠、AI 性能分析与主题背景透明度；所有配件默认关闭，设置仅保存在本机。")) { Class = (ClassValue)"settings-hero-sub" },
+                    ],
+                },
+                new Div
+                {
+                    Class = (ClassValue)"settings-status-strip",
+                    Children =
+                    [
+                        StatusTile(Loc.T("配件模式"), mode ? Loc.T("已启用") : Loc.T("未启用")),
+                        StatusTile(Loc.T("看板娘桌宠"), petActive ? Loc.T("桌宠运行中") : petDismissed ? Loc.T("本次已退出") : Loc.T("桌宠已关闭")),
+                        StatusTile(Loc.T("主题背景透明度"), mode && bgOn ? $"{opacityPct:0}%" : Loc.T("已关闭")),
+                    ],
+                },
+            ],
+        });
+
+        // ---- Warning banner (always visible on the accessories page) --------------------------------------
         scroll.Children.Add(new Div
         {
             Id = "plugin-mode-warning",
@@ -52,36 +139,43 @@ public sealed partial class PluginsPage : Component
                     Class = (ClassValue)"plugin-warning-text",
                     Children =
                     [
-                        new Text(Loc.T("实验性功能提示：启用插件模式可能存在性能损耗")) { Class = (ClassValue)"plugin-warning-title" },
-                        new Text(Loc.T("插件模式用于路线探索。启用后，桌面宠物窗口、后台 AI 请求与自定义背景透明层可能带来额外的 CPU、内存、网络或渲染开销；如出现卡顿可随时关闭插件模式，关闭后不会影响原有任务管理器功能。")) { Class = (ClassValue)"plugin-warning-desc" },
+                        new Text(Loc.T("实验性功能提示：启用配件模式可能存在性能损耗")) { Class = (ClassValue)"plugin-warning-title" },
+                        new Text(Loc.T("配件模式用于路线探索。启用后，桌面宠物窗口、后台 AI 请求与自定义背景透明层可能带来额外的 CPU、内存、网络或渲染开销；如出现卡顿可随时关闭配件模式，关闭后不会影响原有任务管理器功能。")) { Class = (ClassValue)"plugin-warning-desc" },
                     ],
                 },
             ],
         });
 
-        // ---- Master switch --------------------------------------------------------------------------------
-        scroll.Children.Add(Card(
-            Loc.T("插件模式"),
-            Loc.T("插件模式是隔离的路线探索功能，默认关闭。启用前会再次提示可能存在的性能损耗；所有插件都需要先启用插件模式才会运行，且可单独开关。"),
-            [
-                Row(Loc.T("总开关"), [
-                    new AwA.Arc.Switch
-                    {
-                        Id = "plugin-mode-toggle",
-                        Label = Loc.T("启用插件模式"),
-                        Checked = mode,
-                        CheckedChanged = store.RequestPluginMode,
-                    },
-                    new Div
-                    {
-                        Class = (ClassValue)(mode ? "plugin-state-pill on" : "plugin-state-pill"),
-                        Children = [new Text(mode ? Loc.T("已启用 · 请留意性能") : Loc.T("未启用"))],
-                    },
-                ]),
-                new Text(Loc.T("所有插件设置仅保存在本机 preferences.txt；AI 分析会将当前性能快照摘要发送到你在插件 1 中配置的接口。")) { Class = (ClassValue)"settings-desc" },
-            ]));
+        scroll.Children.Add(columns);
+        columns.Children.Add(leftColumn);
+        columns.Children.Add(rightColumn);
 
-        // ---- Plugin 1: mascot desktop pet + AI threshold analysis -----------------------------------------
+        // ---- Left column: master switch + desktop pet / AI analysis ---------------------------------------
+        leftColumn.Children.Add(SectionLabel(Loc.T("看板娘与 AI 分析")));
+        var masterChildren = new NodeList
+        {
+            Row(Loc.T("总开关"), [
+                new AwA.Arc.Switch
+                {
+                    Id = "plugin-mode-toggle",
+                    Label = Loc.T("启用配件模式"),
+                    Checked = mode,
+                    CheckedChanged = store.RequestPluginMode,
+                },
+                new Div
+                {
+                    Class = (ClassValue)(mode ? "plugin-state-pill on" : "plugin-state-pill"),
+                    Children = [new Text(mode ? Loc.T("已启用 · 请留意性能") : Loc.T("未启用"))],
+                },
+            ]),
+            new Text(Loc.T("所有配件设置仅保存在本机 preferences.txt；AI 分析会将当前性能快照摘要发送到你在配件 1 中配置的接口。")) { Class = (ClassValue)"settings-note" },
+        };
+        leftColumn.Children.Add(Card(
+            Loc.T("配件模式"),
+            Loc.T("配件模式是隔离的路线探索功能，默认关闭。启用前会再次提示可能存在的性能损耗；所有配件都需要先启用配件模式才会运行，且可单独开关。"),
+            UiIcons.Plugin,
+            masterChildren));
+
         var petChildren = new NodeList();
         if (!mode)
         {
@@ -89,7 +183,7 @@ public sealed partial class PluginsPage : Component
             {
                 Id = "plugin-pet-locked",
                 Class = (ClassValue)"settings-note",
-                Children = [new Text(Loc.T("插件模式未启用：请先在上方打开插件模式，再启用看板娘桌宠与 AI 分析。"))],
+                Children = [new Text(Loc.T("配件模式未启用：请先在上方打开配件模式，再启用看板娘桌宠与 AI 分析。"))],
             });
         }
         else
@@ -147,7 +241,7 @@ public sealed partial class PluginsPage : Component
                 },
                 Ui.Button("plugin-ai-save", Loc.T("保存 AI 配置"), _ => store.SavePluginAiConfig(_endpointDraft.Value, _apiKeyDraft.Value, _modelDraft.Value), "btn primary sm"),
             ]));
-            petChildren.Add(new Text(Loc.T("兼容 OpenAI Chat Completions 格式（例如 OpenAI / 本地兼容网关）。Key 以明文保存在本机 preferences.txt；不填写 Key 时不会发送 Authorization 头。")) { Class = (ClassValue)"settings-desc" });
+            petChildren.Add(new Text(Loc.T("兼容 OpenAI Chat Completions 格式（例如 OpenAI / 本地兼容网关）。Key 以明文保存在本机 preferences.txt；不填写 Key 时不会发送 Authorization 头。")) { Class = (ClassValue)"settings-note" });
 
             petChildren.Add(Row(Loc.T("自动分析"), [
                 new AwA.Arc.Switch
@@ -205,7 +299,7 @@ public sealed partial class PluginsPage : Component
                 latest is null ? null : Ui.Button("plugin-open-latest", Loc.T("查看最近报告"), _ => store.OpenPluginAnalysis(), "btn sm"),
                 new Text(busy ? Loc.T("后台静默分析中…") : auto ? Loc.T("空闲时等待阈值触发") : Loc.T("自动分析已暂停")) { Class = (ClassValue)"settings-desc" },
             ]));
-            petChildren.Add(new Text(aiStatus ?? Loc.T("提示：配置好 AI 后，看板娘会在 CPU 或内存达到阈值时自动分析，并在桌宠气泡与提示中通知主人；点击桌宠气泡可查看完整报告。")) { Id = "plugin-ai-status", Class = (ClassValue)"settings-desc" });
+            petChildren.Add(new Text(aiStatus ?? Loc.T("提示：配置好 AI 后，看板娘会在 CPU 或内存达到阈值时自动分析，并在桌宠气泡与提示中通知主人；点击桌宠气泡可查看完整报告。")) { Id = "plugin-ai-status", Class = (ClassValue)"settings-note" });
 
             if (latest is not null)
             {
@@ -221,12 +315,33 @@ public sealed partial class PluginsPage : Component
                 });
             }
         }
-        scroll.Children.Add(Card(
-            Loc.T("插件 1 · 个人任务看板娘桌宠"),
+        leftColumn.Children.Add(Card(
+            Loc.T("配件 1 · 个人任务看板娘桌宠"),
             Loc.T("在桌面上放置一位像大肥鱼一样的二次元看板娘桌宠：会在桌面自由游动、偶尔打闹，可拖动位置并配置 AI 接口。点击大肥鱼会触发互动并打开主页面；当 CPU 或内存指标超过设定阈值时，自动在后台静默调用 AI 分析当前性能快照，完成后通过桌宠气泡、应用提示和可交互分析报告主动通知主人。"),
+            UiIcons.Sparkles,
             petChildren));
 
-        // ---- Plugin 2: custom theme background opacity ----------------------------------------------------
+        // ---- Right column: custom pet appearance + theme background opacity -------------------------------
+        rightColumn.Children.Add(SectionLabel(Loc.T("外观与扩展")));
+        var customChildren = new NodeList
+        {
+            Row(Loc.T("当前形象"), [
+                new Text(hasCustom ? Loc.F("自定义：{0}", customName!) : Loc.T("默认大肥鱼动画")) { Id = "plugin-pet-custom-name", Class = (ClassValue)"settings-desc" },
+                hasCustom ? Ui.Button("plugin-pet-custom-clear", Loc.T("恢复默认形象"), _ => store.ClearPluginPetCustom(), "btn sm ghost") : null,
+            ]),
+            Row(Loc.T("导入形象"), [
+                Ui.Button("plugin-pet-custom-import", Loc.T("导入自定义桌宠…"), _ => PickCustomPet(store), "btn primary sm"),
+                Ui.Button("plugin-pet-custom-prompt", Loc.T("复制 AI 制作提示词"), _ => CopyCustomPetPrompt(store), "btn sm"),
+            ]),
+            new Text(Loc.T("支持透明动画 WebP / GIF 或 PNG/JPG 静态图（推荐 220×208）。单个文件会用于全部状态；也可在同一文件夹放入 idle / walk / float / wave / happy / drag / think 命名的分状态动画，缺失状态自动回退。")) { Class = (ClassValue)"settings-note" },
+            new Text(Loc.T("点击“复制 AI 制作提示词”，把规格与动作清单交给 AI 生成透明素材，再回到这里导入即可，不需要重新编译 Awam。")) { Class = (ClassValue)"settings-note" },
+        };
+        rightColumn.Children.Add(Card(
+            Loc.T("自定义桌宠形象"),
+            Loc.T("更换看板娘外观，无需修改程序；自定义素材仅保存在本机，不会上传到网络。"),
+            UiIcons.Image,
+            customChildren));
+
         var bgChildren = new NodeList();
         if (!mode)
         {
@@ -234,13 +349,11 @@ public sealed partial class PluginsPage : Component
             {
                 Id = "plugin-theme-locked",
                 Class = (ClassValue)"settings-note",
-                Children = [new Text(Loc.T("插件模式未启用：请先在上方打开插件模式，再自定义主题背景透明度。"))],
+                Children = [new Text(Loc.T("配件模式未启用：请先在上方打开配件模式，再自定义主题背景透明度。"))],
             });
         }
         else
         {
-            bool bgOn = store.PluginThemeTransparencyEnabled.Value;
-            double opacityPct = Math.Round(store.PluginThemeBackgroundOpacity.Value * 100);
             bgChildren.Add(Row(Loc.T("自定义背景透明度"), [
                 new AwA.Arc.Switch
                 {
@@ -291,11 +404,12 @@ public sealed partial class PluginsPage : Component
                 ],
             });
             bgChildren.Add(new Text(Loc.T("开启后，经典主题与玻璃主题都会启用主题背景层（主题渐变、流光、网格、纯色或本地背景图片），并按上面的不透明度叠在主题底色上：数值越低背景层越透明，露出主题底色；卡片仍保持清晰可读。")) { Class = (ClassValue)"settings-desc" });
-            bgChildren.Add(new Text(Loc.T("背景风格与本地图片沿用“设置 → 磨砂玻璃与背景”中的选项；该插件不会改变卡片不透明度。")) { Class = (ClassValue)"settings-desc" });
+            bgChildren.Add(new Text(Loc.T("背景风格与本地图片沿用“设置 → 磨砂玻璃与背景”中的选项；该配件不会改变卡片不透明度。")) { Class = (ClassValue)"settings-note" });
         }
-        scroll.Children.Add(Card(
-            Loc.T("插件 2 · 自定义主题背景透明度"),
+        rightColumn.Children.Add(Card(
+            Loc.T("配件 2 · 自定义主题背景透明度"),
             Loc.T("允许用户自定义主题背景层的透明度，让经典与玻璃主题都能更灵活地叠配主题渐变、流光、网格、纯色或本地图片背景。"),
+            UiIcons.Palette,
             bgChildren));
 
         return new Div
@@ -313,12 +427,44 @@ public sealed partial class PluginsPage : Component
         };
     }
 
-    static Div Card(string title, string description, NodeList children)
+    static Div SectionLabel(string title) => new()
     {
-        var div = new Div { Class = (ClassValue)"card settings-card" };
-        div.Children.Add(new Text(title) { Class = (ClassValue)"settings-title" });
-        div.Children.Add(new Text(description) { Class = (ClassValue)"settings-desc" });
-        foreach (var child in children) div.Children.Add(child);
+        Class = (ClassValue)"settings-section-label",
+        Children =
+        [
+            new Div { Class = (ClassValue)"settings-section-mark" },
+            new Text(title),
+        ],
+    };
+
+    static Div StatusTile(string label, string value) => new()
+    {
+        Class = (ClassValue)"settings-status-tile",
+        Children =
+        [
+            new Text(label) { Class = (ClassValue)"settings-status-label" },
+            new Text(value) { Class = (ClassValue)"settings-status-value" },
+        ],
+    };
+
+    static Div Card(string title, string description, SvgDocument icon, NodeList children, string span = "span-12")
+    {
+        var div = new Div { Class = (ClassValue)("card settings-card " + span) };
+        var head = new Div { Class = (ClassValue)"settings-card-head" };
+        head.Children.Add(new Div
+        {
+            Class = (ClassValue)"settings-card-icon",
+            Children = [new Icon(icon) { Size = "15px" }],
+        });
+        var text = new Div { Class = (ClassValue)"settings-card-headtext" };
+        text.Children.Add(new Text(title) { Class = (ClassValue)"settings-title" });
+        text.Children.Add(new Text(description) { Class = (ClassValue)"settings-desc" });
+        head.Children.Add(text);
+        div.Children.Add(head);
+        var body = new Div { Class = (ClassValue)"settings-card-body" };
+        foreach (var child in children)
+            if (child is not null) body.Children.Add(child);
+        div.Children.Add(body);
         return div;
     }
 
@@ -331,7 +477,7 @@ public sealed partial class PluginsPage : Component
     }
 }
 
-/// <summary>Interactive full analysis report opened by clicking the desktop-pet bubble or the plugin page button.</summary>
+/// <summary>Interactive full analysis report opened by clicking the desktop-pet bubble or the accessories page button.</summary>
 public sealed partial class PluginAnalysisOverlay : Component
 {
     protected override Node Build()
@@ -383,7 +529,7 @@ public sealed partial class PluginAnalysisOverlay : Component
                             Class = (ClassValue)"plugin-analysis-actions",
                             Children =
                             [
-                                Ui.Button("plugin-analysis-open-plugin", Loc.T("打开插件页"), _ =>
+                                Ui.Button("plugin-analysis-open-plugin", Loc.T("打开配件页"), _ =>
                                 {
                                     store.ClosePluginAnalysis();
                                     store.Navigate(AwamPage.Plugins);

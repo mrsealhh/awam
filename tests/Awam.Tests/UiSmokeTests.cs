@@ -213,7 +213,7 @@ internal sealed class HeadlessSession : IDisposable
         Settle(3);
     }
 
-    public static HeadlessSession Start(AwamStore store, AwamPage page, bool light, int frames, bool trayCard = false, bool trayMenu = false, bool pluginPet = false)
+    public static HeadlessSession Start(AwamStore store, AwamPage page, bool light, int frames, bool trayCard = false, bool trayMenu = false, bool pluginPet = false, int width = 1600, int height = 1000)
     {
         store.Page.Value = page;
         store.IsLight.Value = light;
@@ -225,7 +225,7 @@ internal sealed class HeadlessSession : IDisposable
                     ? new AwamTrayMenuPreviewApplication(store)
                     : new AwamDesktopApplication(store, autoStart: false);
         var platform = new HeadlessPlatform { DefaultScale = 1.0 };
-        var size = pluginPet ? new Size(320, 360) : trayCard ? new Size(448, 384) : trayMenu ? new Size(460, 640) : new Size(1600, 1000);
+        var size = pluginPet ? new Size(320, 360) : trayCard ? new Size(448, 384) : trayMenu ? new Size(460, 640) : new Size(width, height);
         var window = (HeadlessWindow)platform.CreateWindow(new WindowOptions { Title = "Awam · Awa Task Manager", Size = size });
         var renderer = new SoftwareRenderBackend();
         var clock = new ManualUIClock();

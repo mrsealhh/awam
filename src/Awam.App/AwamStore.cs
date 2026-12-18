@@ -496,6 +496,7 @@ public sealed class AwamStore : IDisposable
     public State<double> PluginAiMemoryThreshold { get; } = new(PluginAiConfig.DefaultMemoryThreshold);
     public State<int> PluginAiCooldownSeconds { get; } = new(PluginAiConfig.DefaultCooldownSeconds);
     public State<double> PluginThemeBackgroundOpacity { get; } = new(PluginAiConfig.DefaultBackgroundOpacity);
+    public State<string> PluginPetCustomPath { get; } = new(string.Empty);
     public State<bool> PluginAnalysisBusy { get; } = new(false);
     public State<PluginAnalysisRecord?> PluginLatestAnalysis { get; } = new((PluginAnalysisRecord?)null);
     public State<string?> PluginPetSpeech { get; } = new((string?)null);
@@ -523,7 +524,7 @@ public sealed class AwamStore : IDisposable
     public State<ContextMenuRequest?> ContextMenu { get; } = new((ContextMenuRequest?)null);
     public State<bool> ContextPriorityOpen { get; } = new(false);
     public State<bool> ContextRulePriorityOpen { get; } = new(false);
-    public const string AppVersion = "0.16.0";
+    public const string AppVersion = "0.17.0";
     public State<bool> IsMaximized { get; } = new(false);
     public State<bool> IsTopmost { get; } = new(false);
 
@@ -748,6 +749,7 @@ public sealed class AwamStore : IDisposable
         PluginThemeBackgroundOpacity.Value = Math.Clamp(preferences.PluginThemeBackgroundOpacity, 0.05, 1.0);
         PluginPetX = double.IsFinite(preferences.PluginPetX) ? preferences.PluginPetX : double.NaN;
         PluginPetY = double.IsFinite(preferences.PluginPetY) ? preferences.PluginPetY : double.NaN;
+        PluginPetCustomPath.Value = preferences.PluginPetCustomPath ?? string.Empty;
         PluginLatestAnalysis.Value = null;
         PluginAnalysisBusy.Value = false;
         PluginAnalysisOpen.Value = false;
@@ -822,6 +824,7 @@ public sealed class AwamStore : IDisposable
         _preferences.PluginAiCooldownSeconds = PluginAiCooldownSeconds.Peek();
         _preferences.PluginPetX = PluginPetX;
         _preferences.PluginPetY = PluginPetY;
+        _preferences.PluginPetCustomPath = PluginPetCustomPath.Peek();
         _preferences.PluginThemeBackgroundOpacity = PluginThemeBackgroundOpacity.Peek();
         _preferences.ReduceMotion = ReduceMotion.Peek();
         _preferences.AutoUpdate = UpdateAutoUpdate.Peek();
@@ -1344,8 +1347,8 @@ public sealed class AwamStore : IDisposable
         }
         if (PluginModeEnabled.Peek()) return;
         RequestConfirm(
-            Loc.T("启用插件模式"),
-            Loc.T("插件模式用于路线探索：启用后桌面宠物窗口、后台 AI 网络请求以及自定义透明背景层可能带来额外性能损耗。是否仍要启用？"),
+            Loc.T("启用配件模式"),
+            Loc.T("配件模式用于路线探索：启用后桌面宠物窗口、后台 AI 网络请求以及自定义透明背景层可能带来额外性能损耗。是否仍要启用？"),
             Loc.T("仍然启用"),
             false,
             () => { SetPluginModeEnabled(true); return Task.CompletedTask; });
@@ -1360,8 +1363,8 @@ public sealed class AwamStore : IDisposable
         SavePreferences();
         UpdatePluginRuntimeState();
         Notify(enabled
-            ? Loc.T("插件模式已启用：如出现卡顿或额外资源占用，可随时关闭插件模式。")
-            : Loc.T("插件模式已关闭，所有插件已暂停。"), NoticeKind.Info);
+            ? Loc.T("配件模式已启用：如出现卡顿或额外资源占用，可随时关闭配件模式。")
+            : Loc.T("配件模式已关闭，所有配件已暂停。"), NoticeKind.Info);
     }
 
     public void SetPluginPetEnabled(bool enabled)
@@ -1369,7 +1372,7 @@ public sealed class AwamStore : IDisposable
         if (_disposed) return;
         if (!PluginModeEnabled.Peek() && enabled)
         {
-            Notify(Loc.T("请先启用插件模式，再启用看板娘桌宠。"), NoticeKind.Info);
+            Notify(Loc.T("请先启用配件模式，再启用看板娘桌宠。"), NoticeKind.Info);
             return;
         }
         if (PluginPetEnabled.Peek() == enabled) return;
@@ -1378,7 +1381,7 @@ public sealed class AwamStore : IDisposable
         if (enabled)
         {
             ShowPluginPetSpeech(Loc.T("主人好～我会在桌面自由游动，点我就能打开主页面，点气泡查看分析报告哦～"), 5200);
-            PluginAiStatus.Value = PluginAutoAnalysisConfigured ? null : Loc.T("AI 配置尚未填写完整，可点击气泡打开插件页完成配置。");
+            PluginAiStatus.Value = PluginAutoAnalysisConfigured ? null : Loc.T("AI 配置尚未填写完整，可点击气泡打开配件页完成配置。");
         }
         else
         {
@@ -1457,7 +1460,7 @@ public sealed class AwamStore : IDisposable
         if (_disposed) return;
         if (!IsPluginPetActive)
         {
-            Notify(Loc.T("请先启用插件模式和看板娘桌宠，再让看板娘分析。"), NoticeKind.Info);
+            Notify(Loc.T("请先启用配件模式和看板娘桌宠，再让看板娘分析。"), NoticeKind.Info);
             return;
         }
         StartPluginAnalysis(null, automatic: false);
@@ -1482,7 +1485,7 @@ public sealed class AwamStore : IDisposable
         if (_disposed) return;
         if (!IsPluginPetActive)
         {
-            if (!automatic) Notify(Loc.T("请先启用插件模式和看板娘桌宠，再让看板娘分析。"), NoticeKind.Info);
+            if (!automatic) Notify(Loc.T("请先启用配件模式和看板娘桌宠，再让看板娘分析。"), NoticeKind.Info);
             return;
         }
         if (Interlocked.Exchange(ref _pluginAnalyzingFlag, 1) == 1)
@@ -1496,7 +1499,7 @@ public sealed class AwamStore : IDisposable
             Interlocked.Exchange(ref _pluginAnalyzingFlag, 0);
             string message = Loc.F("AI 配置不可用：{0}", validationError ?? Loc.T("请检查配置"));
             PluginAiStatus.Value = message;
-            if (IsPluginPetActive) ShowPluginPetSpeech(Loc.T("请先点击气泡，在插件页填写 AI 配置哦～"), 6000);
+            if (IsPluginPetActive) ShowPluginPetSpeech(Loc.T("请先点击气泡，在配件页填写 AI 配置哦～"), 6000);
             if (!automatic) Notify(message, NoticeKind.Error);
             return;
         }
@@ -1706,7 +1709,7 @@ public sealed class AwamStore : IDisposable
         if (!IsPluginPetActive) return;
         PluginPetSessionDismissed.Value = true;
         UpdatePluginRuntimeState();
-        Notify(Loc.T("桌宠已在本次运行中退出；可在「插件与扩展」中重新打开。"), NoticeKind.Info);
+        Notify(Loc.T("桌宠已在本次运行中退出；可在「配件与扩展」中重新打开。"), NoticeKind.Info);
     }
 
     /// <summary>Right-click "close pet": disables the pet plugin; the Plugins page can reopen it.</summary>
@@ -1724,7 +1727,7 @@ public sealed class AwamStore : IDisposable
         if (_disposed) return;
         if (!PluginModeEnabled.Peek())
         {
-            Notify(Loc.T("请先启用插件模式，再重新打开桌宠。"), NoticeKind.Info);
+            Notify(Loc.T("请先启用配件模式，再重新打开桌宠。"), NoticeKind.Info);
             return;
         }
         bool changed = false;
@@ -1815,7 +1818,7 @@ public sealed class AwamStore : IDisposable
         if (_disposed) return;
         if (!PluginModeEnabled.Peek() && enabled)
         {
-            Notify(Loc.T("请先启用插件模式，再启用自定义主题背景透明度。"), NoticeKind.Info);
+            Notify(Loc.T("请先启用配件模式，再启用自定义主题背景透明度。"), NoticeKind.Info);
             return;
         }
         if (PluginThemeTransparencyEnabled.Peek() == enabled) return;
@@ -1851,6 +1854,34 @@ public sealed class AwamStore : IDisposable
         SavePreferences();
         _pluginPetHost?.ResetPosition();
         Notify(Loc.T("看板娘桌宠已回到屏幕右下角默认位置。"), NoticeKind.Success);
+    }
+
+    /// <summary>Imports a custom pet appearance file (plus optional per-state sibling clips) into local app data.</summary>
+    public bool ImportPluginPetCustom(string sourcePath)
+    {
+        if (_disposed) return false;
+        if (!PluginPetCustomPets.TryImport(sourcePath, out string directory, out string error))
+        {
+            Notify(Loc.F("导入自定义桌宠形象失败：{0}", error), NoticeKind.Error);
+            return false;
+        }
+        PluginPetCustomPath.Value = directory;
+        SavePreferences();
+        UpdatePluginRuntimeState();
+        Notify(Loc.F("已导入自定义桌宠形象：{0}", PluginPetCustomPets.DisplayName(directory) ?? Loc.T("自定义形象")), NoticeKind.Success);
+        return true;
+    }
+
+    /// <summary>Removes the imported custom appearance and restores the embedded default animations.</summary>
+    public void ClearPluginPetCustom()
+    {
+        if (_disposed) return;
+        if (string.IsNullOrWhiteSpace(PluginPetCustomPath.Peek())) return;
+        PluginPetCustomPets.DeleteSaved(PluginPetCustomPath.Peek());
+        PluginPetCustomPath.Value = string.Empty;
+        SavePreferences();
+        UpdatePluginRuntimeState();
+        Notify(Loc.T("已恢复默认桌宠形象。"), NoticeKind.Info);
     }
 
     void UpdatePluginRuntimeState()
@@ -2444,6 +2475,8 @@ public sealed class AwamStore : IDisposable
         PluginThemeBackgroundOpacity.Value = PluginAiConfig.DefaultBackgroundOpacity;
         PluginPetX = double.NaN;
         PluginPetY = double.NaN;
+        PluginPetCustomPets.DeleteSaved(PluginPetCustomPath.Peek());
+        PluginPetCustomPath.Value = string.Empty;
         PluginPetSpeech.Value = null;
         PluginPetUnread.Value = false;
         PluginPetSessionDismissed.Value = false;

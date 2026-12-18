@@ -59,7 +59,12 @@ public static class PluginPetAnims
         return map;
     }
 
+    public static readonly IReadOnlyList<PluginPetClip> All =
+        [PluginPetClip.Idle, PluginPetClip.Walk, PluginPetClip.Floating, PluginPetClip.Wave, PluginPetClip.Happy, PluginPetClip.Drag, PluginPetClip.Think];
+
     public static ImageSource Source(PluginPetClip clip) => s_sources[clip].Value;
+
+    public static string FileStem(PluginPetClip clip) => clip == PluginPetClip.Floating ? "float" : clip.ToString().ToLowerInvariant();
 
     public static byte[] EncodedBytes(PluginPetClip clip) => LoadBytes(s_resources[clip].Resource);
 
