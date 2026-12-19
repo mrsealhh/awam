@@ -146,6 +146,8 @@ public static class Program
         {
             Thread.Sleep(300);
             sampler.Sample(DateTimeOffset.Now);
+            // Warm the snapshot ring (steady state reuses retired same-size process/device arrays).
+            for (int warm = 0; warm < 24; warm++) sampler.Sample(DateTimeOffset.Now);
             long allocBefore = GC.GetAllocatedBytesForCurrentThread();
             long swTicks = 0;
             const int rounds = 5;

@@ -27,6 +27,8 @@ internal sealed unsafe class PdhTelemetry : IDisposable
 
     nint _coreQuery;
     nint _gpuQuery;
+    nint _slowQuery;
+    int _coreSampleCount;
     nint _diskRead, _diskWrite, _diskIdle, _cacheBytes, _netRecv, _netSend;
     nint _gpuEngine, _gpuMemory;
 
@@ -148,8 +150,23 @@ internal sealed unsafe class PdhTelemetry : IDisposable
         _hasCache = Add(_coreQuery, @"\Memory\Cache Bytes", out _cacheBytes);
         _hasCpuPerformance = Add(_coreQuery, @"\Processor Information(_Total)\% Processor Performance", out _cpuPerformance);
         _hasCpuPerformanceCores = Add(_coreQuery, @"\Processor Information(*)\% Processor Performance", out _cpuPerformanceCores);
-        _hasThermalTemperature = Add(_coreQuery, @"\Thermal Zone Information(*)\Temperature", out _thermalTemperature);
-        _hasEnergyMeterPower = Add(_coreQuery, @"\Energy Meter(*)\Power", out _energyMeterPower);
+
+        // Slow-changing sensors live in their own query and are refreshed every 4th core sample (previous values
+        // are retained in between); this keeps the hot core query focused on disk/network/cache/CPU frequency.
+        if (Native.PdhOpenQueryW(null, 2, out _slowQuery) == 0 && _slowQuery != 0)
+        {
+            _hasThermalTemperature = Add(_slowQuery, @"\Thermal Zone Information(*)\Temperature", out _thermalTemperature);
+            _hasEnergyMeterPower = Add(_slowQuery, @"\Energy Meter(*)\Power", out _energyMeterPower);
+            if (!_hasThermalTemperature && !_hasEnergyMeterPower)
+            {
+                Native.PdhCloseQuery(_slowQuery);
+                _slowQuery = 0;
+            }
+            else
+            {
+                _ = Native.PdhCollectQueryData(_slowQuery);
+            }
+        }
 
         if (Native.PdhOpenQueryW(null, 1, out _gpuQuery) != 0) _gpuQuery = 0;
         if (_gpuQuery != 0)
@@ -196,8 +213,12 @@ internal sealed unsafe class PdhTelemetry : IDisposable
             NetSendBytesPerSec = Math.Max(0, _netTotalSend);
             SystemCacheBytes = _hasCache ? (long)Math.Max(0, SumArray(_cacheBytes, ref _cacheBuffer, ref _cacheBufferSize, excludeVirtual: false)) : 0;
             SampleCpuPerformance();
-            SampleCpuTemperature();
-            SampleIntegratedGraphicsPower();
+            _coreSampleCount++;
+            if ((_coreSampleCount & 3) == 1 && _slowQuery != 0 && Native.PdhCollectQueryData(_slowQuery) == 0)
+            {
+                if (_hasThermalTemperature) SampleCpuTemperature();
+                if (_hasEnergyMeterPower) SampleIntegratedGraphicsPower();
+            }
             LastCoreReadMs = ElapsedMs(afterCoreCollect, System.Diagnostics.Stopwatch.GetTimestamp());
         }
 
@@ -783,7 +804,9 @@ internal sealed unsafe class PdhTelemetry : IDisposable
         _cpuPerformanceBuffer = _thermalTemperatureBuffer = _energyMeterBuffer = 0;
         if (_coreQuery != 0) Native.PdhCloseQuery(_coreQuery);
         if (_gpuQuery != 0) Native.PdhCloseQuery(_gpuQuery);
+        if (_slowQuery != 0) Native.PdhCloseQuery(_slowQuery);
         _coreQuery = 0;
         _gpuQuery = 0;
+        _slowQuery = 0;
     }
 }

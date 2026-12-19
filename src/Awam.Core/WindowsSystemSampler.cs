@@ -13,6 +13,23 @@ namespace Awam.Core;
 /// </summary>
 public sealed unsafe class WindowsSystemSampler : IMonitorSampler
 {
+    readonly SnapshotArrayPool<ProcessInfo> _processPool = new();
+    readonly SnapshotArrayPool<float> _corePool = new();
+    readonly SnapshotArrayPool<DiskDeviceSample> _diskPool = new();
+    readonly SnapshotArrayPool<NetworkDeviceSample> _networkPool = new();
+    readonly SnapshotArrayPool<GpuDeviceSample> _gpuPool = new();
+    readonly Dictionary<string, (string Name, string Detail)> _diskLabelCache = new(StringComparer.Ordinal);
+    readonly Dictionary<string, (string Name, string Detail)> _networkLabelCache = new(StringComparer.Ordinal);
+    readonly Dictionary<ulong, string> _gpuIdCache = new();
+    readonly string?[] _gpuSlotLabels = new string?[64];
+    readonly string?[] _gpuPdhIds = new string?[64];
+    readonly List<GpuDeviceSample> _gpuDeviceScratch = new(4);
+    GpuMetric[] _gpuMetricsScratch = [];
+    bool[] _gpuUsedScratch = [];
+    GpuHardwareInfo[]? _discoveredGpuScratch;
+    string? _gpuFallbackId;
+    readonly record struct GpuMetric(uint First, uint Second, double Percent, long Memory);
+
     readonly record struct PrevProcess(long CpuTime, long CreateTime, long ReadTransfer, long WriteTransfer, long OtherTransfer, string Name, ProcessMetadata Meta);
 
     const int MaxCores = 256;
@@ -79,6 +96,11 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
     public MonitorSnapshot Sample(DateTimeOffset timestamp)
     {
         long started = Stopwatch.GetTimestamp();
+        _processPool.BeginSample();
+        _corePool.BeginSample();
+        _diskPool.BeginSample();
+        _networkPool.BeginSample();
+        _gpuPool.BeginSample();
         long now = Stopwatch.GetTimestamp();
         double elapsedSeconds = _lastTimestamp == 0 ? 0 : (now - _lastTimestamp) / (double)Stopwatch.Frequency;
         if (elapsedSeconds <= 0 || elapsedSeconds > 30) elapsedSeconds = 0;
@@ -121,6 +143,10 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
         double cpuFrequencyMHz = ComputeCpuFrequency(_hardware.CpuBaseMHz, _pdh.CpuPerformancePercent, nativeCpuMhz, nativeMaxMhz);
         var gpuDevices = BuildGpuDevices();
         GpuDeviceSample? primaryGpu = gpuDevices.Length > 0 ? gpuDevices[0] : null;
+        var processes = _processPool.Rent(count);
+        if (count > 0) Array.Copy(_processScratch, processes, count);
+        var perCore = _corePool.Rent(_coreUsage.Length);
+        if (perCore.Length > 0) Array.Copy(_coreUsage, perCore, perCore.Length);
         var snapshot = new MonitorSnapshot
         {
             Timestamp = timestamp,
@@ -128,7 +154,7 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
             IsDemo = false,
             IsEmpty = false,
             CpuPercent = cpuPercent,
-            CpuPerCore = (float[])_coreUsage.Clone(),
+            CpuPerCore = perCore,
             CpuFrequencyMHz = Math.Round(cpuFrequencyMHz, 0),
             CpuTemperatureC = _pdh.CpuTemperatureC is { } cpuTemp ? Math.Round(cpuTemp, 0) : null,
             MemoryUsedBytes = usedPhys,
@@ -151,7 +177,7 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
             GpuDevices = gpuDevices,
             DiskDevices = BuildDiskDevices(),
             NetworkDevices = BuildNetworkDevices(),
-            Processes = _lastProcesses!,
+            Processes = processes,
             TotalProcesses = count,
             TotalThreads = totalThreads,
             TotalHandles = totalHandles,
@@ -165,8 +191,6 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
         LastSnapshot = snapshot;
         return snapshot;
     }
-
-    ProcessInfo[]? _lastProcesses;
 
     double SampleCpu(out long totalCapacityDelta)
     {
@@ -342,10 +366,6 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
         _profileWindows = Ms(afterQuery, afterWindows);
         _profileLoop = Ms(afterWindows, afterLoop);
         (_prev, _next) = (_next, _prev);
-        // Single exact-size allocation per snapshot; the growable scratch array is reused across samples.
-        var processes = new ProcessInfo[processCount];
-        Array.Copy(_processScratch, processes, processCount);
-        _lastProcesses = processes;
         return processCount;
     }
 
@@ -380,104 +400,140 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
     {
         int count = _pdh.DiskDeviceCount;
         if (count <= 0) return [];
-        var result = new DiskDeviceSample[count];
+        var result = _diskPool.Rent(count);
         int n = 0;
         for (int i = 0; i < count && n < result.Length; i++)
         {
             if (!_pdh.TryGetDiskDevice(i, out string raw, out double read, out double write, out double active)) continue;
-            int space = raw.IndexOf(' ');
-            string name = raw;
-            string detail = "";
-            if (space > 0)
+            if (!_diskLabelCache.TryGetValue(raw, out var label))
             {
-                string indexText = raw[..space];
-                name = Localizer.T("磁盘") + " " + indexText;
-                detail = raw[(space + 1)..].Trim();
-                if (int.TryParse(indexText, out int diskIndex))
+                int space = raw.IndexOf(' ');
+                string name = raw;
+                string detail = "";
+                if (space > 0)
                 {
-                    for (int h = 0; h < _hardware.Disks.Length; h++)
+                    string indexText = raw[..space];
+                    name = Localizer.T("磁盘") + " " + indexText;
+                    detail = raw[(space + 1)..].Trim();
+                    if (int.TryParse(indexText, out int diskIndex))
                     {
-                        var disk = _hardware.Disks[h];
-                        if (disk.PhysicalDiskIndex == diskIndex && !string.IsNullOrWhiteSpace(disk.Model))
+                        for (int h = 0; h < _hardware.Disks.Length; h++)
                         {
-                            detail = disk.Model;
-                            break;
+                            var disk = _hardware.Disks[h];
+                            if (disk.PhysicalDiskIndex == diskIndex && !string.IsNullOrWhiteSpace(disk.Model))
+                            {
+                                detail = disk.Model;
+                                break;
+                            }
                         }
                     }
                 }
+                label = (name, detail);
+                _diskLabelCache[raw] = label;
             }
-            result[n++] = new DiskDeviceSample(raw, name, detail, read, write, active);
+            result[n++] = new DiskDeviceSample(raw, label.Name, label.Detail, read, write, active);
         }
-        if (n == result.Length) return result;
-        Array.Resize(ref result, n);
-        return result;
+        if (n == count) return result;
+        var exact = new DiskDeviceSample[n];
+        Array.Copy(result, exact, n);
+        return exact;
     }
 
     GpuDeviceSample[] BuildGpuDevices()
     {
         if (!_pdh.HasGpu) return [];
         int pdhCount = _pdh.GpuDeviceCount;
-        var metrics = new (uint First, uint Second, double Percent, long Memory)[pdhCount];
+        if (_gpuMetricsScratch.Length < pdhCount) _gpuMetricsScratch = new GpuMetric[Math.Max(pdhCount, 4)];
+        if (_gpuUsedScratch.Length < pdhCount) _gpuUsedScratch = new bool[Math.Max(pdhCount, 4)];
         for (int i = 0; i < pdhCount; i++)
         {
             _ = _pdh.TryGetGpuDevice(i, out uint first, out uint second, out double percent, out long memory);
-            metrics[i] = (first, second, percent, memory);
+            _gpuMetricsScratch[i] = new GpuMetric(first, second, percent, memory);
+            _gpuUsedScratch[i] = false;
         }
-        var used = new bool[pdhCount];
         var hwGpus = _hardware.Gpus;
-        if (hwGpus.Length == 0 && _gpuTelemetry?.HardwareAdapters is { Count: > 0 } discovered)
+        if (hwGpus.Length == 0)
         {
-            hwGpus = new GpuHardwareInfo[discovered.Count];
-            for (int i = 0; i < hwGpus.Length; i++) hwGpus[i] = discovered[i];
+            if (_discoveredGpuScratch is null && _gpuTelemetry?.HardwareAdapters is { Count: > 0 } discovered)
+            {
+                _discoveredGpuScratch = new GpuHardwareInfo[discovered.Count];
+                for (int i = 0; i < _discoveredGpuScratch.Length; i++) _discoveredGpuScratch[i] = discovered[i];
+            }
+            hwGpus = _discoveredGpuScratch ?? [];
         }
-        var result = new List<GpuDeviceSample>(Math.Max(1, Math.Max(hwGpus.Length, pdhCount)));
+        _gpuDeviceScratch.Clear();
         int slot = 0;
         for (int gpuIndex = 0; gpuIndex < hwGpus.Length; gpuIndex++)
         {
             var hwGpu = hwGpus[gpuIndex];
             int match = -1;
-            for (int j = 0; j < metrics.Length; j++)
+            for (int j = 0; j < pdhCount; j++)
             {
-                if (used[j] || !LuidMatches(hwGpu.Luid, metrics[j].First, metrics[j].Second)) continue;
+                if (_gpuUsedScratch[j] || !LuidMatches(hwGpu.Luid, _gpuMetricsScratch[j].First, _gpuMetricsScratch[j].Second)) continue;
                 match = j;
                 break;
             }
-            double percent = match >= 0 ? metrics[match].Percent : 0;
-            long dedicated = match >= 0 ? metrics[match].Memory : 0;
-            if (match >= 0) used[match] = true;
+            double percent = match >= 0 ? _gpuMetricsScratch[match].Percent : 0;
+            long dedicated = match >= 0 ? _gpuMetricsScratch[match].Memory : 0;
+            if (match >= 0) _gpuUsedScratch[match] = true;
             double? temp = null, power = null;
             _gpuTelemetry?.Query(gpuIndex, hwGpu, out temp, out power);
             if (IsIntegratedIntel(hwGpu) && _pdh.IntegratedGraphicsPowerWatts is { } integratedPower) power = integratedPower;
-            string id = hwGpu.Luid != 0 ? "gpu:" + hwGpu.Luid.ToString("x16", System.Globalization.CultureInfo.InvariantCulture) : "gpu:hw" + slot.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            result.Add(new GpuDeviceSample(id, "GPU " + slot.ToString(System.Globalization.CultureInfo.InvariantCulture), hwGpu.Name, percent, dedicated, 0, temp, power));
+            _gpuDeviceScratch.Add(new GpuDeviceSample(GetGpuId(hwGpu.Luid, slot), GetGpuSlotLabel(slot), hwGpu.Name, percent, dedicated, 0, temp, power));
             slot++;
         }
-        for (int j = 0; j < metrics.Length; j++)
+        for (int j = 0; j < pdhCount; j++)
         {
-            if (used[j]) continue;
+            if (_gpuUsedScratch[j]) continue;
             double? temp = null, power = null;
             string name = "";
             if (_gpuTelemetry?.HardwareAdapters is { Count: > 0 } discoveredAdapters)
             {
                 for (int a = 0; a < discoveredAdapters.Count; a++)
                 {
-                    if (!LuidMatches(discoveredAdapters[a].Luid, metrics[j].First, metrics[j].Second)) continue;
+                    if (!LuidMatches(discoveredAdapters[a].Luid, _gpuMetricsScratch[j].First, _gpuMetricsScratch[j].Second)) continue;
                     name = discoveredAdapters[a].Name;
                     _gpuTelemetry.Query(a, discoveredAdapters[a], out temp, out power);
                     if (IsIntegratedIntel(discoveredAdapters[a]) && _pdh.IntegratedGraphicsPowerWatts is { } integratedPower) power = integratedPower;
                     break;
                 }
             }
-            result.Add(new GpuDeviceSample("gpu:pdh" + slot.ToString(System.Globalization.CultureInfo.InvariantCulture), "GPU " + slot.ToString(System.Globalization.CultureInfo.InvariantCulture), name, metrics[j].Percent, metrics[j].Memory, 0, temp, power));
+            _gpuDeviceScratch.Add(new GpuDeviceSample(GetPdhGpuId(slot), GetGpuSlotLabel(slot), name, _gpuMetricsScratch[j].Percent, _gpuMetricsScratch[j].Memory, 0, temp, power));
             slot++;
         }
-        if (result.Count == 0)
+        if (_gpuDeviceScratch.Count == 0)
         {
             double? temp = null, power = null;
             _gpuTelemetry?.QueryByName(_hardware.GpuName, out temp, out power);
-            result.Add(new GpuDeviceSample("gpu:0", "GPU 0", _hardware.GpuName, _pdh.GpuPercent, _pdh.GpuDedicatedBytes, 0, temp, power));
+            _gpuDeviceScratch.Add(new GpuDeviceSample(_gpuFallbackId ??= "gpu:0", GetGpuSlotLabel(0), _hardware.GpuName, _pdh.GpuPercent, _pdh.GpuDedicatedBytes, 0, temp, power));
         }
-        return result.ToArray();
+        int resultCount = _gpuDeviceScratch.Count;
+        var result = _gpuPool.Rent(resultCount);
+        for (int i = 0; i < resultCount; i++) result[i] = _gpuDeviceScratch[i];
+        return result;
+    }
+
+    string GetGpuId(ulong luid, int slot)
+    {
+        ulong key = luid != 0 ? luid : (0x8000000000000000UL | (uint)slot);
+        if (_gpuIdCache.TryGetValue(key, out string? id)) return id;
+        id = luid != 0
+            ? "gpu:" + luid.ToString("x16", System.Globalization.CultureInfo.InvariantCulture)
+            : "gpu:hw" + slot.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        _gpuIdCache[key] = id;
+        return id;
+    }
+
+    string GetPdhGpuId(int slot)
+    {
+        if ((uint)slot >= (uint)_gpuPdhIds.Length) return "gpu:pdh" + slot.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return _gpuPdhIds[slot] ??= "gpu:pdh" + slot.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    string GetGpuSlotLabel(int slot)
+    {
+        if ((uint)slot >= (uint)_gpuSlotLabels.Length) return "GPU " + slot.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return _gpuSlotLabels[slot] ??= "GPU " + slot.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
     static bool IsIntegratedIntel(GpuHardwareInfo gpu) =>
@@ -495,27 +551,33 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
     {
         int count = _pdh.NetworkDeviceCount;
         if (count <= 0) return [];
-        var result = new NetworkDeviceSample[count];
+        var result = _networkPool.Rent(count);
         int n = 0;
         for (int i = 0; i < count && n < result.Length; i++)
         {
             if (!_pdh.TryGetNetworkDevice(i, out string raw, out double recv, out double send)) continue;
-            string name = raw;
-            string detail = "";
-            for (int a = 0; a < _hardware.Adapters.Length; a++)
+            if (!_networkLabelCache.TryGetValue(raw, out var label))
             {
-                var adapter = _hardware.Adapters[a];
-                if (!string.Equals(adapter.Description, raw, StringComparison.OrdinalIgnoreCase) &&
-                    !string.Equals(adapter.Name, raw, StringComparison.OrdinalIgnoreCase)) continue;
-                name = string.IsNullOrWhiteSpace(adapter.Name) ? adapter.Description : adapter.Name;
-                detail = adapter.Description;
-                break;
+                string name = raw;
+                string detail = "";
+                for (int a = 0; a < _hardware.Adapters.Length; a++)
+                {
+                    var adapter = _hardware.Adapters[a];
+                    if (!string.Equals(adapter.Description, raw, StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(adapter.Name, raw, StringComparison.OrdinalIgnoreCase)) continue;
+                    name = string.IsNullOrWhiteSpace(adapter.Name) ? adapter.Description : adapter.Name;
+                    detail = adapter.Description;
+                    break;
+                }
+                label = (name, detail);
+                _networkLabelCache[raw] = label;
             }
-            result[n++] = new NetworkDeviceSample(raw, name, detail, recv, send);
+            result[n++] = new NetworkDeviceSample(raw, label.Name, label.Detail, recv, send);
         }
-        if (n == result.Length) return result;
-        Array.Resize(ref result, n);
-        return result;
+        if (n == count) return result;
+        var exact = new NetworkDeviceSample[n];
+        Array.Copy(result, exact, n);
+        return exact;
     }
 
     static int PriorityClassFromBase(int basePriority) => basePriority switch
@@ -589,6 +651,11 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
         _gpuTelemetry?.Dispose();
         _pdh.Dispose();
         _network.Dispose();
+        _processPool.Clear();
+        _corePool.Clear();
+        _diskPool.Clear();
+        _networkPool.Clear();
+        _gpuPool.Clear();
         if (_processBuffer != null)
         {
             NativeMemory.Free(_processBuffer);

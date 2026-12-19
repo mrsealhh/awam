@@ -2,7 +2,7 @@
 
 > 对标对象：[Ray-lea/Argus](https://github.com/Ray-lea/Argus)（Rust + GPUI Kit，AGPL-3.0-or-later）。
 > Awam 是独立的 C# / AwAUI 复刻验证项目（MIT），非 Argus 官方，未复制 Argus 的源码、图标或图片资源。
-> 更新时间：2026-12-19；对应 Awam v0.20.7（功能表已同步到当前版本；第 2–3 节保留 v0.10–v0.13 的历史实现与基准记录，最新验证数据以 README、Release Notes 与 `artifacts/` 为准）。
+> 更新时间：2026-12-19；对应 Awam v0.20.8（功能表已同步到当前版本；第 2–3 节保留 v0.10–v0.13 的历史实现与基准记录，最新验证数据以 README、Release Notes 与 `artifacts/` 为准）。
 
 ## 1. 逐项功能对比
 
@@ -38,7 +38,7 @@
 | 硬件传感器 | PawnIO 内核驱动扩展温度/功耗/风扇/SMART | 🟡 不加载内核驱动；用户态已有 CPU 温度（PDH Thermal Zone）、GPU 温度/功耗（WDDM/NVML/ADL2/IGCL 与 PDH）、CPU 动态频率与核显能耗计数；**新增磁盘健康只读探测**：NVMe SMART/Health log（`IOCTL_STORAGE_QUERY_PROPERTY`）与 ATA SMART READ DATA（`IOCTL_ATA_PASS_THROUGH` / `SMART_RCV_DRIVE_DATA` 回退），带后台线程 + 180ms 取消超时（`CancelSynchronousIo`），在硬件面板显示健康度/温度/通电小时/累计写入（控制器不支持时静默省略）；CPU 封装功耗、风扇未做 | 完整 SMART 需部分控制器/驱动支持；CPU 封装功耗与风扇需内核驱动或厂商接口 |
 | AI 访问 | 本机 MCP 只读查询（默认关闭） | ✅ **显式 `--mcp` 启动 stdio JSON-RPC 只读 MCP 服务**（默认关闭，不监听端口、不读取 UI 偏好、无修改工具）：`initialize`/`tools/list`/`tools/call`，工具 `list_processes`、`get_process`、`system_summary`、`get_hardware`、`list_services`、`list_startup`、`list_connections`、`find_file_holders`；按需实时采样/读取，设置页与 About 有说明 | 仅 stdio 显式启用，无网络监听、无写操作；桌宠 AI 阈值分析仍保留 |
 | 安装与分发 | 安装版/便携版、签名、ARM64 | 🟡 win-x64 NativeAOT 单文件约 18.3 MiB；Linux x64 tar.gz；macOS arm64/x64 `.app`（CI 构建）；`platforms` 的 Windows ARM64（`windows-11-arm`）预览构建作为 `Awam-win-arm64.exe` 随发布包提供；**Inno Setup 安装包 `Awam-Setup.exe`**（`installer/Awam.iss`，`platforms` 的 windows-x64 作业下载 Inno Setup 6.7.4 编译，当前用户安装到 `%LOCALAPPDATA%\Programs\Awam`、开始菜单/可选桌面快捷方式、卸载项）；`scripts/install.ps1` 提供无安装器安装/卸载，`scripts/sign-release.ps1` 提供 signtool 签名/校验钩子；更新包签名校验已内建 | 未配置 Authenticode 证书（发布包仍未签名）、macOS Developer ID 签名与公证未做；无非 x64 安装包 |
-| 性能测量 | 页面切换 28–52ms、冷启动 739ms（官方数据） | ✅ 自带 `scripts/verify.ps1` / `perf-gate.ps1`：Release 构建、全量测试、分配预算门禁（PDH ≤ 512 B、原生采样 ≤ 200 B/进程）、50 张无头截图、NativeAOT 实测；最新数据见 README 与 `artifacts/` | 不直接比较不同机器的绝对耗时；Awam 以分配预算与可重复探针为门禁 |
+| 性能测量 | 页面切换 28–52ms、冷启动 739ms（官方数据） | ✅ 自带 `scripts/verify.ps1` / `perf-gate.ps1`：Release 构建、全量测试、分配预算门禁（PDH ≤ 512 B、原生采样 ≤ 200 B/进程）、50 张无头截图、NativeAOT 实测；v0.20.8 稳态实测 PDH **~2.4 ms / 0 B**、原生 **~8.7 ms / 1.3 B/进程**（约 437 进程，`ProcessInfo`/设备数组 8 代快照环复用 + 慢速 PDH 传感器 1/4 降频） | 不直接比较不同机器的绝对耗时；Awam 以分配预算与可重复探针为门禁 |
 | UI 技术路线 | Rust + windows-rs + GPUI Kit | ✅ 纯 C# AwAUI 0.2.22 code-first + AwA.Arc Primitives 0.1.9 + NativeAOT | 自研轻量表格/曲线避免引入大型 UI 包 |
 
 ## 2. 界面与体验修复记录（v0.10–v0.13 历史）
@@ -157,3 +157,9 @@
 - **性能页分组与历史**：侧栏为每块物理磁盘/每个网络适配器各渲染一个 `DrawingSurface`（本机 2 磁盘 + 1 适配器 + 5 个总项），`DeviceHistoryStore` 用固定 180 点 × 4 通道 ring 记录每设备历史（每个设备约 2.9 KiB），只在采样 tick 追加，不进入热采样循环；`HistoryStore` 仍只存聚合 60s/30 天历史，无额外磁盘日志格式变更。23 张无头截图 0 warning / 0 error。
 - **启动项按需读取**：`StartupCatalog.Load` 只在打开/刷新启动页时在后台线程运行，本机（101 个注册包）读取并解析 3 个含 StartupTask 的清单、17 项启动项耗时约 0.15–0.24 s；为控制 NativeAOT 体积，用内置轻量 XML 标记扫描器替代 `System.Xml.Linq`，将新增大小从约 +4.0 MB 降到 **+289,280 B**（最终 `Awam.exe` 13,450,752 B / 约 12.8 MiB，较 v0.12.1 +2.2%）。
 - **验证**：Release/Debug 各 132/132 测试通过；三语 `LocalizationTests` 无缺失键；`scripts/verify.ps1` 退出码 0（构建 0 警告 0 错误；性能门禁 PASSED：PDH 2.92 ms/0 B，原生 12.19 ms/137.4 B/进程，576 进程）；真实桌面 AOT 截图为 `artifacts/desktop-*.png`；本机真实验证启动项 17 项、性能侧栏 2 磁盘/1 活动适配器。
+
+### 3.11 v0.20.8 采样性能压榨
+
+- **快照数组 8 代池化**：新增 `SnapshotArrayPool<T>`，对 `ProcessInfo[]`、`CpuPerCore`、`DiskDeviceSample[]`、`NetworkDeviceSample[]`、`GpuDeviceSample[]` 按“最近 8 个样本代”保留热数组（保证近期发布的 `MonitorSnapshot` 仍可安全读取），8 代之后按精确长度回收复用；空闲池上限 24 个数组（每长度最多 4 个）控制常驻内存。`WindowsSystemSampler` 将 `ParseProcesses` 从逐样本 `new ProcessInfo[]` 改为写入复用 scratch 后复制进池化数组；磁盘/网络/GPU 设备标签字符串与 GPU id 缓存一次，GPU 临时计算数组复用；PDH 温度/Energy Meter 拆入慢速查询，每 4 个核心采样刷新一次（中间保持上次值）。
+- **实测（`scripts/perf-gate.ps1`，v0.20.8）**：PDH **2.39 ms/样本，0 B/样本**（此前 2.84 ms）；原生采样 **8.71 ms/样本，568 B/样本**，437 进程 → **1.3 B/进程**（此前 13.85 ms / 66,982 B/样本 / 139.3 B/进程）；进程 `NtQuery` 仍是主要内核开销（约 5.6 ms），窗口枚举/解析循环仅约 0.24 ms。性能门禁预算保持 PDH 12 ms/512 B、原生 60 ms/200 B。
+- **回归测试**：新增 `V0208FeatureTests` 3 项：池保留最近 8 代并在第 9 代复用、不同长度不串用；Windows 稳态采样分配低于 40 KB/样本门槛并保持进程列表自洽。总测试数 258。
