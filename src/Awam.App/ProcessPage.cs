@@ -826,7 +826,7 @@ public sealed partial class ProcessPage : Component
         string tip = macLive ? Loc.T("内存列采用物理内存占用量，无法读取时使用常驻内存。磁盘速率为可见进程的读写合计。") : aggregateOnly
             ? Loc.F("{0}合计（{1} 个进程）\n专用工作集：{2}（占物理内存 {3:0.0}%）\n提交内存：{4}\n完整工作集（含共享页）：{5}", Loc.T(row.Title), row.Count, Formatting.Bytes(row.MemoryBytes), row.MemoryPercent, Formatting.Bytes(row.CommitBytes), Formatting.Bytes(row.WorkingSetBytes))
             : (row.IsApplicationRoot && row.MemberCount > 1)
-                ? Loc.F("应用合计（{0} 个进程）\n专用工作集：{1}（占物理内存 {2:0.0}%）\n提交内存：{3}\n完整工作集（含共享页）：{4}", row.MemberCount, Formatting.Bytes(row.MemoryBytes), row.MemoryPercent, Formatting.Bytes(row.CommitBytes), Formatting.Bytes(row.WorkingSetBytes))
+                ? BuildApplicationMemoryTip(row)
                 : Loc.F("专用工作集（内存列）：{0}（占物理内存 {1:0.0}%）\n提交内存：{2}\n完整工作集（含共享页）：{3}", Formatting.Bytes(row.MemoryBytes), row.MemoryPercent, Formatting.Bytes(row.CommitBytes), Formatting.Bytes(row.WorkingSetBytes));
         var cell = new Div
         {
@@ -837,6 +837,14 @@ public sealed partial class ProcessPage : Component
         cell.Attributes["data-memory"] = row.MemoryBytes.ToString(CultureInfo.InvariantCulture);
         cell.Attributes["data-commit"] = row.CommitBytes.ToString(CultureInfo.InvariantCulture);
         return cell;
+    }
+
+    internal static string BuildApplicationMemoryTip(ProcessRow row)
+    {
+        long self = row.Process.EffectivePrivateWorkingSetBytes;
+        long children = Math.Max(0, row.MemoryBytes - self);
+        string baseTip = Loc.F("应用合计（{0} 个进程）\n专用工作集：{1}（占物理内存 {2:0.0}%）\n提交内存：{3}\n完整工作集（含共享页）：{4}", row.MemberCount, Formatting.Bytes(row.MemoryBytes), row.MemoryPercent, Formatting.Bytes(row.CommitBytes), Formatting.Bytes(row.WorkingSetBytes));
+        return baseTip + "\n" + Loc.F("主进程自身：{0}\n其余 {1} 个子进程合计：{2}", Formatting.Bytes(self), Math.Max(0, row.MemberCount - 1), Formatting.Bytes(children));
     }
 
     static Div CommitCell(string text)
@@ -1024,6 +1032,8 @@ public sealed partial class ProcessDetailPanel : Component
             };
             if (hasCluster)
             {
+                resources.Add(Ui.KV(Loc.T("主进程自身"), Formatting.Bytes(p.EffectivePrivateWorkingSetBytes)));
+                resources.Add(Ui.KV(Loc.F("其余 {0} 个子进程合计", Math.Max(0, members.Length - 1)), Formatting.Bytes(Math.Max(0, aggregate.PrivateWorkingSetBytes - p.EffectivePrivateWorkingSetBytes))));
                 resources.Add(Ui.KV(Loc.T("应用内存合计"), Formatting.Bytes(aggregate.PrivateWorkingSetBytes)));
                 resources.Add(Ui.KV(Loc.T("磁盘读 / 写合计"), $"{Formatting.Rate(aggregate.DiskRead)} / {Formatting.Rate(aggregate.DiskWrite)}"));
             }

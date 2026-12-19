@@ -2,7 +2,7 @@
 
 > 对标对象：[Ray-lea/Argus](https://github.com/Ray-lea/Argus)（Rust + GPUI Kit，AGPL-3.0-or-later）。
 > Awam 是独立的 C# / AwAUI 复刻验证项目（MIT），非 Argus 官方，未复制 Argus 的源码、图标或图片资源。
-> 更新时间：2026-12-19；对应 Awam v0.23.0（功能表已同步到当前版本；第 2–3 节保留 v0.10–v0.13 的历史实现与基准记录，最新验证数据以 README、Release Notes 与 `artifacts/` 为准）。
+> 更新时间：2026-12-19；对应 Awam v0.23.1（功能表已同步到当前版本；第 2–3 节保留 v0.10–v0.13 的历史实现与基准记录，最新验证数据以 README、Release Notes 与 `artifacts/` 为准）。
 
 ## 1. 逐项功能对比
 
@@ -200,3 +200,19 @@
 - **辅助窗口隐藏即释放**：`ChartRaster.ReleaseBuffer/Clear`、`ChartPaintCache.Clear` 可释放像素/几何缓存并重建复用；`TrayCardView` ticker 结合可见性（预览路径保持）；`TrayCardHost.Hide()`、`DesktopWidgetHost.HideCore()` 关闭辅助窗口释放渲染目标/字体/图片缓存，下次显示重建窗口（`CloseWindow` 仍永久关闭）；`PluginPetHost.HideCore()/CloseWindow()/OnWindowClosed` 停止 timer、关闭窗口并调用 `PluginPetCustomPets.ClearCache()` + `PluginPetAnims.ReleaseCachedSources()`。
 - **图标与其他缓存**：`awam-icon.png` 37,477 → **24,404 B**、`awam.ico` 180,348 → **114,939 B**（PNG 无损重压，ICO 7 尺寸帧/32-bit RGBA/元数据完全一致，共省 78,482 B）；`ProcessIcons` 图像缓存 384→256、路径缓存 8192→4096（+internal 诊断，估算峰值省 0.8–1.5MB）；`DeviceHistoryStore` 增加 600 次采样（≈10 分钟）缺席 grace 后回收已移除磁盘/网卡/GPU 序列，空 snapshot 不推进时钟，重现从空序列开始。
 - **测试与验证**：新增 `V023PetResourceTests`（5）、`V023HostCacheTests`（6）、`V023FootprintTests`（6），共 17 项；Debug 全量 **398 / 398 通过**；Release `scripts/verify.ps1` **exit 0**，**398 / 398 通过**（2m40s），0 警告 0 错误，`perf-gate.ps1` PASSED（PDH **2.40 ms / 0 B**，原生 **10.49 ms / 288 B/样本，467 进程 → 0.6 B/进程**，设备历史 **0.001 ms / 0 B**），50 张无头截图 warnings=0 errors=0。本地 NativeAOT `Awam.exe` **20,439,040 → 19,228,160 B（-1,210,880 B / -5.92%）**，版本 0.23.0.0；8s 可见/隐藏 demo PerfProbe 短测 Private/WS 与 v0.22 在噪声范围内（可见 ~64/89MB，隐藏 ~57/82MB，首次短测不足以覆盖 5/30 分钟稳态或人工打开托盘卡/挂件场景；缓存释放与资源缩减由测试及 exe 体积验证）。
+
+### 3.16 v0.23.1 更新 404 加固
+
+- **触发原因**：v0.23.0 的 annotated tag 先于 GitHub Release 推送时，GitHub releases Atom feed 短暂出现该 tag 条目（标题为 tag message，尚无附件）；旧版 updater 仅从 Atom 构造 `releases/download/v0.23.0/Awam.exe` 合成地址并展示更新，附件尚未上传导致下载 HTTP 404。
+- **修复**：`UpdateService.CheckAsync` 真实网络路径优先使用 GitHub Releases REST API（列出已发布 release 与实际 assets/digest），API 限流失败时回退 Atom；回退或任何候选版本在展示前通过新增轻量 `WinHttp.Probe`（HTTPS Range 0-0 GET，禁止 HTTPS→HTTP 降级）确认资产 URL 返回 200/206；无资产/探测失败/异常视为暂不可用（UpToDate，不展示更新，不再产生 404 更新）。`DownloadUpdateAsync` 对 HTTP 404 给出本地化明确提示（7 语言）并记录 ErrorLog。
+- **测试**：新增 `V0231UpdateHardeningTests` 5 项：未发布 tag 探测失败不提示更新、探测成功返回 release、探测抛异常按不可用处理、API 无 asset release 不探测也不提示、404 提示 7 语言完整；原有 `UpdatesTests` 6 项保持通过。v0.23.0 Release 已发布全部 57 资产，原 404 URL 解析为 302→资产，可正常重试下载。
+
+### 3.17 v0.23.1 进程应用归属与内存口径修复
+
+- **问题**：真实系统（截图 v0.20.9）中 Explorer/终端等壳进程通过 PID 父子链把其启动的全部独立应用吸收进同一个应用簇（150 个成员、8.0 GB），且部分子进程归属错误。原因：`ComputeClusterKeys` 沿父链取最高 Application 祖先；Windows 桌面壳启动的所有 GUI 应用 ParentPid 都指向 explorer，导致跨应用聚合。
+- **修复 ViewLogic**：
+  - **时间校验父边**：新增 `BuildParentIndex/IsValidParentEdge`；若父进程创建时间晚于子进程（PID 复用，子进程实际父进程已退出），忽略该父边，Tree/Application/详情聚合都不再把孤儿挂到新进程。`BuildTreeRows`、`ClusterDepth`、`ClusterMemberComparer` 全部使用校验后的父边。
+  - **应用根语义**：有可见窗口的 Application 进程默认是独立应用根；仅当最近的有效 Application 祖先与自身**可执行文件标识相同**（Chrome/msedge/Electron 等 helper）时并入同一应用簇。后台/系统 helper 沿有效父链挂到最近 Application 祖先的应用根；不再跨过其他应用去挂到 Explorer。
+  - **内存口径核对**：父行聚合仍严格等于 `主进程自身 + 其余子进程` 的专用工作集之和；父行内存 tooltip 新增「主进程自身 / 其余 N 个子进程合计」分解，详情面板资源区也显示这两项，方便直接核对父行合计与子行累计。
+- **回归测试**：`ViewLogicTests` 新增/调整覆盖：Explorer 启动的 QQ/Octopus/Terminal 独立成簇、Terminal 的后台 shell/node 归入 Terminal 而非 Explorer；PID 复用（旧父 PID 被 Explorer 复用且创建时间更晚）不再误挂且 Tree 不嵌套；父聚合 = 根自身 + 子行合计，tooltip 含分解文案；7 语言分组文案完整。
+- **v0.23.1 验证**：新增 `V0231UpdateHardeningTests` 6 项与 `ViewLogicTests` 3 项（合计 **407** 测试）；Debug 定向 22/22、Release `scripts/verify.ps1` **exit 0**，**407 / 407 通过**（1m48s），0 警告 0 错误，`perf-gate.ps1` PASSED（PDH 2.94 ms / 0 B，原生 9.54 ms / 288 B/样本，433 进程 → 0.7 B/进程，设备历史 0.001 ms / 0 B），50 张截图 warnings=0 errors=0；本地 NativeAOT `Awam.exe` **19,239,936 B**（较 v0.23.0 +11,776 B），版本 0.23.1.0。

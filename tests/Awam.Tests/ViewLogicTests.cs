@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Awam.App;
 using Awam.Core;
 
 namespace Awam.Tests;
@@ -69,17 +70,19 @@ public class ViewLogicTests
         var snap = SampleTree();
         var rows = ProcessViewLogic.BuildRows(snap, ProcessViewMode.Applications, null, ProcessSortColumn.Name, false, static _ => false);
 
-        // 16 apps? Our sample: app roots = explorer, chrome, pwsh, node? node's parent pwsh is Application => root pwsh.
+        // App roots = explorer, chrome, pwsh, node (node has a visible window of its own and a different exe),
+        // and chrome's same-executable visible descendants join chrome's cluster.
         var roots = rows.Where(r => !r.IsGroup && r.Depth == 0).Select(r => r.Process.Pid).ToList();
         Assert.Contains(200, roots);
         Assert.Contains(300, roots);
+        Assert.Contains(301, roots);
         Assert.DoesNotContain(201, roots);
-        Assert.DoesNotContain(301, roots);
-        Assert.Contains(rows, r => r.Process.Pid == 301 && r.Depth == 1);
+        Assert.Contains(rows, r => r.Process.Pid == 301 && r.Depth == 0 && r.IsApplicationRoot);
+        Assert.Contains(rows, r => r.Process.Pid == 201 && r.Depth == 1);
         Assert.Contains(rows, r => r.Process.Pid == 202 && r.Depth == 2);
         // Parent must precede its child inside an app cluster even if the child sorts earlier by name.
-        int parentIndex = rows.FindIndex(r => !r.IsGroup && r.Process.Pid == 300);
-        int childIndex = rows.FindIndex(r => !r.IsGroup && r.Process.Pid == 301);
+        int parentIndex = rows.FindIndex(r => !r.IsGroup && r.Process.Pid == 200);
+        int childIndex = rows.FindIndex(r => !r.IsGroup && r.Process.Pid == 201);
         Assert.True(parentIndex >= 0 && childIndex > parentIndex);
 
         var appGroup = rows.First(r => r.IsGroup && r.Key == "group:app");
@@ -111,11 +114,19 @@ public class ViewLogicTests
     {
         var snap = SampleTree();
         var rows = ProcessViewLogic.BuildRows(snap, ProcessViewMode.Applications, "node", ProcessSortColumn.Name, false, static _ => false);
-        Assert.Contains(rows, r => r.Process.Pid == 300); // context root
+        // node is its own visible-window application now (pwsh/node are separate app roots), so filtering
+        // for node no longer drags pwsh in as a parent; the remaining sample covers the standalone cluster.
         Assert.Contains(rows, r => r.Process.Pid == 301);
+        Assert.DoesNotContain(rows, r => r.Process.Pid == 300);
         Assert.DoesNotContain(rows, r => r.Process.Pid == 200 || r.Process.Pid == 201);
         var appGroup = rows.First(r => r.IsGroup && r.Key == "group:app");
-        Assert.Equal(2, appGroup.Count);
+        Assert.Equal(1, appGroup.Count);
+
+        // Filtering for a chrome child still keeps the chrome application context root.
+        var chromeFiltered = ProcessViewLogic.BuildRows(snap, ProcessViewMode.Applications, "201", ProcessSortColumn.Name, false, static _ => false);
+        Assert.Contains(chromeFiltered, r => r.Process.Pid == 200);
+        Assert.Contains(chromeFiltered, r => r.Process.Pid == 201);
+        Assert.DoesNotContain(chromeFiltered, r => r.Process.Pid == 202);
     }
 
     [Fact]
@@ -233,6 +244,98 @@ public class ViewLogicTests
         Assert.DoesNotContain(rows, r => !r.IsGroup && (r.Process.Pid == 201 || r.Process.Pid == 202));
         var chromeMembers = snap.Processes.Where(p => p.Pid is 200 or 201 or 202).ToArray();
         Assert.Equal(chromeMembers.Sum(p => p.EffectivePrivateWorkingSetBytes), root.MemoryBytes);
+    }
+
+    static ProcessInfo PT(int pid, int parent, string name, ProcessCategory cat, long createTime, long privateWsMb = 100)
+    {
+        var meta = ProcessCatalog.Get(name);
+        long privateWs = privateWsMb * 1048576L;
+        long commit = (long)(privateWs * 1.2);
+        long fullWs = (long)(privateWs * 1.35);
+        return new ProcessInfo(pid, parent, 1, name, meta, cat, 1, fullWs, commit, 0, 0, 5, 10, 0x20, createTime, 0, privateWs);
+    }
+
+    [Fact]
+    public void ApplicationsView_SeparatesShellLaunchedApps_AndAttachesHelpersToNearestAppRoot()
+    {
+        var snap = Snapshot(
+            PT(100, 0, "explorer", ProcessCategory.Application, 1000, 200),
+            PT(200, 100, "QQ", ProcessCategory.Application, 2000, 400),
+            PT(201, 200, "QQHelper", ProcessCategory.Background, 2500, 50),
+            PT(300, 100, "octopus", ProcessCategory.Application, 3000, 800),
+            PT(400, 100, "WindowsTerminal", ProcessCategory.Application, 4000, 100),
+            PT(401, 400, "pwsh", ProcessCategory.Background, 4500, 50),
+            PT(402, 401, "node", ProcessCategory.Background, 5000, 120));
+
+        var rows = ProcessViewLogic.BuildRows(snap, ProcessViewMode.Applications, null, ProcessSortColumn.Name, false, static _ => false);
+        var appRoots = rows.Where(r => !r.IsGroup && r.IsApplicationRoot).Select(r => r.Process.Pid).ToHashSet();
+        Assert.Equal(new HashSet<int> { 100, 200, 300, 400 }, appRoots);
+        Assert.DoesNotContain(rows, r => r.Process.Pid is 201 or 401 or 402 && r.IsApplicationRoot);
+
+        var explorer = rows.Single(r => r.Process.Pid == 100 && r.IsApplicationRoot);
+        Assert.Equal(1, explorer.MemberCount);
+        Assert.Equal(PT(100, 0, "explorer", ProcessCategory.Application, 1000, 200).EffectivePrivateWorkingSetBytes, explorer.MemoryBytes);
+
+        var qq = rows.Single(r => r.Process.Pid == 200 && r.IsApplicationRoot);
+        Assert.Equal(2, qq.MemberCount);
+        Assert.Equal((400L + 50L) * 1048576L, qq.MemoryBytes);
+        Assert.Contains(rows, r => r.Process.Pid == 201 && !r.IsApplicationRoot && r.Process.Category == ProcessCategory.Background);
+
+        var terminal = rows.Single(r => r.Process.Pid == 400 && r.IsApplicationRoot);
+        Assert.Equal(3, terminal.MemberCount);
+        Assert.Equal((100L + 50L + 120L) * 1048576L, terminal.MemoryBytes);
+        Assert.Contains(rows, r => r.Process.Pid == 402 && !r.IsApplicationRoot);
+
+        Assert.True(ProcessViewLogic.TryGetApplicationCluster(snap, 100, out var explorerMembers, out _));
+        Assert.Equal(100, Assert.Single(explorerMembers).Pid);
+        Assert.True(ProcessViewLogic.TryGetApplicationCluster(snap, 400, out var terminalMembers, out var terminalAggregate));
+        Assert.Equal(new[] { 400, 401, 402 }, terminalMembers.Select(p => p.Pid).OrderBy(pid => pid).ToArray());
+        Assert.Equal((100L + 50L + 120L) * 1048576L, terminalAggregate.PrivateWorkingSetBytes);
+    }
+
+    [Fact]
+    public void ApplicationsView_RejectsStaleParentPidFromReuse_ByCreateTime()
+    {
+        // Windows reuses PIDs: these orphans were created while PID 500 belonged to an earlier (now exited)
+        // launcher; the current explorer.exe with PID 500 was created later and must not adopt them.
+        var snap = Snapshot(
+            PT(500, 0, "explorer", ProcessCategory.Application, 5000, 300),
+            PT(600, 500, "QQ", ProcessCategory.Application, 1000, 700),
+            PT(601, 500, "orphanHelper", ProcessCategory.Background, 900, 40));
+        var rows = ProcessViewLogic.BuildRows(snap, ProcessViewMode.Applications, null, ProcessSortColumn.Name, false, static _ => false);
+        var explorer = rows.Single(r => r.Process.Pid == 500 && r.IsApplicationRoot);
+        var qq = rows.Single(r => r.Process.Pid == 600 && r.IsApplicationRoot);
+        Assert.Equal(1, explorer.MemberCount);
+        Assert.Equal(300L * 1048576L, explorer.MemoryBytes);
+        Assert.Equal(1, qq.MemberCount);
+        Assert.Equal(700L * 1048576L, qq.MemoryBytes);
+        var bg = rows.Single(r => r.IsGroup && r.Key == "group:bg");
+        Assert.Equal(1, bg.Count);
+        Assert.Contains(rows, r => r.Process.Pid == 601 && !r.IsApplicationRoot);
+        Assert.True(ProcessViewLogic.TryGetApplicationCluster(snap, 500, out var members, out _));
+        Assert.Equal(500, Assert.Single(members).Pid);
+
+        var tree = ProcessViewLogic.BuildRows(snap, ProcessViewMode.Tree, null, ProcessSortColumn.Name, false, static _ => false);
+        Assert.All(tree, r => Assert.Equal(0, r.Depth));
+    }
+
+    [Fact]
+    public void ApplicationsView_ParentAggregate_EqualsRootSelfPlusChildrenRows()
+    {
+        var snap = SampleTree();
+        var rows = ProcessViewLogic.BuildRows(snap, ProcessViewMode.Applications, null, ProcessSortColumn.Memory, true, static _ => false);
+        var chromeRoot = rows.First(r => !r.IsGroup && r.Process.Pid == 200 && r.IsApplicationRoot);
+        var chromeChildren = rows.Where(r => !r.IsGroup && !r.IsApplicationRoot &&
+            (r.Process.Pid == 201 || r.Process.Pid == 202)).ToArray();
+        Assert.Equal(2, chromeChildren.Length);
+        long self = chromeRoot.Process.EffectivePrivateWorkingSetBytes;
+        Assert.Equal(chromeRoot.MemoryBytes, self + chromeChildren.Sum(r => r.MemoryBytes));
+        Assert.Equal(3, chromeRoot.MemberCount); // root + two children; aggregate includes the root itself
+
+        // Tooltip helper used by the process table must show the exact self/children breakdown.
+        string tip = ProcessPage.BuildApplicationMemoryTip(chromeRoot);
+        Assert.Contains("主进程自身", tip);
+        Assert.Contains("其余 2 个子进程合计", tip);
     }
 
     [Fact]

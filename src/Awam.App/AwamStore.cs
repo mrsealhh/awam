@@ -658,7 +658,7 @@ public sealed class AwamStore : IDisposable
     public State<int> ServiceReloadVersion { get; } = new(0);
     public State<int> StartupReloadVersion { get; } = new(0);
     public State<string> SelectedServiceName { get; } = new(string.Empty);
-    public const string AppVersion = "0.23.0";
+    public const string AppVersion = "0.23.1";
     public State<bool> IsMaximized { get; } = new(false);
     public State<bool> IsTopmost { get; } = new(false);
 
@@ -4425,9 +4425,12 @@ public sealed class AwamStore : IDisposable
         catch (Exception ex)
         {
             ErrorLog.Record("update", "Failed to download or verify the update.", ex);
-            UpdateError.Value = ex.Message;
+            string message = ex.Message.Contains("404", StringComparison.Ordinal)
+                ? Loc.T("下载地址暂不可用（HTTP 404）：版本资源可能尚未上传，请稍后重试。")
+                : ex.Message;
+            UpdateError.Value = message;
             UpdateStatus.Value = Loc.T("下载更新失败。");
-            if (!silent) Notify(Loc.F("下载更新失败：{0}", ex.Message), NoticeKind.Error);
+            if (!silent) Notify(Loc.F("下载更新失败：{0}", message), NoticeKind.Error);
         }
         finally
         {

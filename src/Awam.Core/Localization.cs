@@ -169,6 +169,7 @@ public static partial class Localizer
         AddV022ActionStrings();
         AddV022HistoryStrings();
         AddV022TableStrings();
+        AddV0232MainStrings();
         AddTranslatedStrings();
     }
 
@@ -186,6 +187,7 @@ public static partial class Localizer
     static partial void AddV022ActionStrings();
     static partial void AddV022HistoryStrings();
     static partial void AddV022TableStrings();
+    static partial void AddV0232MainStrings();
     static partial void AddTranslatedStrings();
 
     static void Add(string zh, string en, string ko)

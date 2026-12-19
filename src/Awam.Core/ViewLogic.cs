@@ -297,14 +297,17 @@ public static class ProcessViewLogic
         Func<ProcessInfo, LeakFinding?>? leakLookup)
     {
         var byPid = Index(snapshot.Processes);
+        var parentOf = BuildParentIndex(snapshot.Processes, byPid);
         var children = new Dictionary<int, List<ProcessInfo>>(byPid.Count);
         List<ProcessInfo> roots = [with(capacity: Math.Max(4, snapshot.Processes.Length / 4))];
         for (int i = 0; i < snapshot.Processes.Length; i++)
         {
             var p = snapshot.Processes[i];
-            if (p.ParentPid != p.Pid && p.ParentPid > 0 && byPid.ContainsKey(p.ParentPid) && !CreatesCycle(p, snapshot.Processes, byPid))
+            int parentIndex = parentOf[i];
+            if (parentIndex >= 0 && !CreatesCycle(i, parentOf))
             {
-                if (!children.TryGetValue(p.ParentPid, out var list)) children[p.ParentPid] = list = new List<ProcessInfo>();
+                int parentPid = snapshot.Processes[parentIndex].Pid;
+                if (!children.TryGetValue(parentPid, out var list)) children[parentPid] = list = new List<ProcessInfo>();
                 list.Add(p);
             }
             else
@@ -341,59 +344,120 @@ public static class ProcessViewLogic
         for (int i = 0; i < roots.Count; i++) Walk(roots[i], 0);
     }
 
-    static bool IsAncestorInCluster(int ancestorPid, int descendantPid, int rootPid, ProcessInfo[] processes, Dictionary<int, int> byPid)
+    static bool IsAncestorInCluster(int ancestorPid, int descendantPid, int rootPid,
+        ProcessInfo[] processes, Dictionary<int, int> byPid, int[] parentOf)
     {
-        int cur = descendantPid;
+        if (!byPid.TryGetValue(descendantPid, out int cur)) return false;
+        int rootIndex = rootPid > 0 && byPid.TryGetValue(rootPid, out int ri) ? ri : -1;
         for (int hop = 0; hop < 16; hop++)
         {
-            if (!byPid.TryGetValue(cur, out int index)) return false;
-            int next = processes[index].ParentPid;
-            if (next == ancestorPid) return true;
-            if (cur == rootPid || next == cur || next <= 0) return false;
+            int next = parentOf[cur];
+            if (next < 0) return false;
+            if (processes[next].Pid == ancestorPid) return true;
+            if (cur == rootIndex || next == cur) return false;
             cur = next;
         }
         return false;
     }
 
-    static bool CreatesCycle(in ProcessInfo p, ProcessInfo[] processes, Dictionary<int, int> byPid)
+    static bool IsValidParentEdge(int childIndex, int parentIndex, ProcessInfo[] processes)
     {
-        int parent = p.ParentPid;
-        for (int hop = 0; hop < 64 && parent != 0; hop++)
+        if (childIndex == parentIndex) return false;
+        ref readonly var child = ref processes[childIndex];
+        ref readonly var parent = ref processes[parentIndex];
+        if (child.ParentPid <= 0 || child.ParentPid != parent.Pid) return false;
+        // Windows reuses PIDs: if the supposed parent was created after the child it cannot be the real parent.
+        if (child.CreateTime100ns != 0 && parent.CreateTime100ns != 0 &&
+            parent.CreateTime100ns > child.CreateTime100ns) return false;
+        return true;
+    }
+
+    /// <summary>Maps each process index to a time-validated parent index, or -1 for roots/stale parent PIDs.</summary>
+    static int[] BuildParentIndex(ProcessInfo[] processes, Dictionary<int, int> byPid)
+    {
+        var parentOf = new int[processes.Length];
+        for (int i = 0; i < processes.Length; i++)
         {
-            if (parent == p.Pid) return true;
-            if (!byPid.TryGetValue(parent, out int index)) return false;
-            int nextParent = processes[index].ParentPid;
-            if (nextParent == parent) return false;
-            parent = nextParent;
+            parentOf[i] = -1;
+            int parentPid = processes[i].ParentPid;
+            if (parentPid <= 0 || parentPid == processes[i].Pid) continue;
+            if (!byPid.TryGetValue(parentPid, out int parentIndex)) continue;
+            if (IsValidParentEdge(i, parentIndex, processes)) parentOf[i] = parentIndex;
+        }
+        return parentOf;
+    }
+
+    static bool CreatesCycle(int index, int[] parentOf)
+    {
+        int cur = parentOf[index];
+        for (int hop = 0; hop < 64 && cur >= 0; hop++)
+        {
+            if (cur == index) return true;
+            cur = parentOf[cur];
         }
         return false;
     }
 
-    /// <summary>Cluster key per snapshot index: topmost Application ancestor PID, or the process PID / negative PID for standalone roots.</summary>
-    static int[] ComputeClusterKeys(ProcessInfo[] processes, Dictionary<int, int> byPid)
+    static bool SameApplicationIdentity(in ProcessInfo a, in ProcessInfo b) =>
+        string.Equals(ProcessRule.ImageKey(a), ProcessRule.ImageKey(b), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Cluster key per snapshot index: application root PID, or negative PID for standalone processes.</summary>
+    static int[] ComputeClusterKeys(ProcessInfo[] processes, Dictionary<int, int> byPid) =>
+        ComputeClusterKeys(processes, byPid, BuildParentIndex(processes, byPid));
+
+    static int[] ComputeClusterKeys(ProcessInfo[] processes, Dictionary<int, int> byPid, int[] parentOf)
     {
-        // The topmost Application ancestor owns the whole descendant subtree, including helper processes that
-        // themselves own a window. If there is no Application ancestor, the process is standalone (negative key).
-        var clusterOf = new int[processes.Length];
-        for (int i = 0; i < processes.Length; i++)
+        // An Application window process is its own application root unless its nearest Application ancestor
+        // has the same executable identity (e.g. Chrome/msedge/Electron helpers). This prevents desktop shells
+        // and launchers (Explorer, cmd, terminals) from absorbing every app they start into one huge cluster.
+        // Background/system helpers attach to the nearest valid Application ancestor's cluster root instead.
+        int n = processes.Length;
+        var appRoot = new int[n];
+        for (int i = 0; i < n; i++) appRoot[i] = processes[i].Category == ProcessCategory.Application ? -2 : -1;
+
+        int ResolveApplicationRoot(int index)
         {
-            ref readonly var p = ref processes[i];
-            int appAncestor = 0;
-            int cur = p.ParentPid;
-            if (cur > 0 && cur != p.Pid)
+            if (appRoot[index] >= 0) return appRoot[index];
+            if (appRoot[index] == -1) return -1;
+            appRoot[index] = index; // cycle guard
+            int cur = parentOf[index];
+            for (int hop = 0; hop < 32 && cur >= 0; hop++)
             {
-                for (int hop = 0; hop < 32; hop++)
+                ref readonly var ancestor = ref processes[cur];
+                if (ancestor.Category == ProcessCategory.Application)
                 {
-                    if (!byPid.TryGetValue(cur, out int ancestorIndex)) break;
-                    ref readonly var ancestor = ref processes[ancestorIndex];
-                    if (ancestor.Category == ProcessCategory.Application) appAncestor = cur;
-                    int next = ancestor.ParentPid;
-                    if (next == cur || next <= 0) break;
-                    // Missing parent is detected by the next TryGetValue, avoiding a redundant dictionary lookup per hop.
-                    cur = next;
+                    if (SameApplicationIdentity(processes[index], ancestor))
+                    {
+                        int root = ResolveApplicationRoot(cur);
+                        if (root >= 0) appRoot[index] = root;
+                    }
+                    break;
                 }
+                cur = parentOf[cur];
             }
-            clusterOf[i] = appAncestor > 0 ? appAncestor : (p.Category == ProcessCategory.Application ? p.Pid : -p.Pid);
+            return appRoot[index];
+        }
+
+        var clusterOf = new int[n];
+        for (int i = 0; i < n; i++)
+            if (processes[i].Category == ProcessCategory.Application)
+                clusterOf[i] = processes[ResolveApplicationRoot(i)].Pid;
+
+        for (int i = 0; i < n; i++)
+        {
+            if (processes[i].Category == ProcessCategory.Application) continue;
+            int root = 0;
+            int cur = parentOf[i];
+            for (int hop = 0; hop < 32 && cur >= 0; hop++)
+            {
+                if (processes[cur].Category == ProcessCategory.Application)
+                {
+                    root = clusterOf[cur] > 0 ? clusterOf[cur] : processes[cur].Pid;
+                    break;
+                }
+                cur = parentOf[cur];
+            }
+            clusterOf[i] = root > 0 ? root : -processes[i].Pid;
         }
         return clusterOf;
     }
@@ -437,13 +501,15 @@ public static class ProcessViewLogic
         readonly int _rootPid;
         readonly ProcessInfo[] _processes;
         readonly Dictionary<int, int> _byPid;
+        readonly int[] _parentOf;
         readonly ProcessInfoComparer _inner;
 
-        public ClusterMemberComparer(int rootPid, ProcessInfo[] processes, Dictionary<int, int> byPid, ProcessInfoComparer inner)
+        public ClusterMemberComparer(int rootPid, ProcessInfo[] processes, Dictionary<int, int> byPid, int[] parentOf, ProcessInfoComparer inner)
         {
             _rootPid = rootPid;
             _processes = processes;
             _byPid = byPid;
+            _parentOf = parentOf;
             _inner = inner;
         }
 
@@ -451,8 +517,8 @@ public static class ProcessViewLogic
         {
             if (a.Pid == _rootPid) return b.Pid == _rootPid ? 0 : -1;
             if (b.Pid == _rootPid) return 1;
-            if (IsAncestorInCluster(a.Pid, b.Pid, _rootPid, _processes, _byPid)) return -1;
-            if (IsAncestorInCluster(b.Pid, a.Pid, _rootPid, _processes, _byPid)) return 1;
+            if (IsAncestorInCluster(a.Pid, b.Pid, _rootPid, _processes, _byPid, _parentOf)) return -1;
+            if (IsAncestorInCluster(b.Pid, a.Pid, _rootPid, _processes, _byPid, _parentOf)) return 1;
             return _inner.Compare(a, b);
         }
     }
@@ -510,21 +576,23 @@ public static class ProcessViewLogic
     {
         var processes = snapshot.Processes;
         var byPid = Index(processes);
+        var parentOf = BuildParentIndex(processes, byPid);
         var comparer = new ProcessInfoComparer(column, descending);
         var nodeComparer = new NodeComparer(comparer);
         bool hasQuery = !string.IsNullOrWhiteSpace(query);
-        var clusterOf = ComputeClusterKeys(processes, byPid);
+        var clusterOf = ComputeClusterKeys(processes, byPid, parentOf);
 
         // depth relative to the Application root (capped for stable compact indentation)
         int ClusterDepth(in ProcessInfo p, int appRoot)
         {
             if (appRoot <= 0 || p.Pid == appRoot) return 0;
+            if (!byPid.TryGetValue(p.Pid, out int cur) || !byPid.TryGetValue(appRoot, out int rootIndex)) return 0;
             int depth = 0;
-            int cur = p.Pid;
-            for (int hop = 0; hop < 16 && cur != appRoot; hop++)
+            for (int hop = 0; hop < 16 && cur != rootIndex; hop++)
             {
-                if (!byPid.TryGetValue(cur, out int index)) break;
-                cur = processes[index].ParentPid;
+                int next = parentOf[cur];
+                if (next < 0) break;
+                cur = next;
                 depth++;
             }
             return Math.Min(Math.Max(depth, 1), 3);
@@ -592,7 +660,7 @@ public static class ProcessViewLogic
                 shown = members;
             }
             if (shown.Length > 1)
-                Array.Sort(shown, new ClusterMemberComparer(p.Pid, processes, byPid, comparer));
+                Array.Sort(shown, new ClusterMemberComparer(p.Pid, processes, byPid, parentOf, comparer));
             visibleRowTotal += shown.Length;
             appClusters.Add(new AppCluster
             {

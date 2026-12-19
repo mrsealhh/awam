@@ -345,29 +345,36 @@ public static class UpdateService
         bool allowPrerelease,
         string? apiUrl = null,
         Func<string, CancellationToken, Task<string>>? fetchText = null,
+        Func<string, CancellationToken, Task<bool>>? probeAsset = null,
         CancellationToken cancellationToken = default)
     {
         return CheckCoreAsync();
         async Task<UpdateCheckResult> CheckCoreAsync()
         {
-            string primaryUrl = apiUrl ?? DefaultReleasesAtom;
+            // In the real app the REST API is tried first because it only lists published releases with
+            // concrete assets/digests. The Atom feed is the fallback for shared-NAT API rate limits, but
+            // it may briefly include an annotated tag before its GitHub Release/assets exist, so any
+            // Atom candidate is checked with a lightweight asset probe before being offered as an update.
+            bool defaultNetwork = apiUrl is null && fetchText is null && probeAsset is null;
             var fetch = fetchText ?? DefaultFetchTextAsync;
+            var probe = probeAsset ?? (defaultNetwork ? DefaultProbeAssetAsync : null);
+            string primaryUrl = apiUrl ?? (defaultNetwork ? DefaultReleasesApi : DefaultReleasesAtom);
             try
             {
                 string text = await fetch(primaryUrl, cancellationToken).ConfigureAwait(false);
-                return EvaluateReleaseText(text, currentVersion, allowPrerelease);
+                return await EvaluateWithAvailabilityAsync(text, currentVersion, allowPrerelease, probe, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (IsUpdateException(ex))
             {
-                // The unauthenticated GitHub REST API is limited to 60 requests/hour per public IP, which
-                // commonly returns HTTP 403 for updaters behind shared NAT. The Atom feed is not subject to
-                // that quota and is the default; keep the REST API only as a fallback for custom callers.
                 if (apiUrl is null && fetchText is null && !cancellationToken.IsCancellationRequested)
                 {
+                    string fallbackUrl = string.Equals(primaryUrl, DefaultReleasesApi, StringComparison.Ordinal)
+                        ? DefaultReleasesAtom
+                        : DefaultReleasesApi;
                     try
                     {
-                        string fallback = await DefaultFetchTextAsync(DefaultReleasesApi, cancellationToken).ConfigureAwait(false);
-                        return EvaluateReleaseText(fallback, currentVersion, allowPrerelease);
+                        string fallback = await DefaultFetchTextAsync(fallbackUrl, cancellationToken).ConfigureAwait(false);
+                        return await EvaluateWithAvailabilityAsync(fallback, currentVersion, allowPrerelease, probe, cancellationToken).ConfigureAwait(false);
                     }
                     catch (Exception fallbackEx) when (IsUpdateException(fallbackEx))
                     {
@@ -377,6 +384,32 @@ public static class UpdateService
                 return new UpdateCheckResult(false, null, false, ex.Message);
             }
         }
+    }
+
+    static async Task<UpdateCheckResult> EvaluateWithAvailabilityAsync(
+        string text,
+        string currentVersion,
+        bool allowPrerelease,
+        Func<string, CancellationToken, Task<bool>>? probeAsset,
+        CancellationToken cancellationToken)
+    {
+        var result = EvaluateReleaseText(text, currentVersion, allowPrerelease);
+        if (result.Release is not { } release) return result;
+        if (string.IsNullOrEmpty(release.AssetUrl))
+            return new UpdateCheckResult(true, null, true, null);
+        if (probeAsset is null) return result;
+        bool reachable = false;
+        try
+        {
+            reachable = await probeAsset(release.AssetUrl, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (IsUpdateException(ex))
+        {
+            reachable = false;
+        }
+        if (!reachable)
+            return new UpdateCheckResult(true, null, true, null);
+        return result;
     }
 
     static UpdateCheckResult EvaluateReleaseText(string text, string currentVersion, bool allowPrerelease)
@@ -635,6 +668,9 @@ public static class UpdateService
         return Encoding.UTF8.GetString(data);
     }
 
+    static Task<bool> DefaultProbeAssetAsync(string url, CancellationToken ct) =>
+        Task.Run(() => WinHttp.Probe(url, ct), ct);
+
     static async Task<string> DefaultDownloadAsync(string url, string targetPath, IProgress<double>? progress, CancellationToken ct)
     {
         await Task.Run(() => WinHttp.Get(url, assetSize: 0, progress: progress, outputPath: targetPath, ct), ct).ConfigureAwait(false);
@@ -759,6 +795,53 @@ public static class UpdateService
                             }
                             throw;
                         }
+                    }
+                    finally { WinHttpCloseHandle(request); }
+                }
+                finally { WinHttpCloseHandle(connect); }
+            }
+            finally { WinHttpCloseHandle(session); }
+        }
+
+        /// <summary>
+        /// Lightweight reachability probe for a release asset (GET Range 0-0, following HTTPS redirects only)
+        /// so an annotated tag in the Atom feed without an uploaded Release asset never produces a 404 offer.
+        /// </summary>
+        public static unsafe bool Probe(string url, CancellationToken ct)
+        {
+            var uri = new Uri(url);
+            bool https = uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase);
+            if (!https) throw new InvalidOperationException("HTTPS required for update asset probe.");
+            IntPtr session = WinHttpOpen("Awam-Updater/1.0", AccessAutomaticProxy, null, null, 0);
+            if (session == IntPtr.Zero) session = WinHttpOpen("Awam-Updater/1.0", AccessDefaultProxy, null, null, 0);
+            if (session == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
+            try
+            {
+                WinHttpSetTimeouts(session, 8000, 8000, 10000, 15000);
+                ushort port = (ushort)(uri.IsDefaultPort ? 443 : uri.Port);
+                IntPtr connect = WinHttpConnect(session, uri.Host, port, 0);
+                if (connect == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
+                try
+                {
+                    string path = string.IsNullOrEmpty(uri.PathAndQuery) ? "/" : uri.PathAndQuery;
+                    IntPtr request = WinHttpOpenRequest(connect, "GET", path, null, null, null, FlagSecure);
+                    if (request == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
+                    try
+                    {
+                        const uint RedirectPolicyDisallowHttpsToHttp = 1;
+                        uint redirectPolicy = RedirectPolicyDisallowHttpsToHttp;
+                        WinHttpSetOption(request, OptionRedirectPolicy, ref redirectPolicy, sizeof(uint));
+                        const string headers = "Range: bytes=0-0\r\nAccept: application/octet-stream\r\nUser-Agent: Awam-Updater/1.0\r\n";
+                        ct.ThrowIfCancellationRequested();
+                        if (!WinHttpSendRequest(request, headers, (uint)headers.Length, IntPtr.Zero, 0, 0, IntPtr.Zero))
+                            throw new Win32Exception(Marshal.GetLastWin32Error());
+                        if (!WinHttpReceiveResponse(request, IntPtr.Zero))
+                            throw new Win32Exception(Marshal.GetLastWin32Error());
+                        uint status = 0;
+                        uint statusLen = sizeof(uint);
+                        if (!WinHttpQueryHeaders(request, QueryStatusCode | FlagNumber, IntPtr.Zero, &status, ref statusLen, IntPtr.Zero))
+                            throw new Win32Exception(Marshal.GetLastWin32Error());
+                        return status is 200 or 206;
                     }
                     finally { WinHttpCloseHandle(request); }
                 }
