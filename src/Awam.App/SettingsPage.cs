@@ -396,8 +396,12 @@ public sealed partial class SettingsPage : Component
             [
                 Row(Loc.T("界面语言"), [
                     OptionButton("settings-language-zh", "简体中文", language == AppLanguage.ZhHans, () => store.SetLanguage(AppLanguage.ZhHans)),
+                    OptionButton("settings-language-zh-tw", "繁體中文", language == AppLanguage.TraditionalChinese, () => store.SetLanguage(AppLanguage.TraditionalChinese)),
                     OptionButton("settings-language-en", "English", language == AppLanguage.English, () => store.SetLanguage(AppLanguage.English)),
+                    OptionButton("settings-language-ja", "日本語", language == AppLanguage.Japanese, () => store.SetLanguage(AppLanguage.Japanese)),
                     OptionButton("settings-language-ko", "한국어", language == AppLanguage.Korean, () => store.SetLanguage(AppLanguage.Korean)),
+                    OptionButton("settings-language-de", "Deutsch", language == AppLanguage.German, () => store.SetLanguage(AppLanguage.German)),
+                    OptionButton("settings-language-es", "Español", language == AppLanguage.Spanish, () => store.SetLanguage(AppLanguage.Spanish)),
                 ]),
             ],
             "span-6"));

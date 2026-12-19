@@ -185,7 +185,7 @@ public sealed class UserPreferences
             var theme = Theme.IsLightTheme() == IsLight ? Theme : ThemeCatalog.ToggleBrightness(Theme);
             var lines = new List<string>
             {
-                "language=" + (Language == AppLanguage.English ? "en" : Language == AppLanguage.Korean ? "ko" : "zh"),
+                "language=" + Localizer.LanguageCode(Language),
                 "light=" + (IsLight ? "true" : "false"),
                 "theme=" + theme.Key(),
                 "bgStyle=" + BackgroundStyle.ToString(),

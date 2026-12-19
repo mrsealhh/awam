@@ -10,6 +10,10 @@ public enum AppLanguage
     ZhHans = 0,
     English = 1,
     Korean = 2,
+    TraditionalChinese = 3,
+    Japanese = 4,
+    German = 5,
+    Spanish = 6,
 }
 
 /// <summary>
@@ -19,7 +23,7 @@ public enum AppLanguage
 /// </summary>
 public static partial class Localizer
 {
-    static readonly Dictionary<string, (string En, string Ko)> s_map = new(StringComparer.Ordinal);
+    static readonly Dictionary<string, string?[]> s_map = new(StringComparer.Ordinal);
     static readonly HashSet<string> s_missing = new(StringComparer.Ordinal);
 
     static Localizer()
@@ -155,16 +159,45 @@ public static partial class Localizer
         AddPluginStrings();
         AddV0205Strings();
         AddV0206Strings();
+        AddV0207Strings();
+        AddTranslatedStrings();
     }
 
     static partial void AddAppStrings();
     static partial void AddPluginStrings();
     static partial void AddV0205Strings();
     static partial void AddV0206Strings();
+    static partial void AddV0207Strings();
+    static partial void AddTranslatedStrings();
 
     static void Add(string zh, string en, string ko)
     {
-        s_map[zh] = (en, ko);
+        var values = new string?[7];
+        values[(int)AppLanguage.ZhHans] = zh;
+        values[(int)AppLanguage.English] = en;
+        values[(int)AppLanguage.Korean] = ko;
+        s_map[zh] = values;
+    }
+
+    static void AddTranslated(AppLanguage language, string zh, string value)
+    {
+        if (!s_map.TryGetValue(zh, out var values))
+        {
+            values = new string?[7];
+            values[(int)AppLanguage.ZhHans] = zh;
+            s_map[zh] = values;
+        }
+        values[(int)language] = value;
+    }
+
+    /// <summary>True when every registered key has a non-empty translation in the given language (other than source Chinese).</summary>
+    public static bool HasCompleteTranslations(AppLanguage language)
+    {
+        if (language == AppLanguage.ZhHans) return true;
+        int index = (int)language;
+        foreach (var pair in s_map)
+            if (HasCjk(pair.Key) && string.IsNullOrEmpty(pair.Value[index])) return false;
+        return true;
     }
 
     public static AppLanguage Current { get; private set; } = AppLanguage.ZhHans;
@@ -201,13 +234,17 @@ public static partial class Localizer
     {
         if (language == AppLanguage.ZhHans || string.IsNullOrEmpty(zh)) return zh;
         if (!HasCjk(zh)) return zh;
-        if (!s_map.TryGetValue(zh, out var pair))
+        if (!s_map.TryGetValue(zh, out var values))
         {
             s_missing.Add(zh);
             return zh;
         }
-        string value = language == AppLanguage.English ? pair.En : pair.Ko;
-        return string.IsNullOrEmpty(value) ? zh : value;
+        string? value = values[(int)language];
+        if (!string.IsNullOrEmpty(value)) return value;
+        s_missing.Add(zh);
+        // English falls back to the Chinese source (matching legacy behavior); other languages fall back to English.
+        string? english = values[(int)AppLanguage.English];
+        return language != AppLanguage.English && !string.IsNullOrEmpty(english) ? english : zh;
     }
 
     public static string Format(AppLanguage language, string zhTemplate, params object?[] args)
@@ -220,7 +257,24 @@ public static partial class Localizer
     {
         AppLanguage.English => "English",
         AppLanguage.Korean => "한국어",
+        AppLanguage.TraditionalChinese => "繁體中文",
+        AppLanguage.Japanese => "日本語",
+        AppLanguage.German => "Deutsch",
+        AppLanguage.Spanish => "Español",
         _ => "简体中文",
+    };
+
+    /// <summary>Stable short code stored in preferences.txt for each language.</summary>
+    public static string LanguageCode(AppLanguage language) => language switch
+    {
+        AppLanguage.ZhHans => "zh",
+        AppLanguage.TraditionalChinese => "zh-tw",
+        AppLanguage.English => "en",
+        AppLanguage.Korean => "ko",
+        AppLanguage.Japanese => "ja",
+        AppLanguage.German => "de",
+        AppLanguage.Spanish => "es",
+        _ => "zh",
     };
 
     public static bool TryParseLanguage(string? text, out AppLanguage language)
@@ -236,6 +290,13 @@ public static partial class Localizer
             case "chinese":
                 language = AppLanguage.ZhHans;
                 return true;
+            case "zh-tw":
+            case "zh-hant":
+            case "zh-hk":
+            case "tw":
+            case "traditionalchinese":
+                language = AppLanguage.TraditionalChinese;
+                return true;
             case "en":
             case "en-us":
             case "english":
@@ -246,6 +307,22 @@ public static partial class Localizer
             case "kr":
             case "korean":
                 language = AppLanguage.Korean;
+                return true;
+            case "ja":
+            case "ja-jp":
+            case "jp":
+            case "japanese":
+                language = AppLanguage.Japanese;
+                return true;
+            case "de":
+            case "de-de":
+            case "german":
+                language = AppLanguage.German;
+                return true;
+            case "es":
+            case "es-es":
+            case "spanish":
+                language = AppLanguage.Spanish;
                 return true;
             default:
                 return false;

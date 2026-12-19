@@ -439,12 +439,7 @@ public sealed partial class HeaderMenuOverlay : Component
         else
         {
             var update = store.AvailableUpdate.Value;
-            string language = Loc.Current switch
-            {
-                AppLanguage.English => "English",
-                AppLanguage.Korean => "한국어",
-                _ => "简体中文",
-            };
+            string language = Localizer.LanguageName(Loc.Current);
             items.Add(Item("open-settings", Loc.T("设置"), UiIcons.Settings, () => store.Navigate(AwamPage.Settings)));
             items.Add(Item("open-plugins", Loc.T("配件与扩展"), UiIcons.Plugin, () => store.Navigate(AwamPage.Plugins),
                 hint: store.PluginModeEnabled.Value ? Loc.T("已启用") : null));

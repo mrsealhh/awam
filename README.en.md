@@ -9,14 +9,14 @@
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D4)
 
-![Awam process page in the default light theme](https://github.com/mrsealhh/awam/releases/download/v0.20.6/processes-light.png)
+![Awam process page in the default light theme](https://github.com/mrsealhh/awam/releases/download/v0.20.7/processes-light.png)
 
 ## Why Awam
 
 - **Native and lightweight**: C# 15 + a pure code-first AwAUI interface, published with NativeAOT as a single executable / app bundle that works offline out of the box.
 - **Serious process control**: 13 optional columns, app grouping, real exe icons, drag-to-reorder and resize with persisted layout, multi-select end/priority/efficiency-mode/copy-selected, startup rules and Explorer restart; the local hardware panel shows CPU cores/threads, memory speed/slots/spec, disk brand/model with SSD/HDD + SATA/NVMe type, and all GPUs with VRAM.
 - **Performance and history**: real-time CPU / memory / GPU / disk / network monitoring, dynamic CPU frequency, automatic primary discrete GPU selection, CPU temperature, Argus-parity GPU temperature (WDDM D3DKMT) and NVIDIA / AMD / Intel power (NVML / ADL2 / IGCL with PCI matching), per-GPU views; NVMe / ATA drive health, temperature, power-on hours and cumulative writes when available; the history page live-updates with CPU and duration rankings, 30-day local history and CSV export.
-- **Desktop-ready experience**: fit-to-width tables that avoid horizontal scrollbars by default, soft pill top tabs, Bento tray hover card, desktop widget, six frosted-glass themes, light and dark themes, three UI languages (简体中文 / English / 한국어), and 85%–130% UI font scaling; customizable global show/hide and double-tap quick-open hotkeys, follow Windows personalization accent color, and optional Windows 11 Mica backdrop; Ctrl+Alt+Esc, Shift+Space and in-window shortcuts work without replacing Task Manager.
+- **Desktop-ready experience**: fit-to-width tables that avoid horizontal scrollbars by default, soft pill top tabs, Bento tray hover card, desktop widget, six frosted-glass themes, light and dark themes, seven UI languages (简体中文 / 繁體中文 / English / 日本語 / 한국어 / Deutsch / Español), and 85%–130% UI font scaling; customizable global show/hide and double-tap quick-open hotkeys, follow Windows personalization accent color, and optional Windows 11 Mica backdrop; Ctrl+Alt+Esc, Shift+Space and in-window shortcuts work without replacing Task Manager.
 - **System diagnostics**: Run new task (standard / UAC administrator / SYSTEM / TrustedInstaller / another-user credential prompt), service descriptions with the Argus-style service context menu (start/stop/restart, start type, recovery-policy presets and advanced custom actions, go to process, open location, copy, delete) and detail panel, startup checkboxes with context menu (including non-system Scheduled Task XML enumeration, enable/disable and delete), connection context menu (go to process, end process, disconnect, copy endpoints), the process detail Ports/Files tab, recursive file/folder scanning (drop anywhere on the window, up to 512 files / 8 levels), **Restart Manager + user-mode handle scan** (shared opens and directory handles), process handles and file fingerprints, leak hints, optional Windows Task Manager replacement, update-package Authenticode verification (invalid/untrusted signatures are rejected; unsigned packages require a second confirmation), and an opt-in local read-only MCP server started only with `--mcp` (stdio JSON-RPC, 8 read-only tools, off by default, no listening port and no mutating actions).
 - **Accessories mode**: a clean high-resolution transparent frame-animated desktop pet with no black edge halo, multi-monitor roaming and off-screen-safe dragging, custom appearance import with an AI prompt, and background AI threshold analysis; Settings and Accessories share the refreshed card-workbench layout.
 
@@ -27,6 +27,7 @@ Get the latest build from **[Releases](https://github.com/mrsealhh/awam/releases
 | Platform | Asset | Notes |
 | --- | --- | --- |
 | Windows 10 22H2+ / 11 (x64) | [`Awam.exe`](https://github.com/mrsealhh/awam/releases/latest/download/Awam.exe) | Single executable, no installer |
+| Windows installer (x64) | [`Awam-Setup.exe`](https://github.com/mrsealhh/awam/releases/latest/download/Awam-Setup.exe) | Inno Setup installer: per-user install, Start Menu / optional desktop shortcut and uninstall entry |
 | Windows 11 ARM64 (preview) | [`Awam-win-arm64.exe`](https://github.com/mrsealhh/awam/releases/latest/download/Awam-win-arm64.exe) | NativeAOT preview build with the same feature set |
 | Linux x64 | [`Awam-linux-x64.tar.gz`](https://github.com/mrsealhh/awam/releases/latest/download/Awam-linux-x64.tar.gz) | X11 / Wayland + OpenGL ES 3 |
 | macOS Apple Silicon | [`Awam-macos-arm64.zip`](https://github.com/mrsealhh/awam/releases/latest/download/Awam-macos-arm64.zip) | Verified on device |
@@ -38,23 +39,23 @@ Get the latest build from **[Releases](https://github.com/mrsealhh/awam/releases
 
 | Performance monitoring | Process page (dark theme) |
 | --- | --- |
-| ![Performance monitoring](https://github.com/mrsealhh/awam/releases/download/v0.20.6/performance-cpu.png) | ![Dark theme](https://github.com/mrsealhh/awam/releases/download/v0.20.6/processes-dark.png) |
+| ![Performance monitoring](https://github.com/mrsealhh/awam/releases/download/v0.20.7/performance-cpu.png) | ![Dark theme](https://github.com/mrsealhh/awam/releases/download/v0.20.7/processes-dark.png) |
 
-| Accessories center (v0.20.6) | Settings page (v0.20.6 card refresh) |
+| Accessories center (v0.20.7) | Settings page (v0.20.7 card refresh) |
 | --- | --- |
-| ![Accessories center](https://github.com/mrsealhh/awam/releases/download/v0.20.6/plugins.png) | ![Settings page](https://github.com/mrsealhh/awam/releases/download/v0.20.6/settings.png) |
+| ![Accessories center](https://github.com/mrsealhh/awam/releases/download/v0.20.7/plugins.png) | ![Settings page](https://github.com/mrsealhh/awam/releases/download/v0.20.7/settings.png) |
 
 | Transparent animated desktop pet | Bento tray hover card |
 | --- | --- |
-| ![Desktop pet](https://github.com/mrsealhh/awam/releases/download/v0.20.6/plugin-pet.png) | ![Tray card](https://github.com/mrsealhh/awam/releases/download/v0.20.6/tray-card.png) |
+| ![Desktop pet](https://github.com/mrsealhh/awam/releases/download/v0.20.7/plugin-pet.png) | ![Tray card](https://github.com/mrsealhh/awam/releases/download/v0.20.7/tray-card.png) |
 
-More screenshots (50 in total) are attached to the [v0.20.6 Release](https://github.com/mrsealhh/awam/releases/tag/v0.20.6).
+More screenshots (50 in total) are attached to the [v0.20.7 Release](https://github.com/mrsealhh/awam/releases/tag/v0.20.7).
 
 ## Quick start
 
 ### Run a release build
 
-- **Windows**: double-click `Awam.exe`. You can also run `powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -Source <path to Awam.exe>` to install per-user with a Start Menu shortcut and uninstall registration (`-Uninstall` removes it).
+- **Windows**: run `Awam-Setup.exe` to install, or double-click the portable `Awam.exe`. You can also run `powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -Source <path to Awam.exe>` to install per-user with a Start Menu shortcut and uninstall registration (`-Uninstall` removes it).
 - **Linux**: `tar -xzf Awam-linux-x64.tar.gz && ./Awam`.
 - **macOS**: unzip and open `Awam.app`.
 - **Read-only MCP (optional)**: run `Awam.exe --mcp` to serve newline-delimited JSON-RPC read-only tools on stdio; normal UI launches never start it and it listens on no network port.
@@ -82,7 +83,7 @@ dotnet publish src/Awam.App/Awam.App.csproj -c Release -r win-x64 -p:PublishAot=
 
 - macOS package: `./scripts/package-macos.sh`
 - Linux publish: `dotnet publish src/Awam.App -c Release -r linux-x64 -p:PublishAot=true`
-- Current quality gate: **251 / 251 tests passed** in Release / Debug with 0 warnings and 0 errors; `scripts/verify.ps1` also runs the allocation budget gate and renders **50 headless screenshots** (all 0 warnings, 0 errors).
+- Current quality gate: **255 / 255 tests passed** in Release / Debug with 0 warnings and 0 errors; `scripts/verify.ps1` also runs the allocation budget gate and renders **50 headless screenshots** (all 0 warnings, 0 errors).
 
 ## Tech stack and layout
 
