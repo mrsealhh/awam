@@ -27,6 +27,7 @@ Get the latest build from **[Releases](https://github.com/mrsealhh/awam/releases
 | Platform | Asset | Notes |
 | --- | --- | --- |
 | Windows 10 22H2+ / 11 (x64) | [`Awam.exe`](https://github.com/mrsealhh/awam/releases/latest/download/Awam.exe) | Single executable, no installer |
+| Windows 11 ARM64 (preview) | [`Awam-win-arm64.exe`](https://github.com/mrsealhh/awam/releases/latest/download/Awam-win-arm64.exe) | NativeAOT preview build with the same feature set |
 | Linux x64 | [`Awam-linux-x64.tar.gz`](https://github.com/mrsealhh/awam/releases/latest/download/Awam-linux-x64.tar.gz) | X11 / Wayland + OpenGL ES 3 |
 | macOS Apple Silicon | [`Awam-macos-arm64.zip`](https://github.com/mrsealhh/awam/releases/latest/download/Awam-macos-arm64.zip) | Verified on device |
 | macOS Intel | [`Awam-macos-x64.zip`](https://github.com/mrsealhh/awam/releases/latest/download/Awam-macos-x64.zip) | Locally ad-hoc signed |

@@ -37,7 +37,7 @@
 | 权限与隐私 | 标准权限查看全部进程；特权按需开启；无遥测 | ✅ 无遥测/无崩溃上传；仅本机历史日志；受保护进程拒绝操作并提示；部分数据依赖系统权限 | 与 Argus 原则一致 |
 | 硬件传感器 | PawnIO 内核驱动扩展温度/功耗/风扇/SMART | 🟡 不加载内核驱动；用户态已有 CPU 温度（PDH Thermal Zone）、GPU 温度（WDDM/NVML/ADL2/IGCL）、GPU 功率（NVML/ADL2/IGCL 及 PDH RAPL/Intel iGPU 能耗计数）、CPU 动态频率；CPU 封装功耗、风扇、SMART/健康度未做 | 深度传感器需内核驱动或厂商接口，可另行提供可选组件 |
 | AI 访问 | 本机 MCP 只读查询（默认关闭） | ❌ 无 MCP 只读服务；仅有桌宠 AI 阈值分析（用户自配 OpenAI 兼容端点） | 需权限开关的本地只读服务未做 |
-| 安装与分发 | 安装版/便携版、签名、ARM64 | 🟡 win-x64 NativeAOT 单文件约 18 MiB；Linux x64 tar.gz；macOS arm64/x64 `.app`（CI 构建）；`platforms` 新增 Windows ARM64（`windows-11-arm`）预览构建作业；`scripts/install.ps1` 提供每用户安装/卸载、开始菜单快捷方式与卸载登记，`scripts/sign-release.ps1` 提供 signtool 签名/校验钩子；更新包签名校验已内建，但发布包仍需 Authenticode 证书 | 无 MSI/EXE 安装器、未配置代码签名证书、macOS Developer ID 签名与公证未做 |
+| 安装与分发 | 安装版/便携版、签名、ARM64 | 🟡 win-x64 NativeAOT 单文件约 18 MiB；Linux x64 tar.gz；macOS arm64/x64 `.app`（CI 构建）；`platforms` 新增 Windows ARM64（`windows-11-arm`）预览构建作业并作为 `Awam-win-arm64.exe` 随发布包提供；`scripts/install.ps1` 提供每用户安装/卸载、开始菜单快捷方式与卸载登记，`scripts/sign-release.ps1` 提供 signtool 签名/校验钩子；更新包签名校验已内建，但发布包仍需 Authenticode 证书 | 无 MSI/EXE 安装器、未配置代码签名证书、macOS Developer ID 签名与公证未做 |
 | 性能测量 | 页面切换 28–52ms、冷启动 739ms（官方数据） | ✅ 自带 `scripts/verify.ps1` / `perf-gate.ps1`：Release 构建、全量测试、分配预算门禁（PDH ≤ 512 B、原生采样 ≤ 200 B/进程）、50 张无头截图、NativeAOT 实测；最新数据见 README 与 `artifacts/` | 不直接比较不同机器的绝对耗时；Awam 以分配预算与可重复探针为门禁 |
 | UI 技术路线 | Rust + windows-rs + GPUI Kit | ✅ 纯 C# AwAUI 0.2.22 code-first + AwA.Arc Primitives 0.1.9 + NativeAOT | 自研轻量表格/曲线避免引入大型 UI 包 |
 
