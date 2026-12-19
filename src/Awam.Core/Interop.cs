@@ -149,8 +149,26 @@ internal static unsafe class Native
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     internal static extern int GetWindowTextLengthW(nint hwnd);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetWindowTextW")]
+    internal static extern int GetWindowTextW(nint hwnd, char* buffer, int maxCount);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetClassNameW")]
+    internal static extern int GetClassNameW(nint hwnd, char* buffer, int maxCount);
+
     [DllImport("user32.dll")]
     internal static extern nint GetWindow(nint hwnd, uint command);
+
+    internal struct WindowRect
+    {
+        internal int Left;
+        internal int Top;
+        internal int Right;
+        internal int Bottom;
+    }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool GetWindowRect(nint hwnd, out WindowRect rect);
 
     [DllImport("user32.dll")]
     internal static extern uint GetWindowThreadProcessId(nint hwnd, out uint processId);

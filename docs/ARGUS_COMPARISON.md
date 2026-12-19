@@ -2,7 +2,7 @@
 
 > 对标对象：[Ray-lea/Argus](https://github.com/Ray-lea/Argus)（Rust + GPUI Kit，AGPL-3.0-or-later）。
 > Awam 是独立的 C# / AwAUI 复刻验证项目（MIT），非 Argus 官方，未复制 Argus 的源码、图标或图片资源。
-> 更新时间：2026-12-19；对应 Awam v0.23.1（功能表已同步到当前版本；第 2–3 节保留 v0.10–v0.13 的历史实现与基准记录，最新验证数据以 README、Release Notes 与 `artifacts/` 为准）。
+> 更新时间：2026-12-20；对应 Awam v0.23.2
 
 ## 1. 逐项功能对比
 
@@ -216,3 +216,14 @@
   - **内存口径核对**：父行聚合仍严格等于 `主进程自身 + 其余子进程` 的专用工作集之和；父行内存 tooltip 新增「主进程自身 / 其余 N 个子进程合计」分解，详情面板资源区也显示这两项，方便直接核对父行合计与子行累计。
 - **回归测试**：`ViewLogicTests` 新增/调整覆盖：Explorer 启动的 QQ/Octopus/Terminal 独立成簇、Terminal 的后台 shell/node 归入 Terminal 而非 Explorer；PID 复用（旧父 PID 被 Explorer 复用且创建时间更晚）不再误挂且 Tree 不嵌套；父聚合 = 根自身 + 子行合计，tooltip 含分解文案；7 语言分组文案完整。
 - **v0.23.1 验证**：新增 `V0231UpdateHardeningTests` 6 项与 `ViewLogicTests` 3 项（合计 **407** 测试）；Debug 定向 22/22、Release `scripts/verify.ps1` **exit 0**，**407 / 407 通过**（1m48s），0 警告 0 错误，`perf-gate.ps1` PASSED（PDH 2.94 ms / 0 B，原生 9.54 ms / 288 B/样本，433 进程 → 0.7 B/进程，设备历史 0.001 ms / 0 B），50 张截图 warnings=0 errors=0；本地 NativeAOT `Awam.exe` **19,239,936 B**（较 v0.23.0 +11,776 B），版本 0.23.1.0。
+
+### 3.18 v0.23.2 托盘/隐藏窗口应用归属修复
+
+- **问题**：v0.23.1 修复聚类规则后，真实系统截图中 Everything、微信、远程助手、ego、uTools 等仍缩进在「Windows 资源管理器 34」下，且 WeChatAppEx/ego 多实例继续在簇内叠层。根因不是对齐，而是 Windows 采样的应用分类：`WindowEnumerator` 只看可见、有标题、无 owner 的顶层窗口；大量常驻托盘/最小化/隐藏窗口/owned 主窗口的应用（Weixin、Everything、uTools、ego、远程助手）被标成 `Background`，随后 `ComputeClusterKeys` 把它们沿父链挂到最近的 `Application` 祖先（Explorer/微信），导致独立应用被吸收。
+- **修复**：
+  - `Interop.cs` 增加 `GetWindowTextW` / `GetClassNameW` / `GetWindowRect`（callback 内 `stackalloc` 字符缓冲区，采样零堆分配）。
+  - `WindowEnumerator.GetVisibleWindowPids` 升级为 `GetAppWindowPids`：除可见有标题窗口外，识别隐藏/托盘主窗口（有标题且尺寸非零，含 owned 窗口）以及无标题托盘宿主类（`TASKBAR_NOTIFICATION` / Tray，如 Everything 的 0x0 通知窗口）；过滤 Chromium/Electron/Avalonia/IME/tooltip/crashpad/Shell_TrayWnd/WorkerW/Progman/消息窗口等基础设施窗口，过滤 Task Host/DWM/HiddenWindow 标题与 0x0 消息窗口（如 svchost PushNotifications）。
+  - `WindowsSystemSampler` 用 `appWindowPids` 判定 `ProcessCategory.Application`；聚类继续使用 v0.23.1 的 PID 复用时间校验 + 应用根/helper 规则。
+- **实测结果**：同一台机器（399 进程）修复后 `Category.Application` 30 个；应用视图：Explorer 簇 **2 成员**（explorer + RtkNGUI64 helper，修复前 34），Everything 独立 1 成员，Weixin 独立 14 成员（WeChatAppEx depth 1/2），远程助手独立 1 成员，ego 独立 8 成员（ego helper depth 1），uTools 独立 5 成员，QQ 独立 5 成员；独立应用与 Explorer 同级，只有真实父子 helper 缩进。
+- **测试**：新增 `V0232AppWindowTests` 19 项（7 正例隐藏/托盘/owned/可见窗口，11 反例 helper/消息/系统窗口，1 分组同级/真实父子缩进回归），总测试 **426**。
+- **验证**：新增 `V0232AppWindowTests` 19 项，总测试 **426**；Debug 定向 `V0232AppWindowTests` + `ViewLogicTests` **35 / 35 通过**（0 警告 0 错误）；Release `scripts/verify.ps1` **exit 0**、**426 / 426 通过**（1m50s），0 警告 0 错误，`perf-gate.ps1` PASSED（PDH **2.52 ms / 0 B 每样本**，原生 **10.73 ms / 288 B 每样本，424 进程 → 0.7 B/进程**，引擎 **0.000 ms / 0 B**、设备历史 **0.001 ms / 0 B**），50 张无头截图全部 `warnings=0 errors=0`；本地 NativeAOT `Awam.exe` **19,245,056 B**（较 v0.23.1 19,239,936 B +5,120 B / +0.03%），FileVersion `0.23.2.0`，SHA-256 `27C8C4815BDC6682B7B7D45A73FF7B575F85BB098F29700D1C81CE6CD65B7B94`，`--mcp` 冒烟退出码 0。

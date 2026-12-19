@@ -16,7 +16,7 @@ internal sealed class WindowEnumerator
     static readonly Native.EnumWindowsProc s_callback = Callback;
     readonly HashSet<int> _pids = new(128);
 
-    public HashSet<int> GetVisibleWindowPids()
+    public HashSet<int> GetAppWindowPids()
     {
         _pids.Clear();
         s_active = this;
@@ -31,11 +31,91 @@ internal sealed class WindowEnumerator
         return _pids;
     }
 
-    static bool Callback(nint hwnd, nint lParam)
+    static bool HasFragment(ReadOnlySpan<char> cls, string fragment) =>
+        cls.Contains(fragment, StringComparison.OrdinalIgnoreCase);
+
+    static bool IsInfrastructureClass(ReadOnlySpan<char> cls)
     {
-        if (!Native.IsWindowVisible(hwnd)) return true;
-        if (Native.GetWindowTextLengthW(hwnd) == 0) return true;
-        if (Native.GetWindow(hwnd, 4) != 0) return true; // GW_OWNER: skip owned popups/tooltips
+        if (cls.IsEmpty) return true;
+        if (HasFragment(cls, "tooltip") || HasFragment(cls, "MSCTFIME") || HasFragment(cls, "Default IME")) return true;
+        if (HasFragment(cls, "IME") && (cls.StartsWith("IME") || cls.EndsWith("IME"))) return true;
+        if (cls.Equals("Dwm", StringComparison.OrdinalIgnoreCase)) return true;
+        return HasFragment(cls, "GDI+ Hook Window Class") ||
+            HasFragment(cls, "BroadcastEventWindow") ||
+            HasFragment(cls, "Chrome_WidgetWin_0") ||
+            HasFragment(cls, "Chrome_StatusTrayWindow") ||
+            HasFragment(cls, "Chrome_SystemMessageWindow") ||
+            HasFragment(cls, "Base_PowerMessageWindow") ||
+            HasFragment(cls, "Electron_NotifyIconHostWindow") ||
+            HasFragment(cls, "Electron_SystemPreferencesHostWindow") ||
+            HasFragment(cls, "AvaloniaSimpleWindow") ||
+            HasFragment(cls, "AvaloniaMessageWindow") ||
+            HasFragment(cls, "Tao Thread Event Target") ||
+            HasFragment(cls, "crashpad_") ||
+            HasFragment(cls, "OleDde_Wnd") ||
+            HasFragment(cls, "WinEventHook") ||
+            HasFragment(cls, "CicMarshalWndClass") ||
+            HasFragment(cls, "CicLoaderWndClass") ||
+            HasFragment(cls, "ForegroundStaging") ||
+            HasFragment(cls, "TaskListThumbnailWnd") ||
+            HasFragment(cls, "ThumbnailDeviceHelperWnd") ||
+            HasFragment(cls, "NotifyIconOverflowWindow") ||
+            HasFragment(cls, "Shell_TrayWnd") ||
+            HasFragment(cls, "WorkerW") ||
+            HasFragment(cls, "COMTASKSWINDOWCLASS") ||
+            cls.Equals("Progman", StringComparison.OrdinalIgnoreCase);
+    }
+
+    static bool IsTrayHostClass(ReadOnlySpan<char> cls) =>
+        HasFragment(cls, "TASKBAR_NOTIFICATION") || HasFragment(cls, "Tray");
+
+    static bool IsSystemWindowTitle(ReadOnlySpan<char> title) =>
+        title.Equals("Task Host Window", StringComparison.Ordinal) ||
+        title.Equals("DWM Notification Window", StringComparison.Ordinal) ||
+        title.Equals("HiddenWindow", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Classifies whether a top-level window is evidence of a user-facing application process.
+    /// Beyond visible titled windows, tray/hidden main windows count too, so a hidden app (for example
+    /// Weixin/uTools/ego minimized to tray, or a tray-only utility such as Everything) is not misclassified
+    /// as a background child of Explorer. Message-only, IME, tooltip, crash-handler and Chromium helper
+    /// windows remain excluded.
+    /// </summary>
+    internal static bool IsApplicationWindow(bool visible, ReadOnlySpan<char> cls, ReadOnlySpan<char> title, int width, int height)
+    {
+        if (IsInfrastructureClass(cls)) return false;
+        if (!visible && IsTrayHostClass(cls)) return true; // includes titleless 0x0 tray notification windows
+        if (title.IsEmpty) return false;
+        if (visible) return true;
+        if (IsSystemWindowTitle(title)) return false;
+        return width > 0 && height > 0;
+    }
+
+    static unsafe bool Callback(nint hwnd, nint lParam)
+    {
+        char* classBuffer = stackalloc char[96];
+        int classLength = Native.GetClassNameW(hwnd, classBuffer, 96);
+        if (classLength <= 0) return true;
+        var cls = new ReadOnlySpan<char>(classBuffer, Math.Min(classLength, 95));
+        if (IsInfrastructureClass(cls)) return true;
+
+        bool visible = Native.IsWindowVisible(hwnd);
+        int titleLength = Native.GetWindowTextLengthW(hwnd);
+        char* titleBuffer = stackalloc char[256];
+        int copied = titleLength > 0 ? Native.GetWindowTextW(hwnd, titleBuffer, 256) : 0;
+        var title = copied > 0 ? new ReadOnlySpan<char>(titleBuffer, Math.Min(copied, 255)) : ReadOnlySpan<char>.Empty;
+
+        int width = 0, height = 0;
+        if (!visible)
+        {
+            if (title.IsEmpty && !IsTrayHostClass(cls)) return true;
+            if (Native.GetWindowRect(hwnd, out var rect))
+            {
+                width = rect.Right - rect.Left;
+                height = rect.Bottom - rect.Top;
+            }
+        }
+        if (!IsApplicationWindow(visible, cls, title, width, height)) return true;
         Native.GetWindowThreadProcessId(hwnd, out uint pid);
         if (pid != 0) s_active?._pids.Add((int)pid);
         return true;

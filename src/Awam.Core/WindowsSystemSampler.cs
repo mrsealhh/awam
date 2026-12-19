@@ -50,7 +50,7 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
     Dictionary<int, PrevProcess> _next = new(512);
     ProcessInfo[] _processScratch = new ProcessInfo[1024];
     readonly WindowEnumerator _windows = new();
-    HashSet<int> _visibleWindowPids = new(128);
+    HashSet<int> _appWindowPids = new(128);
     readonly PdhTelemetry _pdh = new();
     readonly KernelNetworkSampler _network = new();
     readonly GpuTelemetryCollector? _gpuTelemetry;
@@ -246,15 +246,15 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
         if (status != 0) throw new InvalidOperationException($"NtQuerySystemInformation(SystemProcessInformation) failed: 0x{status:X8}");
         long afterQuery = Stopwatch.GetTimestamp();
 
-        HashSet<int> visibleWindowPids;
+        HashSet<int> appWindowPids;
         if ((_sequence & 1) == 0)
         {
-            visibleWindowPids = _windows.GetVisibleWindowPids();
-            _visibleWindowPids = visibleWindowPids;
+            appWindowPids = _windows.GetAppWindowPids();
+            _appWindowPids = appWindowPids;
         }
         else
         {
-            visibleWindowPids = _visibleWindowPids;
+            appWindowPids = _appWindowPids;
         }
         long afterWindows = Stopwatch.GetTimestamp();
         int processCount = 0;
@@ -341,7 +341,7 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
 
             var category = pid <= 4 || sessionId == 0
                 ? ProcessCategory.System
-                : (visibleWindowPids.Contains(pid) ? ProcessCategory.Application : ProcessCategory.Background);
+                : (appWindowPids.Contains(pid) ? ProcessCategory.Application : ProcessCategory.Background);
             if (pid != 0) // Task Manager hides the Idle pseudo-process from its process list.
             {
                 if (processCount == _processScratch.Length)
