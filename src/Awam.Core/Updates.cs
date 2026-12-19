@@ -48,6 +48,13 @@ public sealed class UserPreferences
     public double PluginPetY { get; set; } = double.NaN;
     public double PluginThemeBackgroundOpacity { get; set; } = PluginAiConfig.DefaultBackgroundOpacity;
     public string PluginPetCustomPath { get; set; } = string.Empty;
+    // ---- Appearance integration & configurable global hotkeys ----
+    public bool FollowSystemAccent { get; set; }
+    public bool UseMicaBackdrop { get; set; }
+    public bool GlobalHotkeyShowHideEnabled { get; set; } = true;
+    public bool GlobalHotkeyQuickOpenEnabled { get; set; } = true;
+    public string GlobalHotkeyShowHide { get; set; } = "Ctrl+Alt+Esc";
+    public string GlobalHotkeyQuickOpen { get; set; } = "Shift+Space";
     public List<ProcessRule> Rules { get; } = new();
     /// <summary>Normalized executable image keys (e.g. <c>chrome.exe</c>) watched on the My Favorites page.</summary>
     public List<string> Favorites { get; } = new();
@@ -136,6 +143,12 @@ public sealed class UserPreferences
                         case "backgroundLowPower" when bool.TryParse(value, out var lowPower): prefs.BackgroundLowPower = lowPower; break;
                         case "startHidden" when bool.TryParse(value, out var hidden): prefs.StartHidden = hidden; break;
                         case "closeToTray" when bool.TryParse(value, out var closeTray): prefs.CloseToTray = closeTray; break;
+                        case "followSystemAccent" when bool.TryParse(value, out var followAccent): prefs.FollowSystemAccent = followAccent; break;
+                        case "useMica" when bool.TryParse(value, out var mica): prefs.UseMicaBackdrop = mica; break;
+                        case "hotkeyShowHideEnabled" when bool.TryParse(value, out var showEnabled): prefs.GlobalHotkeyShowHideEnabled = showEnabled; break;
+                        case "hotkeyQuickOpenEnabled" when bool.TryParse(value, out var quickEnabled): prefs.GlobalHotkeyQuickOpenEnabled = quickEnabled; break;
+                        case "hotkeyShowHide" when value.Length is > 0 and <= 64: prefs.GlobalHotkeyShowHide = value; break;
+                        case "hotkeyQuickOpen" when value.Length is > 0 and <= 64: prefs.GlobalHotkeyQuickOpen = value; break;
                         case "rule" when ProcessRule.TryParse(value, out var rule) && rule is not null:
                             prefs.Rules.RemoveAll(r => string.Equals(r.ImageName, rule.ImageName, StringComparison.OrdinalIgnoreCase));
                             prefs.Rules.Add(rule);
@@ -205,6 +218,12 @@ public sealed class UserPreferences
                 "backgroundLowPower=" + (BackgroundLowPower ? "true" : "false"),
                 "startHidden=" + (StartHidden ? "true" : "false"),
                 "closeToTray=" + (CloseToTray ? "true" : "false"),
+                "followSystemAccent=" + (FollowSystemAccent ? "true" : "false"),
+                "useMica=" + (UseMicaBackdrop ? "true" : "false"),
+                "hotkeyShowHideEnabled=" + (GlobalHotkeyShowHideEnabled ? "true" : "false"),
+                "hotkeyQuickOpenEnabled=" + (GlobalHotkeyQuickOpenEnabled ? "true" : "false"),
+                "hotkeyShowHide=" + GlobalHotkeyShowHide,
+                "hotkeyQuickOpen=" + GlobalHotkeyQuickOpen,
             };
             for (int i = 0; i < Rules.Count; i++) lines.Add("rule=" + Rules[i].Serialize());
             for (int i = 0; i < Favorites.Count; i++)

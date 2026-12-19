@@ -12,12 +12,14 @@ namespace Awam.App;
 /// notifications (NIN_POPUPOPEN/NIN_POPUPCLOSE) are delivered. AwAUI 0.2.16's TrayIcon adapter has no hover
 /// event, hence this small dedicated surface. Also renders a custom native popup menu from the surface model.
 /// </summary>
-public sealed class WindowsTraySurface : ITraySurface, IGlobalHotkeySurface
+public sealed class WindowsTraySurface : ITraySurface, IConfigurableHotkeySurface
 {
     const int HotkeyId = 0xA1;
     const uint WM_HOTKEY = 0x0312;
     const uint MOD_ALT = 0x0001;
     const uint MOD_CONTROL = 0x0002;
+    const uint MOD_SHIFT = 0x0004;
+    const uint MOD_WIN = 0x0008;
     const uint VK_ESCAPE = 0x1B;
     const uint NIM_ADD = 0;
     const uint NIM_MODIFY = 1;
@@ -225,6 +227,9 @@ public sealed class WindowsTraySurface : ITraySurface, IGlobalHotkeySurface
     bool _hoverTimerSet;
     bool _cardOpen;
     bool _hotkeyRegistered;
+    uint _hotkeyModifiers = MOD_CONTROL | MOD_ALT;
+    uint _hotkeyVirtualKey = VK_ESCAPE;
+    const uint MOD_NOREPEAT = 0x4000;
 
     public WindowsTraySurface()
     {
@@ -250,7 +255,7 @@ public sealed class WindowsTraySurface : ITraySurface, IGlobalHotkeySurface
         _hIcon = LoadIconW(IntPtr.Zero, new IntPtr(IDI_APPLICATION));
         _ownsIcon = false;
         AddIcon();
-        try { _hotkeyRegistered = RegisterHotKey(_hwnd, HotkeyId, MOD_CONTROL | MOD_ALT, VK_ESCAPE); } catch { _hotkeyRegistered = false; }
+        try { _hotkeyRegistered = RegisterHotKey(_hwnd, HotkeyId, _hotkeyModifiers | MOD_NOREPEAT, _hotkeyVirtualKey); } catch { _hotkeyRegistered = false; }
     }
 
     public event Action? Clicked;
@@ -259,6 +264,19 @@ public sealed class WindowsTraySurface : ITraySurface, IGlobalHotkeySurface
     public event Action? HoverClose;
     public event Action? HotkeyPressed;
     public bool HotkeyRegistered => _hotkeyRegistered;
+
+    /// <summary>Registers a new global show/hide chord, or disables registration when modifiers/key are zero.</summary>
+    public bool ConfigureHotkey(uint modifiers, uint virtualKey)
+    {
+        if (_disposed) return false;
+        if (_hotkeyRegistered) { UnregisterHotKey(_hwnd, HotkeyId); _hotkeyRegistered = false; }
+        _hotkeyModifiers = modifiers & (MOD_ALT | MOD_CONTROL | MOD_SHIFT | MOD_WIN);
+        _hotkeyVirtualKey = virtualKey;
+        if (_hotkeyModifiers == 0 || _hotkeyVirtualKey == 0) return true;
+        try { _hotkeyRegistered = RegisterHotKey(_hwnd, HotkeyId, _hotkeyModifiers | MOD_NOREPEAT, _hotkeyVirtualKey); }
+        catch { _hotkeyRegistered = false; }
+        return _hotkeyRegistered;
+    }
 
     public void SetIcon(Bitmap? icon)
     {

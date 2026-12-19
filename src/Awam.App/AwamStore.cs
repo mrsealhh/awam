@@ -167,16 +167,6 @@ public sealed class AwamStore : IDisposable
                 var winTray = new WindowsTraySurface();
                 winTray.MenuRequested = (x, y) => ShowTrayMenuAt(x, y);
                 surface = winTray;
-                try
-                {
-                    _globalShortcut = new GlobalKeyboardShortcut(() =>
-                    {
-                        var dispatcher = _dispatcher;
-                        if (dispatcher is not null && !dispatcher.CheckAccess()) dispatcher.Post(ShowMainWindow);
-                        else ShowMainWindow();
-                    });
-                }
-                catch { _globalShortcut = null; }
             }
             else if (platform.GetService<TrayIconProvider>() is { } provider)
             {
@@ -185,6 +175,7 @@ public sealed class AwamStore : IDisposable
                         ? action => platform.Dispatcher.Post(action) : null);
             }
             if (surface is not null) AttachTraySurface(surface);
+            ApplyGlobalHotkeys();
         }
         catch
         {
@@ -453,8 +444,17 @@ public sealed class AwamStore : IDisposable
     /// <summary>Forces pending real samples to disk (used by diagnostics/tests and on shutdown).</summary>
     public void FlushHistory() => _journal?.Flush();
 
+    Window? _hostWindow;
     /// <summary>Assigned by the desktop application after the main Window is created; null in headless single-view sessions.</summary>
-    public Window? HostWindow { get; set; }
+    public Window? HostWindow
+    {
+        get => _hostWindow;
+        set
+        {
+            _hostWindow = value;
+            ApplyMicaBackdrop();
+        }
+    }
 
     /// <summary>Curve animation pauses while hidden to the tray or minimized, avoiding background repaint work.</summary>
     public bool IsWindowVisibleForAnimation => HostWindow is not { } window || (window.IsVisible && window.WindowState != WindowState.Minimized);
@@ -527,6 +527,14 @@ public sealed class AwamStore : IDisposable
     public State<double> GlassOpacity { get; } = new(0.58);
     public State<double> GlassBlur { get; } = new(22);
     public State<double> BackgroundDim { get; } = new(0.12);
+    public State<bool> FollowSystemAccent { get; } = new(false);
+    public State<bool> UseMicaBackdrop { get; } = new(false);
+    public State<bool> GlobalHotkeyShowHideEnabled { get; } = new(true);
+    public State<bool> GlobalHotkeyQuickOpenEnabled { get; } = new(true);
+    public State<string> GlobalHotkeyShowHide { get; } = new("Ctrl+Alt+Esc");
+    public State<string> GlobalHotkeyQuickOpen { get; } = new("Shift+Space");
+    public State<string> GlobalHotkeyShowHideDraft { get; } = new("Ctrl+Alt+Esc");
+    public State<string> GlobalHotkeyQuickOpenDraft { get; } = new("Shift+Space");
     public State<bool> ShowDesktopWidget { get; } = new(false);
     // ---- Optional plugin mode (route exploration; disabled by default) ----
     public State<bool> PluginModeEnabled { get; } = new(false);
@@ -574,7 +582,7 @@ public sealed class AwamStore : IDisposable
     public State<int> ServiceReloadVersion { get; } = new(0);
     public State<int> StartupReloadVersion { get; } = new(0);
     public State<string> SelectedServiceName { get; } = new(string.Empty);
-    public const string AppVersion = "0.20.3";
+    public const string AppVersion = "0.20.4";
     public State<bool> IsMaximized { get; } = new(false);
     public State<bool> IsTopmost { get; } = new(false);
 
@@ -639,6 +647,7 @@ public sealed class AwamStore : IDisposable
     public State<bool> UpdateDownloading { get; } = new(false);
     public State<double> UpdateDownloadProgress { get; } = new(0);
     public State<string?> UpdateDownloadPath { get; } = new((string?)null);
+    public State<string?> UpdateSecurityNote { get; } = new((string?)null);
     public State<string?> UpdateError { get; } = new((string?)null);
     public State<string?> UpdateStatus { get; } = new((string?)null);
     public State<bool> UpdateAutoUpdate { get; } = new(true);
@@ -799,6 +808,18 @@ public sealed class AwamStore : IDisposable
         Loc.Set(preferences.Language);
         Theme.Value = preferences.Theme;
         IsLight.Value = preferences.Theme.IsLightTheme();
+        FollowSystemAccent.Value = preferences.FollowSystemAccent;
+        UseMicaBackdrop.Value = preferences.UseMicaBackdrop;
+        string showChord = HotkeyChordParser.TryParse(preferences.GlobalHotkeyShowHide, out var parsedShow)
+            ? parsedShow.Display : "Ctrl+Alt+Esc";
+        string quickChord = HotkeyChordParser.TryParse(preferences.GlobalHotkeyQuickOpen, out var parsedQuick)
+            ? parsedQuick.Display : "Shift+Space";
+        GlobalHotkeyShowHide.Value = showChord;
+        GlobalHotkeyShowHideDraft.Value = showChord;
+        GlobalHotkeyQuickOpen.Value = quickChord;
+        GlobalHotkeyQuickOpenDraft.Value = quickChord;
+        GlobalHotkeyShowHideEnabled.Value = preferences.GlobalHotkeyShowHideEnabled;
+        GlobalHotkeyQuickOpenEnabled.Value = preferences.GlobalHotkeyQuickOpenEnabled;
         BackgroundStyle.Value = preferences.BackgroundStyle;
         BackgroundColor.Value = preferences.BackgroundColor;
         BackgroundImagePath.Value = preferences.BackgroundImagePath;
@@ -875,6 +896,8 @@ public sealed class AwamStore : IDisposable
             TableLayout.Value = restoredProcessLayout;
             LayoutVersion.Value = LayoutVersion.Peek() + 1;
         }
+        ApplyMicaBackdrop();
+        ApplyGlobalHotkeys();
     }
 
     void SavePreferences()
@@ -913,6 +936,12 @@ public sealed class AwamStore : IDisposable
         _preferences.CloseToTray = CloseToTray.Peek();
         _preferences.StartHidden = StartHidden.Peek();
         _preferences.BackgroundLowPower = BackgroundLowPower.Peek();
+        _preferences.FollowSystemAccent = FollowSystemAccent.Peek();
+        _preferences.UseMicaBackdrop = UseMicaBackdrop.Peek();
+        _preferences.GlobalHotkeyShowHideEnabled = GlobalHotkeyShowHideEnabled.Peek();
+        _preferences.GlobalHotkeyQuickOpenEnabled = GlobalHotkeyQuickOpenEnabled.Peek();
+        _preferences.GlobalHotkeyShowHide = GlobalHotkeyShowHide.Peek();
+        _preferences.GlobalHotkeyQuickOpen = GlobalHotkeyQuickOpen.Peek();
         _preferences.Rules.Clear();
         _preferences.Rules.AddRange(_rules);
         _preferences.Favorites.Clear();
@@ -1452,6 +1481,245 @@ public sealed class AwamStore : IDisposable
             BackgroundDim.Value = 0.12;
         });
         SavePreferences();
+    }
+
+    public void SetFollowSystemAccent(bool enabled)
+    {
+        if (FollowSystemAccent.Peek() == enabled) return;
+        if (enabled)
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                Notify(Loc.T("跟随系统强调色仅在 Windows 可用。"), NoticeKind.Error);
+                return;
+            }
+            if (!SystemAppearance.TryGetAccentColor(out _))
+            {
+                Notify(Loc.T("无法读取 Windows 强调色，已保持主题默认强调色。"), NoticeKind.Error);
+                return;
+            }
+        }
+        FollowSystemAccent.Value = enabled;
+        SavePreferences();
+        Notify(enabled ? Loc.T("已跟随 Windows 个性化强调色。") : Loc.T("已恢复主题默认强调色。"), enabled ? NoticeKind.Success : NoticeKind.Info);
+    }
+
+    public void SetUseMicaBackdrop(bool enabled)
+    {
+        if (UseMicaBackdrop.Peek() == enabled) return;
+        if (enabled)
+        {
+            if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621))
+            {
+                Notify(Loc.T("Mica 背景材质需要 Windows 11 22H2 或更新版本。"), NoticeKind.Error);
+                return;
+            }
+            if (HostWindow is not { } window || !window.Capabilities.HasFlag(WindowCapabilities.SystemBackdrop))
+            {
+                Notify(Loc.T("当前窗口或图形后端不支持 Mica 背景材质。"), NoticeKind.Error);
+                return;
+            }
+        }
+        UseMicaBackdrop.Value = enabled;
+        ApplyMicaBackdrop();
+        if (UseMicaBackdrop.Peek() != enabled)
+        {
+            Notify(Loc.T("启用 Mica 背景材质失败。"), NoticeKind.Error);
+            return;
+        }
+        SavePreferences();
+        Notify(enabled ? Loc.T("已启用 Mica 背景材质：标题栏、导航与页脚透出系统材质，卡片保持可读。") : Loc.T("已关闭 Mica 背景材质。"), enabled ? NoticeKind.Success : NoticeKind.Info);
+    }
+
+    void ApplyMicaBackdrop()
+    {
+        if (HostWindow is not { IsClosed: false } window) return;
+        try
+        {
+            if (UseMicaBackdrop.Peek())
+            {
+                if (!window.Capabilities.HasFlag(WindowCapabilities.SystemBackdrop))
+                {
+                    UseMicaBackdrop.Value = false;
+                    return;
+                }
+                window.Backdrop = WindowBackdrop.Mica;
+                if (window.Backdrop != WindowBackdrop.Mica) UseMicaBackdrop.Value = false;
+            }
+            else if (window.Backdrop != WindowBackdrop.None)
+            {
+                window.Backdrop = WindowBackdrop.None;
+            }
+        }
+        catch
+        {
+            if (UseMicaBackdrop.Peek()) UseMicaBackdrop.Value = false;
+        }
+    }
+
+    /// <summary>Applies the configured Windows show/hide and double-tap quick-open shortcuts. Returns false on registration failure.</summary>
+    public bool ApplyGlobalHotkeys()
+    {
+        if (_disposed) return true;
+        if (!OperatingSystem.IsWindows() || !_platformAttached) return true;
+        bool ok = true;
+        if (_tray?.Surface is IConfigurableHotkeySurface configurable)
+        {
+            if (GlobalHotkeyShowHideEnabled.Peek() &&
+                HotkeyChordParser.TryParse(GlobalHotkeyShowHide.Peek(), out var show))
+            {
+                ok &= configurable.ConfigureHotkey(show.Modifiers, show.VirtualKey);
+            }
+            else
+            {
+                configurable.ConfigureHotkey(0, 0);
+            }
+        }
+
+        HotkeyChord quick = default;
+        bool quickEnabled = GlobalHotkeyQuickOpenEnabled.Peek() &&
+            HotkeyChordParser.TryParse(GlobalHotkeyQuickOpen.Peek(), out quick);
+        if (!quickEnabled)
+        {
+            _globalShortcut?.Dispose();
+            _globalShortcut = null;
+        }
+        else if (_globalShortcut is null || _globalShortcut.Modifiers != quick.Modifiers || _globalShortcut.VirtualKey != quick.VirtualKey)
+        {
+            try
+            {
+                _globalShortcut?.Dispose();
+                _globalShortcut = null;
+                _globalShortcut = new GlobalKeyboardShortcut(() =>
+                {
+                    var dispatcher = _dispatcher;
+                    if (dispatcher is not null && !dispatcher.CheckAccess()) dispatcher.Post(ShowMainWindow);
+                    else ShowMainWindow();
+                }, quick.Modifiers, quick.VirtualKey);
+                if (!_globalShortcut.IsInstalled) ok = false;
+            }
+            catch
+            {
+                _globalShortcut?.Dispose();
+                _globalShortcut = null;
+                ok = false;
+            }
+        }
+        return ok;
+    }
+
+    public bool ApplyGlobalHotkeyShowHide()
+    {
+        if (!HotkeyChordParser.TryParse(GlobalHotkeyShowHideDraft.Peek(), out var chord))
+        {
+            Notify(Loc.T("热键格式无效：示例 Ctrl+Alt+Esc 或 Ctrl+Shift+F12。"), NoticeKind.Error);
+            return false;
+        }
+        if (!OperatingSystem.IsWindows())
+        {
+            Notify(Loc.T("自定义全局热键仅在 Windows 可用。"), NoticeKind.Error);
+            return false;
+        }
+        string oldChord = GlobalHotkeyShowHide.Peek();
+        string oldDraft = GlobalHotkeyShowHideDraft.Peek();
+        bool oldEnabled = GlobalHotkeyShowHideEnabled.Peek();
+        Reactive.Batch(() =>
+        {
+            GlobalHotkeyShowHide.Value = chord.Display;
+            GlobalHotkeyShowHideDraft.Value = chord.Display;
+        });
+        if (!ApplyGlobalHotkeys())
+        {
+            Reactive.Batch(() =>
+            {
+                GlobalHotkeyShowHide.Value = oldChord;
+                GlobalHotkeyShowHideDraft.Value = oldDraft;
+                GlobalHotkeyShowHideEnabled.Value = oldEnabled;
+            });
+            ApplyGlobalHotkeys();
+            Notify(Loc.T("全局显示/隐藏热键注册失败，可能已被其他程序占用。"), NoticeKind.Error);
+            return false;
+        }
+        SavePreferences();
+        Notify(Loc.F("全局显示/隐藏热键已设为 {0}。", chord.Display), NoticeKind.Success);
+        return true;
+    }
+
+    public bool ApplyGlobalHotkeyQuickOpen()
+    {
+        if (!HotkeyChordParser.TryParse(GlobalHotkeyQuickOpenDraft.Peek(), out var chord))
+        {
+            Notify(Loc.T("热键格式无效：示例 Shift+Space 或 Ctrl+Alt+Space。"), NoticeKind.Error);
+            return false;
+        }
+        if (!OperatingSystem.IsWindows())
+        {
+            Notify(Loc.T("自定义全局热键仅在 Windows 可用。"), NoticeKind.Error);
+            return false;
+        }
+        string oldChord = GlobalHotkeyQuickOpen.Peek();
+        string oldDraft = GlobalHotkeyQuickOpenDraft.Peek();
+        bool oldEnabled = GlobalHotkeyQuickOpenEnabled.Peek();
+        Reactive.Batch(() =>
+        {
+            GlobalHotkeyQuickOpen.Value = chord.Display;
+            GlobalHotkeyQuickOpenDraft.Value = chord.Display;
+        });
+        if (!ApplyGlobalHotkeys())
+        {
+            Reactive.Batch(() =>
+            {
+                GlobalHotkeyQuickOpen.Value = oldChord;
+                GlobalHotkeyQuickOpenDraft.Value = oldDraft;
+                GlobalHotkeyQuickOpenEnabled.Value = oldEnabled;
+            });
+            ApplyGlobalHotkeys();
+            Notify(Loc.T("双击全局热键注册失败，可能被系统或其他程序占用。"), NoticeKind.Error);
+            return false;
+        }
+        SavePreferences();
+        Notify(Loc.F("双击快速呼出热键已设为 {0}（连按两次）。", chord.Display), NoticeKind.Success);
+        return true;
+    }
+
+    public void ToggleGlobalHotkeyShowHide()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Notify(Loc.T("自定义全局热键仅在 Windows 可用。"), NoticeKind.Error);
+            return;
+        }
+        bool next = !GlobalHotkeyShowHideEnabled.Peek();
+        GlobalHotkeyShowHideEnabled.Value = next;
+        if (!ApplyGlobalHotkeys())
+        {
+            GlobalHotkeyShowHideEnabled.Value = !next;
+            ApplyGlobalHotkeys();
+            Notify(Loc.T("全局显示/隐藏热键注册失败，可能已被其他程序占用。"), NoticeKind.Error);
+            return;
+        }
+        SavePreferences();
+        Notify(next ? Loc.F("已启用全局显示/隐藏热键 {0}。", GlobalHotkeyShowHide.Peek()) : Loc.T("已停用全局显示/隐藏热键。"), next ? NoticeKind.Success : NoticeKind.Info);
+    }
+
+    public void ToggleGlobalHotkeyQuickOpen()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Notify(Loc.T("自定义全局热键仅在 Windows 可用。"), NoticeKind.Error);
+            return;
+        }
+        bool next = !GlobalHotkeyQuickOpenEnabled.Peek();
+        GlobalHotkeyQuickOpenEnabled.Value = next;
+        if (!ApplyGlobalHotkeys())
+        {
+            GlobalHotkeyQuickOpenEnabled.Value = !next;
+            ApplyGlobalHotkeys();
+            Notify(Loc.T("双击全局热键注册失败，可能被系统或其他程序占用。"), NoticeKind.Error);
+            return;
+        }
+        SavePreferences();
+        Notify(next ? Loc.F("已启用双击快速呼出热键 {0}。", GlobalHotkeyQuickOpen.Peek()) : Loc.T("已停用双击快速呼出热键。"), next ? NoticeKind.Success : NoticeKind.Info);
     }
 
     // ---- Optional always-on desktop widget (reuses the compact trend card) --------------------------------
@@ -2724,6 +2992,14 @@ public sealed class AwamStore : IDisposable
         GlassOpacity.Value = 0.58;
         GlassBlur.Value = 22;
         BackgroundDim.Value = 0.12;
+        FollowSystemAccent.Value = false;
+        UseMicaBackdrop.Value = false;
+        GlobalHotkeyShowHideEnabled.Value = true;
+        GlobalHotkeyQuickOpenEnabled.Value = true;
+        GlobalHotkeyShowHide.Value = "Ctrl+Alt+Esc";
+        GlobalHotkeyShowHideDraft.Value = "Ctrl+Alt+Esc";
+        GlobalHotkeyQuickOpen.Value = "Shift+Space";
+        GlobalHotkeyQuickOpenDraft.Value = "Shift+Space";
         PluginModeEnabled.Value = false;
         PluginPetEnabled.Value = false;
         PluginThemeTransparencyEnabled.Value = false;
@@ -2778,6 +3054,8 @@ public sealed class AwamStore : IDisposable
         TableLayout.Value = ProcessTableLayout.Default;
         foreach (var table in _dataTables.Values) table.Reset();
         LayoutVersion.Value = LayoutVersion.Peek() + 1;
+        ApplyMicaBackdrop();
+        ApplyGlobalHotkeys();
         SavePreferences();
         _tray?.RefreshState(Paused.Peek());
         Notify(Loc.T("已恢复默认界面偏好：简体中文、浅色主题、1 秒采样、按应用分组、名称升序。"), NoticeKind.Success);
@@ -3593,6 +3871,7 @@ public sealed class AwamStore : IDisposable
         SavePreferences();
         AvailableUpdate.Value = null;
         UpdateDownloadPath.Value = null;
+        UpdateSecurityNote.Value = null;
         Notify(next ? Loc.T("已允许后续更新（包含预发布版本）。") : Loc.T("已关闭预发布更新，仅检查稳定版本。"), NoticeKind.Info);
         if (UpdateDialogOpen.Peek() && _preferences is not null && Volatile.Read(ref _updateCheckingFlag) == 0)
             _ = CheckForUpdatesAsync(silent: false);
@@ -3606,6 +3885,7 @@ public sealed class AwamStore : IDisposable
         if (Interlocked.Exchange(ref _updateCheckingFlag, 1) == 1) return;
         UpdateChecking.Value = true;
         UpdateError.Value = null;
+        UpdateSecurityNote.Value = null;
         if (!silent) UpdateStatus.Value = Loc.T("正在检查更新…");
         try
         {
@@ -3613,6 +3893,7 @@ public sealed class AwamStore : IDisposable
             UpdateChecking.Value = false;
             if (!result.Success)
             {
+                UpdateSecurityNote.Value = null;
                 UpdateError.Value = result.Error ?? Loc.T("未知错误");
                 UpdateStatus.Value = Loc.T("检查更新失败，请检查网络连接。");
                 if (!silent) Notify(Loc.T("检查更新失败，请检查网络连接。"), NoticeKind.Error);
@@ -3666,16 +3947,28 @@ public sealed class AwamStore : IDisposable
         UpdateDownloading.Value = true;
         UpdateDownloadProgress.Value = 0;
         UpdateError.Value = null;
+        UpdateSecurityNote.Value = null;
         UpdateStatus.Value = Loc.F("正在下载 {0}…", release.Tag);
         try
         {
             string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Awam", "updates");
             var progress = new Progress<double>(p => UpdateDownloadProgress.Value = p);
             string path = await UpdateService.DownloadAsync(release, dir, progress).ConfigureAwait(true);
+            var inspection = await Task.Run(() => UpdateInstaller.InspectPackage(path)).ConfigureAwait(true);
+            UpdateSecurityNote.Value = inspection.Status;
+            if (inspection.Verdict == UpdatePackageVerdict.Rejected)
+            {
+                UpdateDownloadPath.Value = null;
+                UpdateDownloadProgress.Value = 0;
+                UpdateError.Value = inspection.Status;
+                UpdateStatus.Value = Loc.T("更新包签名校验失败，已阻止应用。");
+                if (!silent) Notify(inspection.Status, NoticeKind.Error);
+                return;
+            }
             UpdateDownloadPath.Value = path;
             UpdateDownloadProgress.Value = 100;
             UpdateStatus.Value = Loc.F("更新 {0} 已下载，可应用并重启。", release.Tag);
-            if (!silent) Notify(Loc.T("更新包已下载完成。"), NoticeKind.Success);
+            if (!silent) Notify(inspection.Verdict == UpdatePackageVerdict.UnsignedPackage ? inspection.Status : Loc.T("更新包已下载完成并通过签名校验。"), NoticeKind.Success);
         }
         catch (Exception ex)
         {
@@ -3694,6 +3987,29 @@ public sealed class AwamStore : IDisposable
     {
         if (!OperatingSystem.IsWindows()) return;
         if (UpdateDownloadPath.Peek() is not { Length: > 0 } path) return;
+        var inspection = UpdateInstaller.InspectPackage(path);
+        UpdateSecurityNote.Value = inspection.Status;
+        if (inspection.Verdict == UpdatePackageVerdict.Rejected)
+        {
+            UpdateError.Value = inspection.Status;
+            Notify(inspection.Status, NoticeKind.Error);
+            return;
+        }
+        if (inspection.Verdict == UpdatePackageVerdict.UnsignedPackage)
+        {
+            RequestConfirm(
+                Loc.T("应用未签名更新"),
+                Loc.T("下载的更新包没有可验证的 Authenticode 数字签名。请确认来源可信；应用后 Awam 将退出并替换当前可执行文件，此操作不可撤销。"),
+                Loc.T("仍要应用"),
+                destructive: true,
+                () => { CommitUpdate(path); return Task.CompletedTask; });
+            return;
+        }
+        CommitUpdate(path);
+    }
+
+    void CommitUpdate(string path)
+    {
         string? error = UpdateInstaller.ApplyAndRestart(path);
         if (error is not null) Notify(Loc.F("应用更新失败：{0}", error), NoticeKind.Error);
         else Notify(Loc.T("正在重启应用以完成更新…"), NoticeKind.Info);

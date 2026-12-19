@@ -1144,6 +1144,55 @@ public static partial class Localizer
         Add("资源管理器已结束，但未能自动重新启动。", "Explorer was ended but could not be restarted automatically.", "탐색기를 종료했지만 자동으로 다시 시작하지 못했습니다.");
         Add("重启资源管理器失败：{0}", "Failed to restart Explorer: {0}", "탐색기 다시 시작 실패: {0}");
 
+        // v0.20.4: custom global hotkeys, system accent/Mica and update signature verification.
+        Add("跟随系统强调色", "Follow system accent color", "시스템 강조 색 따르기");
+        Add("跟随 Windows 强调色", "Follow Windows accent color", "Windows 강조 색 따르기");
+        Add("读取 Windows 个性化强调色并覆盖主题的 --accent 系列变量。", "Reads the Windows personalization accent color and overrides the theme --accent variables.", "Windows 개인 설정 강조 색을 읽어 테마의 --accent 변수를 덮어씁니다.");
+        Add("Mica 背景材质", "Mica backdrop material", "Mica 배경 재질");
+        Add("启用 Mica 背景材质", "Enable Mica backdrop material", "Mica 배경 재질 사용");
+        Add("Windows 11 22H2+：隐藏自带背景层，标题栏、导航与页脚透出系统 Mica 材质。", "Windows 11 22H2+: hides the built-in background layer so the title bar, navigation and footer reveal the system Mica material.", "Windows 11 22H2+: 기본 배경 레이어를 숨겨 제목 표시줄, 탐색 및 바닥글이 시스템 Mica 재질을 드러냅니다.");
+        Add("跟随系统强调色仅在 Windows 可用。", "Following the system accent color is only available on Windows.", "시스템 강조 색 따르기는 Windows에서만 사용할 수 있습니다.");
+        Add("无法读取 Windows 强调色，已保持主题默认强调色。", "Could not read the Windows accent color; keeping the theme default accent.", "Windows 강조 색을 읽을 수 없어 테마 기본 강조 색을 유지합니다.");
+        Add("已跟随 Windows 个性化强调色。", "Following the Windows personalization accent color.", "Windows 개인 설정 강조 색을 따릅니다.");
+        Add("已恢复主题默认强调色。", "Restored the theme default accent color.", "테마 기본 강조 색으로 복원했습니다.");
+        Add("Mica 背景材质需要 Windows 11 22H2 或更新版本。", "Mica backdrop material requires Windows 11 22H2 or later.", "Mica 배경 재질은 Windows 11 22H2 이상이 필요합니다.");
+        Add("当前窗口或图形后端不支持 Mica 背景材质。", "The current window or renderer backend does not support Mica backdrop material.", "현재 창 또는 렌더링 백엔드가 Mica 배경 재질을 지원하지 않습니다.");
+        Add("启用 Mica 背景材质失败。", "Failed to enable Mica backdrop material.", "Mica 배경 재질을 사용하도록 설정하지 못했습니다.");
+        Add("已启用 Mica 背景材质：标题栏、导航与页脚透出系统材质，卡片保持可读。", "Mica backdrop enabled: the title bar, navigation and footer reveal system material while cards remain readable.", "Mica 배경을 사용하도록 설정했습니다: 제목 표시줄, 탐색 및 바닥글이 시스템 재질을 드러내며 카드는 읽기 쉽게 유지됩니다.");
+        Add("已关闭 Mica 背景材质。", "Mica backdrop material disabled.", "Mica 배경 재질을 사용하지 않도록 설정했습니다.");
+        Add("窗口内快捷键仅在 Awam 窗口获得焦点时生效；Windows 下可自定义全局显示/隐藏热键（默认 Ctrl+Alt+Esc）与双击快速呼出热键（默认 Shift+Space，连按两次目标键触发）。按键事件从当前焦点控件冒泡到根组件处理。", "In-window shortcuts work while Awam is focused; on Windows the global show/hide hotkey (default Ctrl+Alt+Esc) and double-tap quick-open chord (default Shift+Space, tap the target key twice) are customizable. Key events bubble from the focused control to the root component.", "창 내부 단축키는 Awam에 포커스가 있을 때 동작합니다. Windows에서는 전역 표시/숨김 단축키(기본 Ctrl+Alt+Esc)와 두 번 누르기 빠른 열기 조합(기본 Shift+Space, 대상 키 두 번 누르기)을 사용자 지정할 수 있습니다. 키 이벤트는 현재 포커스된 컨트롤에서 루트 컴포넌트로 버블링됩니다.");
+        Add("全局显示/隐藏", "Global show/hide", "전역 표시/숨김");
+        Add("启用显示/隐藏热键", "Enable show/hide hotkey", "표시/숨김 단축키 사용");
+        Add("双击快速呼出", "Double-tap quick open", "두 번 누르기 빠른 열기");
+        Add("启用双击快速呼出", "Enable double-tap quick open", "두 번 누르기 빠른 열기 사용");
+        Add("当前全局热键：{0}（显示/隐藏）　·　{1}（连按两次目标键快速呼出）", "Current global shortcuts: {0} (show/hide) · {1} (tap the target key twice for quick open)", "현재 전역 단축키: {0}(표시/숨김) · {1}(대상 키를 두 번 눌러 빠르게 열기)");
+        Add("已启用全局显示/隐藏热键 {0}。", "Enabled global show/hide hotkey {0}.", "전역 표시/숨김 단축키 {0}을(를) 사용하도록 설정했습니다.");
+        Add("已停用全局显示/隐藏热键。", "Disabled the global show/hide hotkey.", "전역 표시/숨김 단축키를 사용하지 않도록 설정했습니다.");
+        Add("已启用双击快速呼出热键 {0}。", "Enabled double-tap quick-open hotkey {0}.", "두 번 누르기 빠른 열기 단축키 {0}을(를) 사용하도록 설정했습니다.");
+        Add("已停用双击快速呼出热键。", "Disabled the double-tap quick-open hotkey.", "두 번 누르기 빠른 열기 단축키를 사용하지 않도록 설정했습니다.");
+        Add("热键格式无效：示例 Ctrl+Alt+Esc 或 Ctrl+Shift+F12。", "Invalid hotkey format; example: Ctrl+Alt+Esc or Ctrl+Shift+F12.", "단축키 형식이 잘못되었습니다. 예: Ctrl+Alt+Esc 또는 Ctrl+Shift+F12.");
+        Add("热键格式无效：示例 Shift+Space 或 Ctrl+Alt+Space。", "Invalid hotkey format; example: Shift+Space or Ctrl+Alt+Space.", "단축키 형식이 잘못되었습니다. 예: Shift+Space 또는 Ctrl+Alt+Space.");
+        Add("自定义全局热键仅在 Windows 可用。", "Custom global hotkeys are only available on Windows.", "사용자 지정 전역 단축키는 Windows에서만 사용할 수 있습니다.");
+        Add("全局显示/隐藏热键已设为 {0}。", "Global show/hide hotkey set to {0}.", "전역 표시/숨김 단축키를 {0}(으)로 설정했습니다.");
+        Add("全局显示/隐藏热键注册失败，可能已被其他程序占用。", "Failed to register the global show/hide hotkey; it may already be used by another program.", "전역 표시/숨김 단축키를 등록하지 못했습니다. 다른 프로그램이 사용 중일 수 있습니다.");
+        Add("双击快速呼出热键已设为 {0}（连按两次）。", "Double-tap quick-open hotkey set to {0} (tap twice).", "두 번 누르기 빠른 열기 단축키를 {0}(으)로 설정했습니다(두 번 누르기).");
+        Add("双击全局热键注册失败，可能被系统或其他程序占用。", "Failed to register the double-tap global hotkey; it may be reserved by the system or another program.", "두 번 누르기 전역 단축키를 등록하지 못했습니다. 시스템 또는 다른 프로그램이 사용 중일 수 있습니다.");
+        Add("更新包签名有效：{0}", "Update package signature is valid: {0}", "업데이트 패키지 서명이 유효합니다: {0}");
+        Add("受信任发布者", "trusted publisher", "신뢰할 수 있는 게시자");
+        Add("更新包未签名；应用前会要求再次确认。", "The update package is unsigned; applying it will require confirmation.", "업데이트 패키지에 서명이 없습니다. 적용 전에 다시 확인합니다.");
+        Add("更新包签名有效但证书不受信任，已拒绝应用。", "The update package signature is valid but its certificate is not trusted; applying was rejected.", "업데이트 패키지 서명은 유효하지만 인증서를 신뢰할 수 없어 적용을 거부했습니다.");
+        Add("更新包签名无效或文件已被篡改，已拒绝应用。", "The update package signature is invalid or the file was tampered with; applying was rejected.", "업데이트 패키지 서명이 유효하지 않거나 파일이 변조되어 적용을 거부했습니다.");
+        Add("无法校验更新包签名，已拒绝应用。", "Could not verify the update package signature; applying was rejected.", "업데이트 패키지 서명을 확인할 수 없어 적용을 거부했습니다.");
+        Add("无法校验更新包：{0}", "Could not verify the update package: {0}", "업데이트 패키지를 확인할 수 없습니다: {0}");
+        Add("更新包签名校验失败，已阻止应用。", "Update package signature verification failed; applying was blocked.", "업데이트 패키지 서명 확인에 실패해 적용을 차단했습니다.");
+        Add("更新包已下载完成并通过签名校验。", "Update package downloaded and passed signature verification.", "업데이트 패키지를 다운로드했고 서명 확인을 통과했습니다.");
+        Add("应用未签名更新", "Apply unsigned update", "서명되지 않은 업데이트 적용");
+        Add("下载的更新包没有可验证的 Authenticode 数字签名。请确认来源可信；应用后 Awam 将退出并替换当前可执行文件，此操作不可撤销。", "The downloaded update has no verifiable Authenticode digital signature. Make sure the source is trustworthy; applying will exit Awam and replace the current executable, and cannot be undone.", "다운로드한 업데이트에 확인 가능한 Authenticode 디지털 서명이 없습니다. 출처를 신뢰할 수 있는지 확인하세요. 적용하면 Awam이 종료되고 현재 실행 파일이 교체되며 되돌릴 수 없습니다.");
+        Add("仍要应用", "Apply anyway", "그래도 적용");
+        Add("• 外观与体验：默认浅色主题、无系统边框自绘标题栏（拖动/缩放/最小化/最大化/关闭）、6 款玻璃主题、Lucide 与自绘图标、简体中文 / English / 한국어 界面、85%–130% 字体缩放、实时/演示数据源、窗口内快捷键、Windows 全局显示/隐藏与双击快速呼出热键可自定义（默认 Ctrl+Alt+Esc 与 Shift+Space）、跟随 Windows 强调色、Windows 11 Mica 背景材质可选、诊断信息导出、无头预览与真实事件级 UI 测试。", "• Look & feel: light theme by default, frameless custom title bar (drag/resize/minimize/maximize/close), 6 glass themes, Lucide and custom icons, Simplified Chinese / English / 한국어 UI, 85%–130% font scaling, live/demo sources, in-window shortcuts, customizable Windows global show/hide and double-tap quick-open hotkeys (defaults Ctrl+Alt+Esc and Shift+Space), follow Windows accent color, optional Windows 11 Mica backdrop material, diagnostics export, headless previews and real event-level UI tests.", "• 외관과 경험: 기본 밝은 테마, 시스템 테두리 없는 사용자 지정 제목 표시줄(끌기/크기 조절/최소화/최대화/닫기), 6가지 유리 테마, Lucide 및 자체 아이콘, 중국어 간체 / English / 한국어 UI, 85%–130% 글꼴 크기 조절, 실시간/데모 데이터 소스, 창 내 단축키, Windows 전역 표시/숨김 및 두 번 누르기 빠른 열기 단축키 사용자 지정(기본 Ctrl+Alt+Esc 및 Shift+Space), Windows 강조 색 따르기, 선택적 Windows 11 Mica 배경 재질, 진단 정보 내보내기, 헤드리스 미리보기 및 실제 이벤트 수준 UI 테스트.");
+        Add("• 更新与仓库：顶部图标入口打开 GitHub 仓库与软件更新中心；通过 GitHub Releases Atom 源查看发布说明、检查/下载/应用 Awam.exe 更新，支持默认自动更新与允许后续更新（预发布）开关，偏好保存到本机 preferences.txt；下载后校验 Authenticode：有效签名直接应用，无效或不受信任的签名拒绝应用，未签名包需二次确认并提示。", "• Updates & repository: header icon entries open the GitHub repository and Software Update center; release notes and Awam.exe check/download/apply use the GitHub Releases Atom feed, with default auto-update and allow-future-updates (prerelease) toggles persisted to local preferences.txt; downloads are verified with Authenticode: valid signatures apply directly, invalid or untrusted signatures are rejected, and unsigned packages require a second confirmation.", "• 업데이트 및 저장소: 상단 아이콘으로 GitHub 저장소와 소프트웨어 업데이트 센터 열기; GitHub Releases Atom 피드로 릴리스 노트 확인 및 Awam.exe 업데이트 확인/다운로드/적용, 기본 자동 업데이트와 향후 업데이트(사전 릴리스) 허용 스위치를 로컬 preferences.txt에 저장; 다운로드 후 Authenticode 검증: 유효한 서명은 바로 적용, 유효하지 않거나 신뢰할 수 없는 서명은 거부, 서명되지 않은 패키지는 한 번 더 확인합니다.");
+        Add("• 当前未覆盖：运行新任务的更多登录身份（当前支持标准与 UAC 管理员）、非系统计划任务、MFT 全局文件枚举、服务恢复策略的高级自定义（当前提供无操作与两组重启预设）、更多界面语言、安装器/Windows ARM64 构建（现有 win-x64/linux-x64/macOS arm64/x64）、发布包 Authenticode 代码签名证书（校验已内建，当前发布包未签名需确认），以及需要内核驱动或厂商接口的 CPU 封装功耗、风扇与 SMART 健康度；这些是后续迭代项。", "• Not yet covered: additional logon identities for Run new task (standard and UAC administrator are supported), non-system Scheduled Tasks, global MFT file enumeration, advanced custom service recovery actions (none and two restart presets are provided), more UI languages, installers/Windows ARM64 builds (win-x64, linux-x64 and macOS arm64/x64 are shipped), an Authenticode code-signing certificate for release binaries (verification is built in; current packages are unsigned and require confirmation), and CPU package power, fans and SMART health that require kernel drivers or vendor interfaces; these remain future iterations.", "• 아직 미지원: 새 작업 실행의 추가 로그온 신원(표준 및 UAC 관리자 지원), 비시스템 예약 작업, MFT 전역 파일 열거, 서비스 복구 정책 고급 사용자 지정(현재 작업 없음 및 두 가지 재시작 프리셋 제공), 더 많은 UI 언어, 설치 프로그램/Windows ARM64 빌드(win-x64, linux-x64, macOS arm64/x64 제공), 릴리스 바이너리용 Authenticode 코드 서명 인증서(검증은 내장되어 있으나 현재 패키지는 서명되지 않아 확인 필요), 그리고 커널 드라이버나 공급업체 인터페이스가 필요한 CPU 패키지 전력, 팬, SMART 상태; 향후 반복 개발 항목입니다.");
+
         // v0.20.3: folder drop/recursion, service recovery policy and Run new task.
         Add("仅 Windows 支持文件夹递归扫描。", "Recursive folder scanning is only supported on Windows.", "폴더 재귀 검색은 Windows에서만 지원됩니다.");
         Add("文件夹中没有可分析的文件。", "The folder contains no files to analyze.", "폴더에 분석할 파일이 없습니다.");

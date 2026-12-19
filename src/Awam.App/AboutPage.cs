@@ -52,8 +52,8 @@ public sealed partial class AboutPage : Component
                     Loc.T("• 系统：Windows 服务启停/重启/启动类型/删除/恢复策略预设与详情；Run、启动文件夹与应用包启动项的启用/禁用/删除；TCP/UDP 连接与 IPv4 TCP 断开；Restart Manager 文件占用分析与文件/文件夹递归扫描（窗口拖放、最多 512 个文件、8 层）；支持替换 Windows 系统任务管理器（IFEO）。"),
                     Loc.T("• 运行新任务：顶部进程页终端图标或“更多”菜单打开运行对话框，支持普通启动与 UAC 管理员启动（runas），支持带引号的完整路径与参数。"),
                     Loc.T("• 历史：分块惰性环形缓冲、多时间范围查询与降采样、单击曲线回看时刻、最忙进程 Top 5 快照；真实样本按天分片写入本机日志（30 天）并可导出 CSV。"),
-                    Loc.T("• 外观与体验：默认浅色主题、无系统边框自绘标题栏（拖动/缩放/最小化/最大化/关闭）、6 款玻璃主题、Lucide 与自绘图标、简体中文 / English / 한국어 界面、85%–130% 字体缩放、实时/演示数据源、窗口内快捷键、Ctrl+Alt+Esc 与 Shift+Space+Space 全局快捷键、诊断信息导出、无头预览与真实事件级 UI 测试。"),
-                    Loc.T("• 更新与仓库：顶部图标入口打开 GitHub 仓库与软件更新中心；通过 GitHub Releases Atom 源查看发布说明、检查/下载/应用 Awam.exe 更新，支持默认自动更新与允许后续更新（预发布）开关，偏好保存到本机 preferences.txt（更新包尚未做签名校验）。"),
+                    Loc.T("• 外观与体验：默认浅色主题、无系统边框自绘标题栏（拖动/缩放/最小化/最大化/关闭）、6 款玻璃主题、Lucide 与自绘图标、简体中文 / English / 한국어 界面、85%–130% 字体缩放、实时/演示数据源、窗口内快捷键、Windows 全局显示/隐藏与双击快速呼出热键可自定义（默认 Ctrl+Alt+Esc 与 Shift+Space）、跟随 Windows 强调色、Windows 11 Mica 背景材质可选、诊断信息导出、无头预览与真实事件级 UI 测试。"),
+                    Loc.T("• 更新与仓库：顶部图标入口打开 GitHub 仓库与软件更新中心；通过 GitHub Releases Atom 源查看发布说明、检查/下载/应用 Awam.exe 更新，支持默认自动更新与允许后续更新（预发布）开关，偏好保存到本机 preferences.txt；下载后校验 Authenticode：有效签名直接应用，无效或不受信任的签名拒绝应用，未签名包需二次确认并提示。"),
                     Loc.T("• 单实例与托盘：再次启动会唤醒并前置已有窗口；任务栏通知区实时显示 CPU 负载条图标、基础性能 tooltip 与鼠标移入的 Bento 卡片式性能面板；右键菜单展示基础性能并支持显示主窗口、暂停或继续采样、打开设置与退出；关闭主窗口默认隐藏到托盘，可改为直接退出；可开启桌面趋势挂件。"),
                 ]),
                 InfoCard(Loc.T("性能设计"), [
@@ -70,7 +70,7 @@ public sealed partial class AboutPage : Component
                     Loc.T("• CSS Flex + Grid 足以复刻 Argus 风格的顶部概览卡、可排序表格、右侧详情栏与底部状态栏。"),
                     Loc.T("• DrawingSurface 原生自绘折线与渐变面积接入成本低，悬停十字线无需每帧 VDOM 重建。"),
                     Loc.T("• 需要留意的点：DrawingSurface 在弹性布局中应使用确定高度；无手写 Props 胶水时优先通过 Context + 纯投影方法拆分组件。"),
-                    Loc.T("• 当前未覆盖：运行新任务的更多登录身份（当前支持标准与 UAC 管理员）、非系统计划任务、MFT 全局文件枚举、服务恢复策略的高级自定义（当前提供无操作与两组重启预设）、自定义全局热键、Mica/系统强调色、更多界面语言、更新包签名校验、安装器/ARM64 构建，以及需要内核驱动或厂商接口的 CPU 封装功耗、风扇与 SMART 健康度；这些是后续迭代项。"),
+                    Loc.T("• 当前未覆盖：运行新任务的更多登录身份（当前支持标准与 UAC 管理员）、非系统计划任务、MFT 全局文件枚举、服务恢复策略的高级自定义（当前提供无操作与两组重启预设）、更多界面语言、安装器/Windows ARM64 构建（现有 win-x64/linux-x64/macOS arm64/x64）、发布包 Authenticode 代码签名证书（校验已内建，当前发布包未签名需确认），以及需要内核驱动或厂商接口的 CPU 封装功耗、风扇与 SMART 健康度；这些是后续迭代项。"),
                 ]),
                 InfoCard(Loc.T("Argus 复刻验证声明"), [
                     Loc.T("• Argus 是 Ray-lea 使用 Rust 与 GPUI Kit 开发的现代 Windows 任务管理器（AGPL-3.0-or-later）：https://github.com/Ray-lea/Argus"),

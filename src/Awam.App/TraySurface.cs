@@ -33,6 +33,12 @@ public interface IGlobalHotkeySurface
     event Action? HotkeyPressed;
 }
 
+/// <summary>Optional Windows-only capability: re-register the hotkey chord at runtime (0/0 disables it).</summary>
+public interface IConfigurableHotkeySurface : IGlobalHotkeySurface
+{
+    bool ConfigureHotkey(uint modifiers, uint virtualKey);
+}
+
 /// <summary>Adapter over AwAUI's <see cref="TrayIcon"/> + <see cref="NativeMenu"/> (used by headless tests and non-Win32 fallback).</summary>
 public sealed class AwAuiTraySurface : ITraySurface
 {

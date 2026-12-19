@@ -76,6 +76,9 @@ public static partial class AppStyles
             font-family: "PingFang SC", "Microsoft YaHei UI", "Segoe UI", "Noto Sans SC", "Noto Sans", sans-serif;
             font-size: 13px;
         }
+        .app.mica-mode { background-color: transparent; }
+        .app.mica-mode .titlebar, .app.mica-mode .nav, .app.mica-mode .footer { background-color: transparent; }
+        .app.mica-mode .app-bg-layer { display: none; }
 
         .app.theme-light, .app-scope.theme-light {
             --bg: #edf2f8;

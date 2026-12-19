@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using Microsoft.Win32;
 
 namespace Awam.Core;
 
@@ -185,5 +188,90 @@ public static class ThemeCatalog
             if (!Uri.IsHexDigit(body[i])) return false;
         hex = s.ToLowerInvariant();
         return true;
+    }
+
+    /// <summary>Formats inline accent CSS custom properties for the root scope while following a system accent color.</summary>
+    public static string AccentStyle(Rgb baseAccent, bool isLight)
+    {
+        var accent = AdaptAccentForSurface(baseAccent, isLight);
+        var hover = isLight
+            ? new Rgb((byte)(accent.R * 0.86), (byte)(accent.G * 0.86), (byte)(accent.B * 0.86))
+            : Blend(accent, new Rgb(255, 255, 255), 0.18);
+        double luminance = RelativeLuminance(accent);
+        string ink = luminance > 0.55 ? "#071422" : "#ffffff";
+        return string.Create(CultureInfo.InvariantCulture,
+            $"--accent:#{Hex(accent)};--accent-hover:#{Hex(hover)};--accent-ink:{ink};" +
+            $"--accent-soft:rgba({accent.R}, {accent.G}, {accent.B}, {(isLight ? "0.10" : "0.15")});" +
+            $"--accent-border:rgba({accent.R}, {accent.G}, {accent.B}, {(isLight ? "0.34" : "0.38")});");
+    }
+
+    static Rgb AdaptAccentForSurface(Rgb accent, bool isLight)
+    {
+        double lum = RelativeLuminance(accent);
+        if (isLight && lum > 0.55) return Blend(accent, new Rgb(0, 0, 0), 0.38);
+        if (!isLight && lum < 0.26) return Blend(accent, new Rgb(255, 255, 255), 0.35);
+        return accent;
+    }
+
+    static double RelativeLuminance(Rgb c) =>
+        (0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B) / 255.0;
+
+    static Rgb Blend(Rgb a, Rgb b, double t)
+    {
+        t = Math.Clamp(t, 0, 1);
+        return new Rgb(
+            (byte)Math.Round(a.R + (b.R - a.R) * t),
+            (byte)Math.Round(a.G + (b.G - a.G) * t),
+            (byte)Math.Round(a.B + (b.B - a.B) * t));
+    }
+
+    static string Hex(Rgb c) => c.R.ToString("X2", CultureInfo.InvariantCulture) +
+        c.G.ToString("X2", CultureInfo.InvariantCulture) + c.B.ToString("X2", CultureInfo.InvariantCulture);
+}
+
+/// <summary>Reads the Windows personalization accent color without additional telemetry.</summary>
+public static class SystemAppearance
+{
+    [DllImport("dwmapi.dll")]
+    static extern int DwmGetColorizationColor(out uint colorization, out int opaqueBlend);
+
+    public static bool TryGetAccentColor(out Rgb color)
+    {
+        color = default;
+        if (!OperatingSystem.IsWindows()) return false;
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\DWM", false);
+            object? value = key?.GetValue("AccentColor", null);
+            if (value is int i && i != 0)
+            {
+                uint v = unchecked((uint)i);
+                color = new Rgb((byte)(v & 0xFF), (byte)((v >> 8) & 0xFF), (byte)((v >> 16) & 0xFF));
+                return true;
+            }
+            if (value is long l && l != 0)
+            {
+                uint v = unchecked((uint)l);
+                color = new Rgb((byte)(v & 0xFF), (byte)((v >> 8) & 0xFF), (byte)((v >> 16) & 0xFF));
+                return true;
+            }
+        }
+        catch
+        {
+            // Fall through to DwmGetColorizationColor or caller default.
+        }
+        try
+        {
+            if (DwmGetColorizationColor(out uint argb, out _) == 0 && (argb & 0x00FFFFFF) != 0)
+            {
+                color = new Rgb((byte)((argb >> 16) & 0xFF), (byte)((argb >> 8) & 0xFF), (byte)(argb & 0xFF));
+                return true;
+            }
+        }
+        catch
+        {
+            // Optional system integration.
+        }
+        return false;
     }
 }

@@ -32,7 +32,11 @@ public static class ThemeRuntime
     public static string RootStyle(AwamStore store)
     {
         var theme = store.ActiveTheme;
-        if (!theme.IsGlass()) return string.Empty;
+        var sb = new StringBuilder(260);
+        if (store.FollowSystemAccent.Value && SystemAppearance.TryGetAccentColor(out var baseAccent))
+            sb.Append(ThemeCatalog.AccentStyle(baseAccent, store.IsLight.Value).TrimEnd(';'));
+        if (!theme.IsGlass())
+            return sb.Length > 0 ? sb.ToString() + ";" : string.Empty;
         // Keep glass surfaces close to opaque so text contrast stays stable over any background and the
         // software renderer never has to composite nearly clear cards over animated content. The opacity
         // slider still gives a subtle range (86%..98%) instead of producing washed-out/unstable themes.
@@ -40,7 +44,6 @@ public static class ThemeRuntime
         double t = (slider - 0.25) / 0.67;
         double opacity = 0.86 + t * 0.12;
         double blur = Math.Clamp(store.GlassBlur.Value, 0, 48);
-        var sb = new StringBuilder(190);
         Append(sb, "--glass-card", Rgba(ThemeCatalog.CardRgb(theme), opacity));
         Append(sb, "--glass-card-2", Rgba(ThemeCatalog.Card2Rgb(theme), Math.Min(0.99, opacity + 0.02)));
         Append(sb, "--glass-card-3", Rgba(ThemeCatalog.Card3Rgb(theme), Math.Min(0.99, opacity + 0.04)));
@@ -114,7 +117,8 @@ public sealed partial class AppBackgroundView : Component
         var theme = store.ActiveTheme;
         bool pluginBackground = store.PluginModeEnabled.Value && store.PluginThemeTransparencyEnabled.Value;
         _ = store.PluginThemeBackgroundOpacity.Value;
-        if (!theme.IsGlass() && !pluginBackground) return new Div { Class = (ClassValue)"app-bg-layer hidden" };
+        if (store.UseMicaBackdrop.Value || (!theme.IsGlass() && !pluginBackground))
+            return new Div { Class = (ClassValue)"app-bg-layer hidden" };
 
         var style = store.BackgroundStyle.Value;
         string styleName = style.ToString().ToLowerInvariant();

@@ -246,6 +246,22 @@ public sealed partial class SettingsPage : Component
                     Id = "settings-reduce-motion", Label = Loc.T("减少动态效果"),
                     Checked = store.ReduceMotion.Value, CheckedChanged = store.SetReduceMotion,
                 }]),
+                Row(Loc.T("跟随系统强调色"), [
+                    new AwA.Arc.Switch
+                    {
+                        Id = "settings-follow-accent", Label = Loc.T("跟随 Windows 强调色"),
+                        Checked = store.FollowSystemAccent.Value, CheckedChanged = store.SetFollowSystemAccent,
+                    },
+                    new Text(Loc.T("读取 Windows 个性化强调色并覆盖主题的 --accent 系列变量。")) { Class = (ClassValue)"settings-desc" },
+                ]),
+                Row(Loc.T("Mica 背景材质"), [
+                    new AwA.Arc.Switch
+                    {
+                        Id = "settings-mica-backdrop", Label = Loc.T("启用 Mica 背景材质"),
+                        Checked = store.UseMicaBackdrop.Value, CheckedChanged = store.SetUseMicaBackdrop,
+                    },
+                    new Text(Loc.T("Windows 11 22H2+：隐藏自带背景层，标题栏、导航与页脚透出系统 Mica 材质。")) { Class = (ClassValue)"settings-desc" },
+                ]),
             ],
             "span-12"));
 
@@ -560,12 +576,42 @@ public sealed partial class SettingsPage : Component
 
         leftColumn.Children.Add(Card(
             Loc.T("键盘快捷键"),
-            Loc.T("窗口内快捷键仅在 Awam 窗口获得焦点时生效；Windows 下另注册 Ctrl+Alt+Esc（显示/隐藏主窗口）与 Shift+Space+Space（连按两次空格快速呼出）全局快捷键。按键事件从当前焦点控件冒泡到根组件处理。"),
+            Loc.T("窗口内快捷键仅在 Awam 窗口获得焦点时生效；Windows 下可自定义全局显示/隐藏热键（默认 Ctrl+Alt+Esc）与双击快速呼出热键（默认 Shift+Space，连按两次目标键触发）。按键事件从当前焦点控件冒泡到根组件处理。"),
             UiIcons.Terminal,
             [
+                Row(Loc.T("全局显示/隐藏"), [
+                    new AwA.Arc.Switch
+                    {
+                        Id = "settings-hotkey-show-enabled", Label = Loc.T("启用显示/隐藏热键"),
+                        Checked = store.GlobalHotkeyShowHideEnabled.Value, CheckedChanged = _ => store.ToggleGlobalHotkeyShowHide(),
+                    },
+                    new Input
+                    {
+                        Id = "settings-hotkey-show", Class = (ClassValue)"settings-text-input", Style = "width: 150px;",
+                        Value = store.GlobalHotkeyShowHideDraft.Value, Placeholder = "Ctrl+Alt+Esc",
+                        OnInput = e => store.GlobalHotkeyShowHideDraft.Value = e.Value,
+                        OnSubmit = _ => store.ApplyGlobalHotkeyShowHide(),
+                    },
+                    Ui.Button("settings-hotkey-show-apply", Loc.T("应用"), _ => store.ApplyGlobalHotkeyShowHide(), "btn sm"),
+                ]),
+                Row(Loc.T("双击快速呼出"), [
+                    new AwA.Arc.Switch
+                    {
+                        Id = "settings-hotkey-quick-enabled", Label = Loc.T("启用双击快速呼出"),
+                        Checked = store.GlobalHotkeyQuickOpenEnabled.Value, CheckedChanged = _ => store.ToggleGlobalHotkeyQuickOpen(),
+                    },
+                    new Input
+                    {
+                        Id = "settings-hotkey-quick", Class = (ClassValue)"settings-text-input", Style = "width: 150px;",
+                        Value = store.GlobalHotkeyQuickOpenDraft.Value, Placeholder = "Shift+Space",
+                        OnInput = e => store.GlobalHotkeyQuickOpenDraft.Value = e.Value,
+                        OnSubmit = _ => store.ApplyGlobalHotkeyQuickOpen(),
+                    },
+                    Ui.Button("settings-hotkey-quick-apply", Loc.T("应用"), _ => store.ApplyGlobalHotkeyQuickOpen(), "btn sm"),
+                ]),
                 new Text(Loc.T("Ctrl+F 聚焦搜索框　·　Ctrl+1–7 切换主导航页　·　Ctrl+8 我的关注　·　Ctrl+9 设置　·　Ctrl+Tab / Ctrl+Shift+Tab 下一个 / 上一个页面")) { Class = (ClassValue)"about-list" },
                 new Text(Loc.T("F5 立即采样一次　·　Ctrl+P 暂停 / 恢复采样　·　Ctrl+L 切换深色 / 浅色主题")) { Class = (ClassValue)"about-list" },
-                new Text(Loc.T("Ctrl+Alt+Esc：Windows 全局显示或隐藏主窗口　·　Shift+Space+Space：Windows 全局快速呼出主窗口（连按两次空格）")) { Class = (ClassValue)"about-list" },
+                new Text(Loc.F("当前全局热键：{0}（显示/隐藏）　·　{1}（连按两次目标键快速呼出）", store.GlobalHotkeyShowHide.Value, store.GlobalHotkeyQuickOpen.Value)) { Class = (ClassValue)"about-list" },
                 new Text(Loc.T("Ctrl/Shift+单击进程：多选与范围选择　·　Delete：结束所选进程　·　Esc：清除多选")) { Class = (ClassValue)"about-list" },
             ],
             "span-6"));

@@ -167,7 +167,8 @@ public sealed partial class AwamApp : Component
 
         bool pluginBgOn = _store.PluginModeEnabled.Value && _store.PluginThemeTransparencyEnabled.Value;
         string appClass = "app" + (string.IsNullOrEmpty(themeClass) ? "" : " " + themeClass)
-            + (pluginBgOn ? " plugin-bg-on" : "") + (animate ? " motion" : "");
+            + (pluginBgOn ? " plugin-bg-on" : "") + (_store.UseMicaBackdrop.Value ? " mica-mode" : "")
+            + (animate ? " motion" : "");
         return Provide(_store, new Div
         {
             Id = "app-root",

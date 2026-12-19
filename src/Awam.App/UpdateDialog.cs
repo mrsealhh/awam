@@ -18,6 +18,7 @@ public sealed partial class UpdateDialogView : Component
         bool downloading = store.UpdateDownloading.Value;
         double progress = store.UpdateDownloadProgress.Value;
         string? downloadPath = store.UpdateDownloadPath.Value;
+        string? securityNote = store.UpdateSecurityNote.Value;
         string? error = store.UpdateError.Value;
         string status = store.UpdateStatus.Value ?? Loc.T("点击“检查更新”获取最新版本与更新日志。");
 
@@ -71,6 +72,8 @@ public sealed partial class UpdateDialogView : Component
 
             if (!string.IsNullOrEmpty(error))
                 content.Add(new Text(Loc.F("错误：{0}", error)) { Class = (ClassValue)"update-error" });
+            if (!string.IsNullOrEmpty(securityNote))
+                content.Add(new Text(securityNote) { Id = "update-security-note", Class = (ClassValue)"update-status" });
 
             content.Add(new Text(Loc.T("更新日志")) { Class = (ClassValue)"section-label" });
             var notesBox = new Div
