@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Awam.App;
 using Awam.Core;
@@ -9,27 +10,87 @@ namespace Awam.Tests;
 
 public class LocalizationTests
 {
-    [Fact]
-    public void ShippedKeys_HaveEnglishAndKoreanTranslations()
+    static readonly (AppLanguage Language, string Code)[] ShippedLanguages =
     {
-        // Static table sanity: every English/Korean entry is non-empty and different from the Chinese key.
-        var zh = AppLanguage.ZhHans;
-        Assert.Equal("设置", Localizer.Translate(zh, "设置"));
+        (AppLanguage.ZhHans, "zh"),
+        (AppLanguage.TraditionalChinese, "zh-tw"),
+        (AppLanguage.English, "en"),
+        (AppLanguage.Korean, "ko"),
+        (AppLanguage.Japanese, "ja"),
+        (AppLanguage.German, "de"),
+        (AppLanguage.Spanish, "es"),
+    };
+
+    [Fact]
+    public void ShippedKeys_HaveAllSevenLanguageTranslations()
+    {
+        var enumLanguages = Enum.GetValues<AppLanguage>();
+        Assert.Equal(7, enumLanguages.Length);
+        Assert.Equal(ShippedLanguages.Select(item => item.Language).OrderBy(language => language), enumLanguages.OrderBy(language => language));
+
+        foreach (var (language, code) in ShippedLanguages)
+        {
+            Assert.Equal(code, Localizer.LanguageCode(language));
+            Assert.True(Localizer.TryParseLanguage(code, out var parsed), code);
+            Assert.Equal(language, parsed);
+            Assert.True(Localizer.TryParseLanguage(code.ToUpperInvariant(), out var parsedUpper), code.ToUpperInvariant());
+            Assert.Equal(language, parsedUpper);
+            // UpdateInstaller restarts the new build with --lang <LanguageCode(...)>; parsing every shipped
+            // language code must round-trip without loss so preferences and the restarted UI keep the language.
+            Assert.True(Localizer.HasCompleteTranslations(language), language.ToString());
+            Assert.False(string.IsNullOrWhiteSpace(Localizer.LanguageName(language)), language.ToString());
+        }
+
+        // Aliases accepted by --lang, preferences.txt and locale-style inputs (all case-insensitive).
+        var aliases = new Dictionary<string, AppLanguage>
+        {
+            ["zh-CN"] = AppLanguage.ZhHans,
+            ["zh-Hans"] = AppLanguage.ZhHans,
+            ["cn"] = AppLanguage.ZhHans,
+            ["zh-TW"] = AppLanguage.TraditionalChinese,
+            ["zh-Hant"] = AppLanguage.TraditionalChinese,
+            ["zh-HK"] = AppLanguage.TraditionalChinese,
+            ["en-US"] = AppLanguage.English,
+            ["ko-KR"] = AppLanguage.Korean,
+            ["ja-JP"] = AppLanguage.Japanese,
+            ["de-DE"] = AppLanguage.German,
+            ["es-ES"] = AppLanguage.Spanish,
+            ["  ZH-tw  "] = AppLanguage.TraditionalChinese,
+        };
+        foreach (var pair in aliases)
+        {
+            Assert.True(Localizer.TryParseLanguage(pair.Key, out var parsed), pair.Key);
+            Assert.Equal(pair.Value, parsed);
+        }
+        Assert.False(Localizer.TryParseLanguage("fr", out _));
+        Assert.False(Localizer.TryParseLanguage("", out _));
+        Assert.False(Localizer.TryParseLanguage("   ", out _));
+        Assert.False(Localizer.TryParseLanguage(null, out _));
+
+        Assert.Equal("设置", Localizer.Translate(AppLanguage.ZhHans, "设置"));
         Assert.Equal("Settings", Localizer.Translate(AppLanguage.English, "设置"));
         Assert.Equal("설정", Localizer.Translate(AppLanguage.Korean, "设置"));
-        Assert.True(Localizer.TryParseLanguage("zh-CN", out var l1) && l1 == AppLanguage.ZhHans);
-        Assert.True(Localizer.TryParseLanguage("en", out var l2) && l2 == AppLanguage.English);
-        Assert.True(Localizer.TryParseLanguage("ko-KR", out var l3) && l3 == AppLanguage.Korean);
-        Assert.False(Localizer.TryParseLanguage("fr", out _));
+        Assert.Equal("設定", Localizer.Translate(AppLanguage.TraditionalChinese, "设置"));
+        Assert.Equal("設定", Localizer.Translate(AppLanguage.Japanese, "设置"));
+        Assert.Equal("Einstellungen", Localizer.Translate(AppLanguage.German, "设置"));
+        Assert.Equal("Ajustes", Localizer.Translate(AppLanguage.Spanish, "设置"));
+
+        Localizer.ClearMissingKeys();
+        foreach (var (language, _) in ShippedLanguages)
+        {
+            if (language == AppLanguage.ZhHans) continue;
+            Assert.NotEqual("设置", Localizer.Translate(language, "设置"));
+        }
+        Assert.Empty(Localizer.MissingKeys);
     }
 
     [Fact]
-    public void EveryPage_RendersInEnglishAndKorean_WithoutMissingKeys()
+    public void EveryPage_RendersInAllSevenLanguages_WithoutMissingKeys()
     {
         var pages = Enum.GetValues<AwamPage>();
         try
         {
-            foreach (var language in new[] { AppLanguage.English, AppLanguage.Korean })
+            foreach (var (language, _) in ShippedLanguages)
             {
                 Loc.Set(language);
                 Localizer.ClearMissingKeys();
@@ -46,6 +107,7 @@ public class LocalizationTests
                         Assert.NotNull(session.FindById("context-menu"));
                         Loc.Set(language); // keep the language (RightClick does not change it)
                     }
+                    AssertNoMissingKeys(language, page.ToString());
                 }
                 using (var updateStore = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true))
                 {
@@ -54,10 +116,11 @@ public class LocalizationTests
                         "2026-12-16T00:00:00Z", null, null, 0);
                     updateStore.OpenUpdateDialog();
                     using var updateSession = HeadlessSession.Start(updateStore, AwamPage.Processes, light: true, frames: 5);
-                    Assert.NotNull(updateSession.FindById(OperatingSystem.IsMacOS() ? "update-open-release" : "update-check"));
+                    Assert.NotNull(updateSession.FindById(OperatingSystem.IsWindows() ? "update-check" : "update-open-release"));
                     if (OperatingSystem.IsWindows()) Assert.NotNull(updateSession.FindById("update-allow-toggle"));
                     else Assert.Null(updateSession.FindById("update-allow-toggle"));
                     Assert.Equal(0, updateSession.ErrorCount);
+                    AssertNoMissingKeys(language, "UpdateDialog");
                 }
                 using (var trayStore = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true))
                 {
@@ -67,12 +130,14 @@ public class LocalizationTests
                     Assert.NotNull(trayPlatform.TrayIcons.Icons[0].ToolTip);
                     Assert.NotNull(trayPlatform.TrayIcons.Icons[0].Menu);
                     trayStore.Tray?.RefreshState(false);
+                    AssertNoMissingKeys(language, "Tray");
                 }
                 using (var cardStore = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true))
                 using (var cardSession = HeadlessSession.Start(cardStore, AwamPage.Processes, light: true, frames: 4, trayCard: true))
                 {
                     Assert.Equal(0, cardSession.ErrorCount);
                     Assert.NotNull(cardSession.Window.Framebuffer);
+                    AssertNoMissingKeys(language, "TrayCard");
                 }
                 Assert.Empty(Localizer.MissingKeys);
             }
@@ -80,6 +145,14 @@ public class LocalizationTests
         finally
         {
             Loc.Set(AppLanguage.ZhHans);
+            Localizer.ClearMissingKeys();
         }
+    }
+
+    static void AssertNoMissingKeys(AppLanguage language, string scope)
+    {
+        if (Localizer.MissingKeys.Count == 0) return;
+        string keys = string.Join(", ", Localizer.MissingKeys.OrderBy(key => key, StringComparer.Ordinal));
+        Assert.Fail($"Missing {language} translation keys on {scope}: {keys}");
     }
 }

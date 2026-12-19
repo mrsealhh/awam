@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.IO;
 using System.Text;
 using Awam.Core;
 
@@ -117,6 +118,38 @@ public static class DiagnosticsReport
             sb.Append("journal_last_error=").AppendLine(journal.LastError ?? string.Empty);
         }
         sb.AppendLine();
+        sb.AppendLine("[update]");
+        var update = store.AvailableUpdate.Peek();
+        sb.Append("available=").AppendLine(update is not null ? "true" : "false");
+        sb.Append("available_tag=").AppendLine(update?.Tag ?? string.Empty);
+        sb.Append("status=").AppendLine(store.UpdateStatus.Peek() ?? string.Empty);
+        sb.Append("error=").AppendLine(store.UpdateError.Peek() ?? string.Empty);
+        sb.Append("security_note=").AppendLine(store.UpdateSecurityNote.Peek() ?? string.Empty);
+        sb.Append("checking=").AppendLine(store.UpdateChecking.Peek() ? "true" : "false");
+        sb.Append("downloading=").AppendLine(store.UpdateDownloading.Peek() ? "true" : "false");
+        sb.Append("auto_update=").AppendLine(store.UpdateAutoUpdate.Peek() ? "true" : "false");
+        sb.Append("allow_prerelease=").AppendLine(store.UpdateAllowPrerelease.Peek() ? "true" : "false");
+        string? downloadPath = store.UpdateDownloadPath.Peek();
+        bool downloadExists = false;
+        string downloadReadOnly = "unknown";
+        if (!string.IsNullOrWhiteSpace(downloadPath))
+        {
+            try
+            {
+                var file = new FileInfo(downloadPath);
+                downloadExists = file.Exists;
+                if (downloadExists) downloadReadOnly = file.IsReadOnly ? "true" : "false";
+            }
+            catch
+            {
+                downloadExists = false;
+                downloadReadOnly = "unknown";
+            }
+        }
+        sb.Append("download_path=").AppendLine(downloadPath ?? string.Empty);
+        sb.Append("download_path_exists=").AppendLine(downloadExists ? "true" : "false");
+        sb.Append("download_path_readonly=").AppendLine(downloadReadOnly);
+        sb.AppendLine();
         sb.AppendLine("[memory_and_leaks]");
         sb.AppendLine("process_memory_column=private_working_set (summable, excludes shared pages)");
         sb.AppendLine("process_commit_metric=private_commit_bytes (提交内存)");
@@ -127,6 +160,10 @@ public static class DiagnosticsReport
                 .Append(" pid=").Append(leaks[i].Pid).Append(" growth=").Append(leaks[i].Growth)
                 .Append(" span_min=").Append(leaks[i].ObservedMinutes.ToString("0.#", inv))
                 .AppendLine(leaks[i].Simulated ? " simulated=true" : "");
+        sb.AppendLine();
+        sb.AppendLine("[recent_errors]");
+        string recentErrors = ErrorLog.FormatRecent(20);
+        sb.AppendLine(recentErrors.Length > 0 ? recentErrors : "none");
         sb.AppendLine();
         sb.AppendLine("[notes]");
         sb.AppendLine("All counters are collected locally. Saving this file only writes the path you choose in the native save dialog.");

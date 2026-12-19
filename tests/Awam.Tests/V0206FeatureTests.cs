@@ -84,7 +84,8 @@ public class V0206FeatureTests
             var tools = list.RootElement.GetProperty("result").GetProperty("tools");
             var names = tools.EnumerateArray().Select(t => t.GetProperty("name").GetString() ?? "").ToArray<string>();
             Assert.Equal(
-                ["list_processes", "get_process", "system_summary", "get_hardware", "list_services", "list_startup", "list_connections", "find_file_holders"],
+                ["list_processes", "get_process", "system_summary", "get_hardware", "list_services", "list_startup", "list_connections", "find_file_holders",
+                 "list_history_metrics", "get_history_series", "find_history_events", "get_history_moment", "get_history_processes"],
                 names);
             Assert.All(names, n => Assert.DoesNotContain("kill", n, StringComparison.OrdinalIgnoreCase));
             Assert.All(names, n => Assert.DoesNotContain("delete", n, StringComparison.OrdinalIgnoreCase));

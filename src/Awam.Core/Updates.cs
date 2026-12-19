@@ -61,13 +61,23 @@ public sealed class UserPreferences
     /// <summary>Serialized column order/width state for the process table and secondary data tables.</summary>
     public Dictionary<string, string> ColumnLayouts { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>Last error message observed while saving preferences; null after a successful save.</summary>
+    public string? LastSaveError { get; private set; }
+
     UserPreferences(string path) => FilePath = path;
+
+    static void RecordPreferencesError(string message, Exception? ex = null)
+    {
+        try { ErrorLog.Record("preferences", message, ex); }
+        catch { }
+    }
 
     public static UserPreferences Load(string? path = null)
     {
         path ??= DefaultPath();
         var prefs = new UserPreferences(path);
         bool themeExplicit = false;
+        int malformedLines = 0;
         try
         {
             if (File.Exists(path))
@@ -75,7 +85,11 @@ public sealed class UserPreferences
                 foreach (string raw in File.ReadAllLines(path))
                 {
                     int eq = raw.IndexOf('=');
-                    if (eq <= 0) continue;
+                    if (eq <= 0)
+                    {
+                        if (!string.IsNullOrWhiteSpace(raw)) malformedLines++;
+                        continue;
+                    }
                     string key = raw[..eq].Trim();
                     string value = raw[(eq + 1)..].Trim();
                     switch (key)
@@ -115,7 +129,7 @@ public sealed class UserPreferences
                         case "pluginThemeTransparency" when bool.TryParse(value, out var pluginTheme): prefs.PluginThemeTransparencyEnabled = pluginTheme; break;
                         case "pluginAiAuto" when bool.TryParse(value, out var pluginAiAuto): prefs.PluginAiAutoAnalyze = pluginAiAuto; break;
                         case "pluginAiEndpoint": prefs.PluginAiEndpoint = PluginAiConfig.Normalize(value, null, null).Endpoint; break;
-                        case "pluginAiKey": prefs.PluginAiApiKey = PluginAiConfig.Normalize(null, value, null).ApiKey; break;
+                        case "pluginAiKey": prefs.PluginAiApiKey = PluginAiConfig.Normalize(null, PluginSecretStore.Unprotect(value), null).ApiKey; break;
                         case "pluginAiModel": prefs.PluginAiModel = PluginAiConfig.Normalize(null, null, value).Model; break;
                         case "pluginAiCpu" when double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var cpuThreshold) && double.IsFinite(cpuThreshold):
                             prefs.PluginAiCpuThreshold = Math.Clamp(cpuThreshold, 10, 99);
@@ -165,11 +179,14 @@ public sealed class UserPreferences
                             break;
                     }
                 }
+                if (malformedLines > 0)
+                    RecordPreferencesError("偏好设置文件包含 " + malformedLines + " 行无法解析的内容：" + path);
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Corrupt/unreadable preferences fall back to defaults.
+            // Corrupt/unreadable preferences fall back to defaults, but leave a trace for diagnostics.
+            RecordPreferencesError("读取偏好设置失败：" + path + "：" + ex.Message, ex);
         }
         if (!themeExplicit)
             prefs.Theme = prefs.IsLight ? AppTheme.ClassicLight : AppTheme.ClassicDark;
@@ -202,7 +219,7 @@ public sealed class UserPreferences
                 "pluginThemeTransparency=" + (PluginThemeTransparencyEnabled ? "true" : "false"),
                 "pluginAiAuto=" + (PluginAiAutoAnalyze ? "true" : "false"),
                 "pluginAiEndpoint=" + PluginAiConfig.Normalize(PluginAiEndpoint, null, null).Endpoint,
-                "pluginAiKey=" + PluginAiConfig.Normalize(null, PluginAiApiKey, null).ApiKey,
+                "pluginAiKey=" + PluginSecretStore.Protect(PluginAiConfig.Normalize(null, PluginAiApiKey, null).ApiKey),
                 "pluginAiModel=" + PluginAiConfig.Normalize(null, null, PluginAiModel).Model,
                 "pluginAiCpu=" + PluginAiCpuThreshold.ToString("0.#", CultureInfo.InvariantCulture),
                 "pluginAiMem=" + PluginAiMemoryThreshold.ToString("0.#", CultureInfo.InvariantCulture),
@@ -242,10 +259,13 @@ public sealed class UserPreferences
                 }
             }
             File.WriteAllLines(FilePath, lines);
+            LastSaveError = null;
         }
-        catch
+        catch (Exception ex)
         {
-            // Preferences are optional; ignore I/O failures.
+            // Preferences remain optional, but surface the failure instead of swallowing it silently.
+            LastSaveError = ex.Message;
+            RecordPreferencesError("保存偏好设置失败：" + FilePath + "：" + ex.Message, ex);
         }
     }
 
@@ -261,7 +281,8 @@ public sealed record UpdateRelease(
     string PublishedAt,
     string? AssetUrl,
     string? AssetName,
-    long AssetSize)
+    long AssetSize,
+    string? AssetDigest = null)
 {
     public string CleanVersion => Tag.TrimStart('v', 'V');
 }
@@ -567,7 +588,29 @@ public static class UpdateService
         foreach (char c in Path.GetInvalidFileNameChars()) safeTag = safeTag.Replace(c, '_');
         string target = Path.Combine(targetDirectory, "Awam-" + safeTag + ".exe");
         downloader ??= DefaultDownloadAsync;
-        return await downloader(release.AssetUrl, target, progress, cancellationToken).ConfigureAwait(false);
+        string produced = await downloader(release.AssetUrl, target, progress, cancellationToken).ConfigureAwait(false);
+        string actualPath = string.IsNullOrEmpty(produced) ? target : produced;
+        var check = UpdateIntegrity.Verify(actualPath, release.AssetDigest, release.AssetSize);
+        if (!check.Ok)
+        {
+            TryDeleteFile(actualPath);
+            if (!string.Equals(actualPath, target, StringComparison.OrdinalIgnoreCase)) TryDeleteFile(target);
+            string downloadTemp = target + ".download";
+            if (!string.Equals(actualPath, downloadTemp, StringComparison.OrdinalIgnoreCase)) TryDeleteFile(downloadTemp);
+            string error = check.Error ?? "Update integrity check failed.";
+            try { ErrorLog.Record("update", "download integrity check failed: " + error); }
+            catch { }
+            throw new InvalidDataException(error);
+        }
+        string leftoverTemp = target + ".download";
+        if (!string.Equals(actualPath, leftoverTemp, StringComparison.OrdinalIgnoreCase)) TryDeleteFile(leftoverTemp);
+        return actualPath;
+    }
+
+    static void TryDeleteFile(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); }
+        catch { }
     }
 
     static async Task<string> DefaultFetchTextAsync(string url, CancellationToken ct)
@@ -650,32 +693,56 @@ public static class UpdateService
                         if (status < 200 || status >= 300)
                             throw new InvalidOperationException("HTTP " + status);
                         long total = assetSize;
+                        string? tempPath = outputPath is null ? null : outputPath + ".download";
                         using var memory = outputPath is null ? new MemoryStream(256 * 1024) : null;
-                        using var file = outputPath is null ? null : new FileStream(outputPath + ".download", FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: false);
-                        Stream output = outputPath is null ? memory! : file!;
-                        byte[] buffer = new byte[81920];
-                        long done = 0;
-                        fixed (byte* ptr = buffer)
+                        FileStream? file = null;
+                        try
                         {
-                            while (true)
+                            if (tempPath is not null)
                             {
-                                ct.ThrowIfCancellationRequested();
-                                if (!WinHttpReadData(request, ptr, (uint)buffer.Length, out uint read))
-                                    throw new Win32Exception(Marshal.GetLastWin32Error());
-                                if (read == 0) break;
-                                output.Write(buffer, 0, (int)read);
-                                done += read;
-                                if (total > 0) progress?.Report(Math.Clamp(done * 100.0 / total, 0, 100));
-                                if (memory is not null && done > 8 * 1024 * 1024) throw new InvalidDataException("Response too large.");
+                                try { if (File.Exists(tempPath)) File.Delete(tempPath); }
+                                catch { }
+                                file = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: false);
                             }
+                            Stream output = outputPath is null ? memory! : file!;
+                            byte[] buffer = new byte[81920];
+                            long done = 0;
+                            fixed (byte* ptr = buffer)
+                            {
+                                while (true)
+                                {
+                                    ct.ThrowIfCancellationRequested();
+                                    if (!WinHttpReadData(request, ptr, (uint)buffer.Length, out uint read))
+                                        throw new Win32Exception(Marshal.GetLastWin32Error());
+                                    if (read == 0) break;
+                                    output.Write(buffer, 0, (int)read);
+                                    done += read;
+                                    if (total > 0) progress?.Report(Math.Clamp(done * 100.0 / total, 0, 100));
+                                    if (memory is not null && done > 8 * 1024 * 1024) throw new InvalidDataException("Response too large.");
+                                }
+                            }
+                            output.Flush();
+                            if (outputPath is null) return memory!.ToArray();
+                            file!.Dispose();
+                            file = null;
+                            // Atomic same-directory replace: a failed move leaves the previous exe untouched.
+                            File.Move(tempPath!, outputPath, overwrite: true);
+                            progress?.Report(100);
+                            return [];
                         }
-                        output.Flush();
-                        if (outputPath is null) return memory!.ToArray();
-                        file!.Dispose();
-                        if (File.Exists(outputPath)) File.Delete(outputPath);
-                        File.Move(outputPath + ".download", outputPath);
-                        progress?.Report(100);
-                        return [];
+                        catch
+                        {
+                            if (file is not null)
+                            {
+                                try { file.Dispose(); } catch { }
+                                file = null;
+                            }
+                            if (tempPath is not null)
+                            {
+                                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                            }
+                            throw;
+                        }
                     }
                     finally { WinHttpCloseHandle(request); }
                 }
@@ -722,7 +789,7 @@ public static class UpdateService
             if (!Consume('{')) return null;
             string tag = "", name = "", body = "", html = "", published = "";
             bool draft = false, prerelease = false;
-            string? assetUrl = null, assetName = null;
+            string? assetUrl = null, assetName = null, assetDigest = null;
             long assetSize = 0;
             SkipWs();
             if (!Peek('}'))
@@ -743,7 +810,7 @@ public static class UpdateService
                         case "published_at": published = ReadStringValue(); break;
                         case "draft": draft = ReadBool(); break;
                         case "prerelease": prerelease = ReadBool(); break;
-                        case "assets": ReadAssets(ref assetUrl, ref assetName, ref assetSize); break;
+                        case "assets": ReadAssets(ref assetUrl, ref assetName, ref assetSize, ref assetDigest); break;
                         default: SkipValue(); break;
                     }
                     SkipWs();
@@ -753,10 +820,10 @@ public static class UpdateService
                 }
             }
             if (draft || (prerelease && !allowPrerelease) || string.IsNullOrEmpty(tag)) return null;
-            return new UpdateRelease(tag, name, body, html, published, assetUrl, assetName, assetSize);
+            return new UpdateRelease(tag, name, body, html, published, assetUrl, assetName, assetSize, assetDigest);
         }
 
-        void ReadAssets(ref string? assetUrl, ref string? assetName, ref long assetSize)
+        void ReadAssets(ref string? assetUrl, ref string? assetName, ref long assetSize, ref string? assetDigest)
         {
             SkipWs();
             if (!Consume('[')) { SkipValue(); return; }
@@ -767,7 +834,7 @@ public static class UpdateService
                 SkipWs();
                 if (Peek('{'))
                 {
-                    string name = "", url = "";
+                    string name = "", url = "", digest = "";
                     long size = 0;
                     _index++;
                     SkipWs();
@@ -785,6 +852,7 @@ public static class UpdateService
                                 case "name": name = ReadStringValue(); break;
                                 case "browser_download_url": url = ReadStringValue(); break;
                                 case "size": size = ReadLong(); break;
+                                case "digest": digest = ReadStringValue(); break;
                                 default: SkipValue(); break;
                             }
                             SkipWs();
@@ -798,6 +866,7 @@ public static class UpdateService
                         assetName = name;
                         assetUrl = url;
                         assetSize = size;
+                        assetDigest = string.IsNullOrWhiteSpace(digest) ? null : digest.Trim();
                     }
                 }
                 else SkipValue();

@@ -257,7 +257,7 @@ public static class Program
         Directory.CreateDirectory(Path.GetDirectoryName(fullOutput)!);
         PngCodec.Save(framebuffer, fullOutput);
         Console.WriteLine($"Wrote {fullOutput} ({framebuffer.Width}x{framebuffer.Height}, page={page}, live={live}, theme={initialTheme.Key()}, lang={Loc.Current}, warnings={warningCount}, errors={errorCount})");
-        return errorCount == 0 ? 0 : 1;
+        return errorCount == 0 && warningCount == 0 ? 0 : 1;
 
         bool Has(string flag) => Array.IndexOf(args, flag) >= 0;
         string? Option(string flag)

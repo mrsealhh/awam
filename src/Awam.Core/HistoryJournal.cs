@@ -130,6 +130,7 @@ public sealed class HistoryJournal : IDisposable
         catch (Exception ex)
         {
             LastError = ex.Message;
+            ErrorLog.Record("journal", "Journal load failed: " + ex.Message, ex);
         }
         return loaded;
     }
@@ -217,6 +218,7 @@ public sealed class HistoryJournal : IDisposable
         {
             // Disk full / access denied must never crash monitoring. Drop this batch and surface the error in diagnostics.
             LastError = ex.Message;
+            ErrorLog.Record("journal", "Journal write failed: " + ex.Message, ex);
             _pending.Clear();
         }
     }

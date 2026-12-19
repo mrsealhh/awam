@@ -161,6 +161,10 @@ public static partial class Localizer
         AddV0206Strings();
         AddV0207Strings();
         AddV0209Strings();
+        AddV021UpdateStrings();
+        AddV021ErrorStrings();
+        AddV021PluginStrings();
+        AddV021MainStrings();
         AddTranslatedStrings();
     }
 
@@ -170,6 +174,10 @@ public static partial class Localizer
     static partial void AddV0206Strings();
     static partial void AddV0207Strings();
     static partial void AddV0209Strings();
+    static partial void AddV021UpdateStrings();
+    static partial void AddV021ErrorStrings();
+    static partial void AddV021PluginStrings();
+    static partial void AddV021MainStrings();
     static partial void AddTranslatedStrings();
 
     static void Add(string zh, string en, string ko)

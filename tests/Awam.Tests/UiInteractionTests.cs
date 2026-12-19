@@ -481,7 +481,7 @@ public class UiInteractionTests
         using var session = HeadlessSession.Start(store, AwamPage.Processes, light: true, frames: 5);
         Assert.True(store.UpdateDialogOpen.Peek());
         Assert.NotNull(session.FindById("update-close"));
-        if (OperatingSystem.IsMacOS())
+        if (!OperatingSystem.IsWindows())
         {
             Assert.NotNull(session.FindById("update-open-release"));
             Assert.Null(session.FindById("update-download"));

@@ -22,7 +22,53 @@ public sealed record PluginAiConfig(string Endpoint, string ApiKey, string Model
     public const double DefaultBackgroundOpacity = 0.7;
 
     public static PluginAiConfig Normalize(string? endpoint, string? apiKey, string? model) =>
-        new(CleanLine(endpoint), CleanLine(apiKey), CleanLine(model));
+        new(NormalizeEndpoint(endpoint), CleanLine(apiKey), CleanLine(model));
+
+    static string NormalizeEndpoint(string? endpoint)
+    {
+        string cleaned = CleanLine(endpoint);
+        if (cleaned.Length == 0) return cleaned;
+        if (!Uri.TryCreate(cleaned, UriKind.Absolute, out var uri)) return cleaned;
+        if (uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)) return cleaned;
+        if (uri.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase))
+            return IsAllowedPlainHttpEndpoint(uri) ? cleaned : DefaultEndpoint;
+        // Keep other/malformed schemes intact so TryValidate can reject them instead of silently switching endpoints.
+        return cleaned;
+    }
+
+    /// <summary>Plain HTTP is allowed only for the exact local hosts used by local model gateways (e.g. Ollama).</summary>
+    public static bool IsAllowedPlainHttpEndpoint(Uri uri)
+    {
+        if (!uri.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)) return false;
+        string host = uri.Host;
+        if (host.Length >= 2 && host[0] == '[' && host[^1] == ']') host = host[1..^1];
+        return host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+            || host.Equals("127.0.0.1", StringComparison.Ordinal)
+            || host.Equals("::1", StringComparison.Ordinal);
+    }
+
+    public static bool TryValidateEndpoint(string? endpoint, out string? error)
+    {
+        string cleaned = CleanLine(endpoint);
+        if (cleaned.Length == 0)
+        {
+            error = Localizer.T("请填写 AI 接口地址。");
+            return false;
+        }
+        if (!Uri.TryCreate(cleaned, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            error = Localizer.T("AI 接口地址必须是 http 或 https 的完整 URL。");
+            return false;
+        }
+        if (uri.Scheme == Uri.UriSchemeHttp && !IsAllowedPlainHttpEndpoint(uri))
+        {
+            error = Localizer.T("AI 接口地址：非本机地址必须使用 HTTPS。");
+            return false;
+        }
+        error = null;
+        return true;
+    }
 
     static string CleanLine(string? value)
     {
@@ -35,17 +81,7 @@ public sealed record PluginAiConfig(string Endpoint, string ApiKey, string Model
 
     public bool TryValidate(out string? error)
     {
-        if (string.IsNullOrWhiteSpace(Endpoint))
-        {
-            error = Localizer.T("请填写 AI 接口地址。");
-            return false;
-        }
-        if (!Uri.TryCreate(Endpoint, UriKind.Absolute, out var uri) ||
-            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
-        {
-            error = Localizer.T("AI 接口地址必须是 http 或 https 的完整 URL。");
-            return false;
-        }
+        if (!TryValidateEndpoint(Endpoint, out error)) return false;
         if (string.IsNullOrWhiteSpace(Model))
         {
             error = Localizer.T("请填写 AI 模型名称。");
@@ -148,7 +184,7 @@ public static class PluginAiText
             "请使用{0}回答。", languageName);
     }
 
-    public static string BuildUserPrompt(MonitorSnapshot snapshot, PerformanceTrigger? trigger, AppLanguage language, DateTimeOffset now)
+    public static string BuildUserPrompt(MonitorSnapshot snapshot, PerformanceTrigger? trigger, AppLanguage language, DateTimeOffset now, string? apiKey = null)
     {
         var sb = new StringBuilder(720);
         sb.AppendLine(trigger is null
@@ -187,7 +223,7 @@ public static class PluginAiText
             for (int i = 0; i < top.Count; i++)
             {
                 var p = top[i];
-                sb.Append("- ").Append(p.FriendlyName).Append(" [PID ").Append(p.Pid.ToString(CultureInfo.InvariantCulture))
+                sb.Append("- ").Append(SanitizeProcessLabel(p.FriendlyName)).Append(" [PID ").Append(p.Pid.ToString(CultureInfo.InvariantCulture))
                     .Append("] CPU ").Append(p.CpuPercent.ToString("0.0", CultureInfo.InvariantCulture)).Append("% · ")
                     .Append(Localizer.T("内存")).Append(' ').Append(Formatting.Bytes(p.EffectivePrivateWorkingSetBytes));
                 if (snapshot.GpuAvailable && p.GpuPercent > 0.01)
@@ -196,18 +232,53 @@ public static class PluginAiText
             }
         }
         sb.Append(Localizer.F("请使用{0}输出分析结果。", Localizer.LanguageName(language)));
-        return sb.ToString();
+        return RedactSecret(sb.ToString(), apiKey);
+    }
+
+    /// <summary>Strips control characters and any directory prefix from a process label before it leaves the machine.</summary>
+    public static string SanitizeProcessLabel(string? label)
+    {
+        if (string.IsNullOrWhiteSpace(label)) return "?";
+        var sb = new StringBuilder(label.Length);
+        foreach (char c in label)
+            if (c != '\r' && c != '\n' && !char.IsControl(c)) sb.Append(c);
+        string clean = sb.ToString().Trim();
+        if (clean.Length == 0) return "?";
+        int slash = Math.Max(clean.LastIndexOf('\\'), clean.LastIndexOf('/'));
+        if (slash >= 0)
+        {
+            clean = clean[(slash + 1)..].Trim();
+            if (clean.Length == 0) return "?";
+        }
+        // Defensive: never pass command-line switches that might be appended to a process label.
+        int switchIndex = clean.IndexOf(" -", StringComparison.Ordinal);
+        if (switchIndex > 0) clean = clean[..switchIndex].Trim();
+        if (clean.Length == 0) return "?";
+        return Shorten(clean, 64);
+    }
+
+    /// <summary>Defensively removes an API key from prompt/error text; very short keys are left alone to avoid mangling text.</summary>
+    public static string RedactSecret(string? text, string? secret)
+    {
+        if (string.IsNullOrEmpty(text) || string.IsNullOrWhiteSpace(secret)) return text ?? string.Empty;
+        string trimmed = secret.Trim();
+        if (trimmed.Length < 4) return text;
+        return text.Contains(trimmed, StringComparison.Ordinal)
+            ? text.Replace(trimmed, "[REDACTED]", StringComparison.Ordinal)
+            : text;
     }
 
     public static string BuildRequestJson(PluginAiConfig config, string systemPrompt, string userPrompt)
     {
-        var sb = new StringBuilder(512 + systemPrompt.Length + userPrompt.Length);
+        string safeSystem = RedactSecret(systemPrompt, config.ApiKey);
+        string safeUser = RedactSecret(userPrompt, config.ApiKey);
+        var sb = new StringBuilder(512 + safeSystem.Length + safeUser.Length);
         sb.Append("{\"model\":");
         AppendJsonString(sb, config.Model);
         sb.Append(",\"messages\":[{\"role\":\"system\",\"content\":");
-        AppendJsonString(sb, systemPrompt);
+        AppendJsonString(sb, safeSystem);
         sb.Append("},{\"role\":\"user\",\"content\":");
-        AppendJsonString(sb, userPrompt);
+        AppendJsonString(sb, safeUser);
         sb.Append("}],\"temperature\":0.3}");
         return sb.ToString();
     }
@@ -328,18 +399,23 @@ public sealed class PluginAiClient
         Func<PluginAiConfig, string, CancellationToken, Task<string>>? postJson = null,
         CancellationToken cancellationToken = default)
     {
+        if (!PluginAiConfig.TryValidateEndpoint(config.Endpoint, out string? endpointError))
+            return PluginAiResponse.Fail(endpointError ?? Localizer.T("AI 配置无效。"), PluginAiConfig.Normalize(null, null, config.Model).Model);
         config = PluginAiConfig.Normalize(config.Endpoint, config.ApiKey, config.Model);
         if (!config.TryValidate(out string? validationError))
             return PluginAiResponse.Fail(validationError ?? Localizer.T("AI 配置无效。"), config.Model);
         string systemPrompt = PluginAiText.BuildSystemPrompt(language);
-        string userPrompt = PluginAiText.BuildUserPrompt(snapshot, trigger, language, DateTimeOffset.Now);
+        string userPrompt = PluginAiText.BuildUserPrompt(snapshot, trigger, language, DateTimeOffset.Now, config.ApiKey);
         string requestBody = PluginAiText.BuildRequestJson(config, systemPrompt, userPrompt);
         try
         {
             string raw = postJson is not null
                 ? await postJson(config, requestBody, cancellationToken).ConfigureAwait(false)
                 : await Task.Run(() => PluginWinHttp.PostJson(config.Endpoint, config.ApiKey, requestBody, cancellationToken), cancellationToken).ConfigureAwait(false);
-            return PluginAiText.ParseResponse(raw, config.Model);
+            var parsed = PluginAiText.ParseResponse(raw, config.Model);
+            return parsed.Success
+                ? parsed with { Content = PluginAiText.RedactSecret(parsed.Content, config.ApiKey) }
+                : parsed with { Error = PluginAiText.RedactSecret(parsed.Error, config.ApiKey) };
         }
         catch (OperationCanceledException)
         {
@@ -347,7 +423,7 @@ public sealed class PluginAiClient
         }
         catch (Exception ex)
         {
-            return PluginAiResponse.Fail(ex.Message, config.Model);
+            return PluginAiResponse.Fail(PluginAiText.RedactSecret(ex.Message, config.ApiKey), config.Model);
         }
     }
 }
@@ -361,7 +437,7 @@ internal static class PluginWinHttp
     const uint FlagNumber = 0x20000000;
     const uint QueryStatusCode = 19;
     const uint OptionRedirectPolicy = 108;
-    const uint RedirectPolicyAlways = 2;
+    const uint RedirectPolicyDisallowHttpsToHttp = 1;
     const int MaxResponseBytes = 2 * 1024 * 1024;
 
     [DllImport("winhttp.dll", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -392,6 +468,8 @@ internal static class PluginWinHttp
         var uri = new Uri(url);
         if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
             throw new InvalidOperationException(Localizer.T("AI 接口地址必须是 http 或 https 的完整 URL。"));
+        if (uri.Scheme == Uri.UriSchemeHttp && !PluginAiConfig.IsAllowedPlainHttpEndpoint(uri))
+            throw new InvalidOperationException(Localizer.T("AI 接口地址：非本机地址必须使用 HTTPS。"));
         bool https = uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase);
         string key = (apiKey ?? string.Empty).Replace("\r", "").Replace("\n", "").Trim();
         IntPtr session = WinHttpOpen("Awam-Plugin/1.0", AccessAutomaticProxy, null, null, 0);
@@ -410,7 +488,7 @@ internal static class PluginWinHttp
                 if (request == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
                 try
                 {
-                    uint redirectPolicy = RedirectPolicyAlways;
+                    uint redirectPolicy = RedirectPolicyDisallowHttpsToHttp;
                     WinHttpSetOption(request, OptionRedirectPolicy, ref redirectPolicy, sizeof(uint));
                     string headers = "Content-Type: application/json\r\nAccept: application/json\r\nUser-Agent: Awam-Plugin/1.0\r\n" +
                         (key.Length > 0 ? "Authorization: Bearer " + key + "\r\n" : string.Empty);

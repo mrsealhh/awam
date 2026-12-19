@@ -132,6 +132,7 @@ public sealed partial class AwamApp : Component
                 [
                     new TitleBarView(),
                     new NavView(),
+                    new HealthStatusView(),
                     new Div { Key = page.ToString(), Class = (ClassValue)"main", Children = [body] },
                     new FooterView(),
                     ResizeEdge(_store, "re-n", WindowResizeEdge.North),

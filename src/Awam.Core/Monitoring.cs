@@ -191,6 +191,7 @@ public sealed class MonitorEngine : IDisposable
             catch (Exception ex)
             {
                 LastError = ex.Message;
+                ErrorLog.Record("sample", "Sampling failed: " + ex.Message, ex);
                 snapshot = new MonitorSnapshot
                 {
                     Timestamp = timestamp,

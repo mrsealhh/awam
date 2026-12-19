@@ -75,6 +75,13 @@ jobs:
       - name: Publish NativeAOT
         shell: pwsh
         run: dotnet publish src/Awam.App -c Release -r win-x64 -p:AwamNativeAot=true -o artifacts/publish-aot -v minimal
+      - name: Generate and verify release checksums (local)
+        shell: pwsh
+        run: |
+          ./scripts/generate-release-checksums.ps1 -Directory artifacts/publish-aot
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/verify-release-assets.ps1 -Directory artifacts/publish-aot -RequireAssets Awam.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Upload Awam.exe
         uses: actions/upload-artifact@v4
         with:

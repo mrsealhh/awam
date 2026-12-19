@@ -41,9 +41,10 @@ public sealed partial class UpdateDialogView : Component
                 Ui.IconButton("update-close", UiIcons.Close, Loc.T("关闭"), _ => store.CloseUpdateDialog(), "btn ghost icon-btn", size: "14px"),
             ],
         });
-        if (OperatingSystem.IsMacOS())
+        if (!SupportsInAppUpdate(OperatingSystem.IsWindows()))
         {
-            content.Add(new Text(Loc.T("请在发布页查看 macOS 版本。此平台不支持自动安装更新。")) { Class = (ClassValue)"update-status" });
+            content.Add(new Text(Loc.T("应用内自动下载与安装更新仅支持 Windows。请在发布页查看并下载适用于当前平台的版本。")) { Class = (ClassValue)"update-status" });
+            content.Add(new Text(Loc.T("更新包在应用前会校验 Authenticode 签名与 SHA-256 摘要（如发布方提供）。")) { Id = "update-integrity-note", Class = (ClassValue)"update-status" });
             content.Add(Ui.IconTextButton("update-open-release", UiIcons.Github, Loc.T("打开发布页面"),
                 _ => OpenUrl(UpdateService.RepoUrl + "/releases"), "btn primary"));
         }
@@ -74,6 +75,7 @@ public sealed partial class UpdateDialogView : Component
                 content.Add(new Text(Loc.F("错误：{0}", error)) { Class = (ClassValue)"update-error" });
             if (!string.IsNullOrEmpty(securityNote))
                 content.Add(new Text(securityNote) { Id = "update-security-note", Class = (ClassValue)"update-status" });
+            content.Add(new Text(Loc.T("更新包在应用前会校验 Authenticode 签名与 SHA-256 摘要（如发布方提供）。")) { Id = "update-integrity-note", Class = (ClassValue)"update-status" });
 
             content.Add(new Text(Loc.T("更新日志")) { Class = (ClassValue)"section-label" });
             var notesBox = new Div
@@ -148,6 +150,9 @@ public sealed partial class UpdateDialogView : Component
             ],
         };
     }
+
+    /// <summary>In-app download/apply is Windows-only; Linux and macOS share the open-release-page path.</summary>
+    internal static bool SupportsInAppUpdate(bool isWindows) => isWindows;
 
     static Node ToggleRow(string id, string title, string description, bool on, Action toggle)
     {

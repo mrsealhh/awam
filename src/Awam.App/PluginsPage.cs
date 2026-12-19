@@ -176,7 +176,10 @@ public sealed partial class PluginsPage : Component
             UiIcons.Plugin,
             masterChildren));
 
-        var petChildren = new NodeList();
+        var petChildren = new NodeList
+        {
+            new Text(Loc.T("隐私提示：启用 AI 分析后，Awam 会将当前性能指标摘要与占用最高的 Top 8 进程名称（含 PID、CPU、内存及可用时的 GPU 占用）发送到你在上方填写的 AI 接口地址；不会发送进程完整路径、命令行、本机文件路径或 API Key（API Key 仅用于请求的 Authorization 头，Windows 下以系统 DPAPI 加密保存在本机 preferences.txt，其他平台仅做兼容编码）。")) { Id = "plugin-ai-privacy-hint", Class = (ClassValue)"settings-note" },
+        };
         if (!mode)
         {
             petChildren.Add(new Div
@@ -239,9 +242,14 @@ public sealed partial class PluginsPage : Component
                     Placeholder = PluginAiConfig.DefaultModel,
                     OnInput = e => _modelDraft.Value = e.Value,
                 },
-                Ui.Button("plugin-ai-save", Loc.T("保存 AI 配置"), _ => store.SavePluginAiConfig(_endpointDraft.Value, _apiKeyDraft.Value, _modelDraft.Value), "btn primary sm"),
+                Ui.Button("plugin-ai-save", Loc.T("保存 AI 配置"), _ =>
+                {
+                    if (!store.SavePluginAiConfig(_endpointDraft.Value, _apiKeyDraft.Value, _modelDraft.Value)) return;
+                    _endpointDraft.Value = store.PluginAiEndpoint.Peek();
+                    _modelDraft.Value = store.PluginAiModel.Peek();
+                }, "btn primary sm"),
             ]));
-            petChildren.Add(new Text(Loc.T("兼容 OpenAI Chat Completions 格式（例如 OpenAI / 本地兼容网关）。Key 以明文保存在本机 preferences.txt；不填写 Key 时不会发送 Authorization 头。")) { Class = (ClassValue)"settings-note" });
+            petChildren.Add(new Text(Loc.T("兼容 OpenAI Chat Completions 格式（例如 OpenAI / 本地兼容网关）。API Key 在 Windows 下以系统 DPAPI 加密保存在本机 preferences.txt（其他平台仅做兼容编码）；不填写 Key 时不会发送 Authorization 头。非本机地址必须使用 HTTPS，http 仅允许 localhost、127.0.0.1 或 [::1]。")) { Class = (ClassValue)"settings-note" });
 
             petChildren.Add(Row(Loc.T("自动分析"), [
                 new AwA.Arc.Switch

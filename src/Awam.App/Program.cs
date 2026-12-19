@@ -20,8 +20,11 @@ namespace Awam.App;
 
 public static class Program
 {
+    static int s_errorHandlersRegistered;
+
     public static int Main(string[] args)
     {
+        RegisterProcessErrorHandlers();
         // Explicit opt-in local read-only MCP stdio server: never starts the UI or a network listener.
         if (Array.IndexOf(args, "--mcp") >= 0)
             return McpServer.RunStandardIo(AwamStore.AppVersion);
@@ -128,6 +131,40 @@ public static class Program
         };
 
         return builder.RunApplication(new AwamDesktopApplication(store, probeStartHidden: perfProbe is not null && !perfProbeVisible, probeVisible: perfProbe is not null && perfProbeVisible), args);
+    }
+
+    static void RegisterProcessErrorHandlers()
+    {
+        if (Interlocked.Exchange(ref s_errorHandlersRegistered, 1) == 1) return;
+        // Local-only crash/unobserved-task observability: records to ErrorLog (memory + local file) and never
+        // writes to stdout, so --mcp stdio JSON-RPC output stays clean.
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            try
+            {
+                string message = e.IsTerminating ? "Unhandled exception (terminating)" : "Unhandled exception";
+                if (e.ExceptionObject is Exception ex)
+                    ErrorLog.Record("unhandled", message, ex);
+                else
+                    ErrorLog.Record("unhandled", message + ": " + (e.ExceptionObject?.ToString() ?? "unknown"));
+            }
+            catch
+            {
+                // Error logging must never interfere with process shutdown.
+            }
+        };
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            try
+            {
+                e.SetObserved();
+                ErrorLog.Record("unhandled", "Unobserved task exception", e.Exception);
+            }
+            catch
+            {
+                try { e.SetObserved(); } catch { }
+            }
+        };
     }
 
     static string? OptionValue(string[] args, string flag)
@@ -556,7 +593,7 @@ public sealed class AwamDesktopApplication : Application
                 // while remaining comfortable on 1440p/1080p displays at 125%/150% scaling.
                 var window = new Window(new WindowOptions
                 {
-                    Title = Loc.T("Awam · Awa Task Manager — Argus 复刻验证（AwAUI）"),
+                    Title = Loc.T("Awam · Awa Task Manager"),
                     Size = new Size(1280, 840),
                     MinWidth = 920,
                     MinHeight = 640,

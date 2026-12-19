@@ -656,7 +656,7 @@ public sealed class AwamStore : IDisposable
     public State<int> ServiceReloadVersion { get; } = new(0);
     public State<int> StartupReloadVersion { get; } = new(0);
     public State<string> SelectedServiceName { get; } = new(string.Empty);
-    public const string AppVersion = "0.20.9";
+    public const string AppVersion = "0.21.0";
     public State<bool> IsMaximized { get; } = new(false);
     public State<bool> IsTopmost { get; } = new(false);
 
@@ -731,6 +731,7 @@ public sealed class AwamStore : IDisposable
     public State<bool> StartAtLogin { get; } = new(false);
     public State<bool> CloseToTray { get; } = new(true);
     UserPreferences? _preferences;
+    string? _preferencesSaveError;
     int _updateCheckingFlag;
     int _updateDownloadingFlag;
 
@@ -1024,6 +1025,18 @@ public sealed class AwamStore : IDisposable
         foreach (var table in _dataTables.Values)
             _preferences.ColumnLayouts[table.Key] = table.Layout.Peek().Serialize();
         _preferences.Save();
+        if (!string.IsNullOrEmpty(_preferences.LastSaveError))
+        {
+            if (!string.Equals(_preferencesSaveError, _preferences.LastSaveError, StringComparison.Ordinal))
+            {
+                _preferencesSaveError = _preferences.LastSaveError;
+                Notify(Loc.F("保存设置失败：{0}", _preferences.LastSaveError), NoticeKind.Error);
+            }
+        }
+        else
+        {
+            _preferencesSaveError = null;
+        }
     }
 
     public void SetLanguage(AppLanguage language)
@@ -4125,6 +4138,7 @@ public sealed class AwamStore : IDisposable
         }
         catch (Exception ex)
         {
+            ErrorLog.Record("update", "Failed to check for updates.", ex);
             UpdateChecking.Value = false;
             UpdateError.Value = ex.Message;
             UpdateStatus.Value = Loc.T("检查更新失败，请检查网络连接。");
@@ -4179,6 +4193,7 @@ public sealed class AwamStore : IDisposable
         }
         catch (Exception ex)
         {
+            ErrorLog.Record("update", "Failed to download or verify the update.", ex);
             UpdateError.Value = ex.Message;
             UpdateStatus.Value = Loc.T("下载更新失败。");
             if (!silent) Notify(Loc.F("下载更新失败：{0}", ex.Message), NoticeKind.Error);
@@ -4217,7 +4232,7 @@ public sealed class AwamStore : IDisposable
 
     void CommitUpdate(string path)
     {
-        string? error = UpdateInstaller.ApplyAndRestart(path);
+        string? error = UpdateInstaller.ApplyAndRestart(path, AvailableUpdate.Peek());
         if (error is not null) Notify(Loc.F("应用更新失败：{0}", error), NoticeKind.Error);
         else Notify(Loc.T("正在重启应用以完成更新…"), NoticeKind.Info);
     }

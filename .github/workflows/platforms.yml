@@ -25,6 +25,21 @@ jobs:
       - name: Publish NativeAOT
         shell: pwsh
         run: dotnet publish src/Awam.App -c Release -r win-x64 -p:AwamNativeAot=true -p:DebugType=None -o artifacts/publish-win-x64 -v minimal
+      - name: MCP stdio smoke test (no display)
+        shell: pwsh
+        run: |
+          $requests = @(
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci-smoke","version":"1.0"}}}',
+            '{"jsonrpc":"2.0","method":"notifications/initialized"}',
+            '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'
+          ) -join "`n"
+          $output = $requests | & artifacts/publish-win-x64/Awam.exe --mcp | Out-String
+          if ($LASTEXITCODE -ne 0) { throw "MCP smoke failed with exit code $LASTEXITCODE" }
+          if ($output -notmatch '"jsonrpc"') { throw 'MCP smoke output is missing jsonrpc.' }
+          if ($output -notmatch '"serverInfo"') { throw 'MCP smoke output is missing serverInfo.' }
+          if ($output -notmatch '"tools"') { throw 'MCP smoke output is missing tools/list result.' }
+          if ($output -notmatch '"list_processes"') { throw 'MCP smoke output is missing readonly tools.' }
+          Write-Host $output.Trim()
       - name: Upload Awam.exe
         uses: actions/upload-artifact@v4
         with:
@@ -72,6 +87,21 @@ jobs:
       - name: Publish NativeAOT
         shell: pwsh
         run: dotnet publish src/Awam.App -c Release -r win-arm64 -p:AwamNativeAot=true -p:DebugType=None -o artifacts/publish-win-arm64 -v minimal
+      - name: MCP stdio smoke test (no display)
+        shell: pwsh
+        run: |
+          $requests = @(
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci-smoke","version":"1.0"}}}',
+            '{"jsonrpc":"2.0","method":"notifications/initialized"}',
+            '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'
+          ) -join "`n"
+          $output = $requests | & artifacts/publish-win-arm64/Awam.exe --mcp | Out-String
+          if ($LASTEXITCODE -ne 0) { throw "MCP smoke failed with exit code $LASTEXITCODE" }
+          if ($output -notmatch '"jsonrpc"') { throw 'MCP smoke output is missing jsonrpc.' }
+          if ($output -notmatch '"serverInfo"') { throw 'MCP smoke output is missing serverInfo.' }
+          if ($output -notmatch '"tools"') { throw 'MCP smoke output is missing tools/list result.' }
+          if ($output -notmatch '"list_processes"') { throw 'MCP smoke output is missing readonly tools.' }
+          Write-Host $output.Trim()
       - name: Upload Awam.exe
         uses: actions/upload-artifact@v4
         with:
@@ -96,6 +126,23 @@ jobs:
             10.0.x
       - name: Publish NativeAOT
         run: dotnet publish src/Awam.App -c Release -r linux-x64 -p:AwamNativeAot=true -p:DebugType=None -o artifacts/publish-linux-x64 -v minimal
+      - name: MCP stdio smoke test (no display)
+        run: |
+          chmod +x artifacts/publish-linux-x64/Awam
+          set +e
+          out=$(printf '%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci-smoke","version":"1.0"}}}' \
+            '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
+            | artifacts/publish-linux-x64/Awam --mcp)
+          code=$?
+          set -e
+          printf '%s\n' "$out"
+          if [ "$code" -ne 0 ]; then echo "MCP smoke failed with exit code $code" >&2; exit 1; fi
+          grep -q '"jsonrpc"' <<<"$out"
+          grep -q '"serverInfo"' <<<"$out"
+          grep -q '"tools"' <<<"$out"
+          grep -q '"list_processes"' <<<"$out"
       - name: Package tarball
         run: tar -C artifacts/publish-linux-x64 -czf artifacts/Awam-linux-x64.tar.gz Awam
       - name: Runtime smoke test (Xvfb)
@@ -129,6 +176,22 @@ jobs:
             10.0.x
       - name: Package .app
         run: ./scripts/package-macos.sh
+      - name: MCP stdio smoke test (no display)
+        run: |
+          set +e
+          out=$(printf '%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci-smoke","version":"1.0"}}}' \
+            '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
+            | bin/osx-arm64/Awam.app/Contents/MacOS/Awam --mcp)
+          code=$?
+          set -e
+          printf '%s\n' "$out"
+          if [ "$code" -ne 0 ]; then echo "MCP smoke failed with exit code $code" >&2; exit 1; fi
+          grep -q '"jsonrpc"' <<<"$out"
+          grep -q '"serverInfo"' <<<"$out"
+          grep -q '"tools"' <<<"$out"
+          grep -q '"list_processes"' <<<"$out"
       - name: Zip .app
         run: |
           mkdir -p artifacts
@@ -155,6 +218,22 @@ jobs:
             10.0.x
       - name: Package .app
         run: ./scripts/package-macos.sh
+      - name: MCP stdio smoke test (no display)
+        run: |
+          set +e
+          out=$(printf '%s\n' \
+            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci-smoke","version":"1.0"}}}' \
+            '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+            '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' \
+            | bin/osx-x64/Awam.app/Contents/MacOS/Awam --mcp)
+          code=$?
+          set -e
+          printf '%s\n' "$out"
+          if [ "$code" -ne 0 ]; then echo "MCP smoke failed with exit code $code" >&2; exit 1; fi
+          grep -q '"jsonrpc"' <<<"$out"
+          grep -q '"serverInfo"' <<<"$out"
+          grep -q '"tools"' <<<"$out"
+          grep -q '"list_processes"' <<<"$out"
       - name: Zip .app
         run: |
           mkdir -p artifacts
