@@ -115,12 +115,37 @@ public sealed partial class TrayCardView : Component
     const int TileBytes = 256 << 10;
     readonly ChartPaintCache _cpu = new(TileBytes), _memory = new(TileBytes), _gpu = new(TileBytes), _network = new(TileBytes);
     readonly bool _alwaysVisible;
+    readonly bool _preview;
     ChartMotionTicker? _ticker;
 
-    public TrayCardView(bool alwaysVisible = false) => _alwaysVisible = alwaysVisible;
+    public TrayCardView(bool alwaysVisible = false) : this(alwaysVisible, preview: false) { }
+
+    internal TrayCardView(bool alwaysVisible, bool preview)
+    {
+        _alwaysVisible = alwaysVisible;
+        _preview = preview;
+    }
+
+    public bool HasChartCaches => _cpu.HasCachedState || _memory.HasCachedState || _gpu.HasCachedState || _network.HasCachedState;
+
+    /// <summary>Releases the four sparkline paint/raster buffers while keeping the component reusable.</summary>
+    public void ClearChartCaches()
+    {
+        _cpu.Clear();
+        _memory.Clear();
+        _gpu.Clear();
+        _network.Clear();
+    }
+
+    /// <summary>Stops any scheduled chart refresh for this view.</summary>
+    public void StopMotion()
+    {
+        if (_ticker is not null) _ticker.Active = false;
+    }
 
     protected override void OnUnmount()
     {
+        ClearChartCaches();
         _cpu.Dispose();
         _memory.Dispose();
         _gpu.Dispose();
@@ -142,7 +167,8 @@ public sealed partial class TrayCardView : Component
         var frame = store.History.LiveMinute();
         bool gpuAvailable = !empty && s.GpuAvailable;
         var ticker = _ticker ??= new ChartMotionTicker(() => _alwaysVisible ? store.ShowDesktopWidget.Peek() : store.TrayCardVisible.Peek());
-        ticker.Active = !paused && !empty && !store.ReduceMotion.Value;
+        bool visible = _preview || _alwaysVisible || store.TrayCardVisible.Peek();
+        ticker.Active = visible && !paused && !empty && !store.ReduceMotion.Value;
         var scroll = new ChartScroll(frame.EndMs, 60_000, store.IntervalMs.Value, ticker.Active) { SampleTimes = frame.SampleTimes };
         ticker.Begin(Root, scroll);
 
@@ -295,11 +321,61 @@ public sealed partial class TrayCardPreviewRoot : Component
                 new Div
                 {
                     Class = (ClassValue)"tray-card-preview-frame",
-                    Children = [new TrayCardView()],
+                    Children = [new TrayCardView(alwaysVisible: false, preview: true)],
                 },
             ],
         });
     }
+}
+
+internal interface ITrayCardWindow
+{
+    Node? Content { get; set; }
+    Point Position { get; set; }
+    bool Topmost { get; set; }
+    bool IsVisible { get; }
+    bool IsClosed { get; }
+    event Action<ITrayCardWindow>? Closed;
+    void Show();
+    void Hide();
+    void Close();
+    void ApplyCorners();
+}
+
+sealed class AwAuiTrayCardWindow : ITrayCardWindow
+{
+    readonly Window _window;
+
+    public AwAuiTrayCardWindow()
+    {
+        _window = new Window(new WindowOptions
+        {
+            Title = "Awam",
+            Size = new Size((float)TrayCardHost.CardWidth, (float)TrayCardHost.CardHeight),
+            Resizable = false,
+            Decorations = WindowDecorations.None,
+            ShowInTaskbar = false,
+            ShowActivated = false,
+            CanActivate = false,
+            Topmost = true,
+            Icon = AppIcon.WindowBitmap,
+            StartupLocation = WindowStartupLocation.Manual,
+            TextAntialiasing = TextAntialiasingMode.Auto,
+        });
+        _window.Closed += _ => Closed?.Invoke(this);
+    }
+
+    public Node? Content { get => _window.Content; set => _window.Content = value; }
+    public Point Position { get => _window.Position; set => _window.Position = value; }
+    public bool Topmost { get => _window.Topmost; set => _window.Topmost = value; }
+    public bool IsVisible => _window.IsVisible;
+    public bool IsClosed => _window.IsClosed;
+    public event Action<ITrayCardWindow>? Closed;
+    public void Show() => _window.Show();
+    public void Hide() => _window.Hide();
+    public void Close() => _window.Close();
+    // Matches .tray-card { border-radius: 18px } so the opaque host background doesn't show at the corners.
+    public void ApplyCorners() => MacWindowCorners.Apply(_window, 18);
 }
 
 /// <summary>Creates/shows a small non-activating topmost AwAUI window beside the tray icon and hides it on leave.</summary>
@@ -312,9 +388,15 @@ public sealed class TrayCardHost : ITrayCardHost
     const int SmCyScreen = 1;
 
     readonly AwamStore _store;
-    Window? _window;
+    readonly Func<ITrayCardWindow>? _windowFactory;
+    ITrayCardWindow? _window;
     bool _shown;
     bool _closed;
+    int _windowGeneration;
+
+    internal bool HasWindow => _window is { IsClosed: false };
+    internal bool IsClosed => _closed;
+    internal int WindowGeneration => _windowGeneration;
 
     public struct Rect
     {
@@ -329,8 +411,36 @@ public sealed class TrayCardHost : ITrayCardHost
     static extern int GetSystemMetrics(int nIndex);
 
     public TrayCardHost(AwamStore store) => _store = store;
+    internal TrayCardHost(AwamStore store, Func<ITrayCardWindow> windowFactory)
+    {
+        _store = store;
+        _windowFactory = windowFactory;
+    }
 
     public bool IsVisible => _shown && _window is { IsVisible: true };
+
+    void CreateWindow()
+    {
+        var window = _windowFactory?.Invoke() ?? new AwAuiTrayCardWindow();
+        window.Content = OperatingSystem.IsMacOS()
+            ? new Div
+            {
+                Style = "width:100%;height:100%;",
+                OnClick = _ => _store.HideTrayCard(),
+                Children = [new TrayCardWindowRoot(_store)],
+            }
+            : new TrayCardWindowRoot(_store);
+        window.Closed += OnWindowClosed;
+        _window = window;
+        _windowGeneration++;
+    }
+
+    void OnWindowClosed(ITrayCardWindow window)
+    {
+        if (!ReferenceEquals(_window, window)) return;
+        _window = null;
+        _shown = false;
+    }
 
     public void ShowAt(TrayAnchor anchor)
     {
@@ -343,51 +453,30 @@ public sealed class TrayCardHost : ITrayCardHost
             return;
         }
         if (_closed) return;
-        if (_window is null)
+        if (_window is null || _window.IsClosed)
         {
-            var window = new Window(new WindowOptions
-            {
-                Title = "Awam",
-                Size = new Size((float)CardWidth, (float)CardHeight),
-                Resizable = false,
-                Decorations = WindowDecorations.None,
-                ShowInTaskbar = false,
-                ShowActivated = false,
-                CanActivate = false,
-                Topmost = true,
-                Icon = AppIcon.WindowBitmap,
-                StartupLocation = WindowStartupLocation.Manual,
-                TextAntialiasing = TextAntialiasingMode.Auto,
-            });
-            window.Content = OperatingSystem.IsMacOS()
-                ? new Div
-                {
-                    Style = "width:100%;height:100%;",
-                    OnClick = _ => _store.HideTrayCard(),
-                    Children = [new TrayCardWindowRoot(_store)],
-                }
-                : new TrayCardWindowRoot(_store);
-            _window = window;
+            _window = null;
+            _shown = false;
+            CreateWindow();
         }
         var placement = OperatingSystem.IsMacOS()
             ? (anchor == default ? MacPlacement() : MacTrayHover.Position(anchor))
             : ComputePlacement(anchor, GetWorkArea(), GetDpiScale(), CardWidth, CardHeight);
         var point = new Point((float)placement.X, (float)placement.Y);
-        if (!_shown)
+        var window = _window!;
+        if (!_shown || !window.IsVisible)
         {
-            _window.Position = point;
-            _window.Show();
+            window.Position = point;
+            window.Show();
             _shown = true;
-            _window.Position = point;
-            // Matches .tray-card { border-radius: 18px } so the opaque host background doesn't show at the corners.
-            MacWindowCorners.Apply(_window, 18);
+            window.Position = point;
+            window.ApplyCorners();
         }
         else
         {
-            if (!_window.IsVisible) _window.Show();
-            _window.Position = point;
+            window.Position = point;
         }
-        _window.Topmost = true;
+        window.Topmost = true;
     }
 
     public void Hide()
@@ -398,8 +487,18 @@ public sealed class TrayCardHost : ITrayCardHost
             dispatcher.Post(Hide);
             return;
         }
-        if (_shown && _window is not null && !_window.IsClosed && _window.IsVisible)
-            _window.Hide();
+        var window = _window;
+        _window = null;
+        _shown = false;
+        if (window is not { IsClosed: false }) return;
+        try
+        {
+            if (window.IsVisible) window.Hide();
+        }
+        catch { }
+        // Release the auxiliary window's render targets, fonts and cached chart buffers immediately;
+        // ShowAt recreates the window on the next hover.
+        try { window.Close(); } catch { }
     }
 
     public void CloseWindow()
@@ -411,9 +510,11 @@ public sealed class TrayCardHost : ITrayCardHost
             return;
         }
         _closed = true;
-        if (_shown && _window is not null && !_window.IsClosed)
-            _window.Close();
+        var window = _window;
+        _window = null;
         _shown = false;
+        if (window is not { IsClosed: false }) return;
+        try { window.Close(); } catch { }
     }
 
     const string CoreGraphics = "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics";

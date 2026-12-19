@@ -29,6 +29,8 @@ public enum PluginPetClip
 /// (Bai-Cute/big-blue-fish-desktop-pet assets/fish/compat, derived from PC2005-cloud/dsh-pet).
 /// Awam pre-processes them into transparent 220x208 cells and lets AwAUI's own Image pipeline
 /// play the animated WebP; see Assets/Pet/Anims/NOTICE.txt and tools/build-pet-anims.py.
+/// Decoded <see cref="ImageSource"/> instances are cached on demand in a small bounded LRU so idle
+/// pets do not keep every clip's decoded frames resident when the animation state switches.
 /// </summary>
 public static class PluginPetAnims
 {
@@ -46,23 +48,74 @@ public static class PluginPetAnims
         [PluginPetClip.Think] = ("Awam.App.Assets.Pet.Anims.think.webp", "awam-pet-anim-think"),
     };
 
-    static readonly Dictionary<PluginPetClip, Lazy<ImageSource>> s_sources = CreateSources();
+    const int MaxCachedClipSources = 2;
+    static readonly object CacheGate = new();
+    static readonly Dictionary<PluginPetClip, ImageSource> s_sourceCache = new();
+    static readonly LinkedList<PluginPetClip> s_sourceRecency = new();
 
-    static Dictionary<PluginPetClip, Lazy<ImageSource>> CreateSources()
+    internal static int MaxCachedClips => MaxCachedClipSources;
+
+    internal static int CachedClipCount
     {
-        var map = new Dictionary<PluginPetClip, Lazy<ImageSource>>();
-        foreach (var pair in s_resources)
+        get
         {
-            var info = pair.Value;
-            map[pair.Key] = new Lazy<ImageSource>(() => ImageSource.FromBytes(LoadBytes(info.Resource), info.Key), isThreadSafe: true);
+            lock (CacheGate) return s_sourceCache.Count;
         }
-        return map;
     }
 
     public static readonly IReadOnlyList<PluginPetClip> All =
         [PluginPetClip.Idle, PluginPetClip.Walk, PluginPetClip.Floating, PluginPetClip.Wave, PluginPetClip.Happy, PluginPetClip.Drag, PluginPetClip.Think];
 
-    public static ImageSource Source(PluginPetClip clip) => s_sources[clip].Value;
+    public static ImageSource Source(PluginPetClip clip)
+    {
+        var info = s_resources[clip];
+        lock (CacheGate)
+        {
+            if (s_sourceCache.TryGetValue(clip, out var cached))
+            {
+                TouchLocked(clip);
+                return cached;
+            }
+        }
+
+        // Decode outside the lock so a slow reload never blocks other clips or diagnostics.
+        var source = ImageSource.FromBytes(LoadBytes(info.Resource), info.Key);
+        lock (CacheGate)
+        {
+            if (s_sourceCache.TryGetValue(clip, out var existing))
+            {
+                TouchLocked(clip);
+                return existing;
+            }
+            s_sourceCache[clip] = source;
+            s_sourceRecency.AddFirst(clip);
+            while (s_sourceCache.Count > MaxCachedClipSources)
+            {
+                var oldest = s_sourceRecency.Last!.Value;
+                s_sourceRecency.RemoveLast();
+                s_sourceCache.Remove(oldest);
+            }
+        }
+        return source;
+    }
+
+    /// <summary>Drops all cached decoded clips so their frames can be collected; the next Source call reloads on demand.</summary>
+    public static void ReleaseCachedSources()
+    {
+        lock (CacheGate)
+        {
+            s_sourceCache.Clear();
+            s_sourceRecency.Clear();
+        }
+    }
+
+    static void TouchLocked(PluginPetClip clip)
+    {
+        var node = s_sourceRecency.Find(clip);
+        if (node is null || node == s_sourceRecency.First) return;
+        s_sourceRecency.Remove(node);
+        s_sourceRecency.AddFirst(node);
+    }
 
     public static string FileStem(PluginPetClip clip) => clip == PluginPetClip.Floating ? "float" : clip.ToString().ToLowerInvariant();
 

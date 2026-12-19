@@ -91,8 +91,11 @@ public static class ProcessIcons
 
     readonly record struct IconRequest(int Pid, long CreateTime);
 
-    const int MaxPathEntries = 8192;
-    const int MaxImageEntries = 384;
+    // Each cached image retains a 32x32 RGBA bitmap (~4 KB) plus its ImageSource wrapper. A typical
+    // 500-1000 process session resolves far fewer than 256 distinct executable paths, so this keeps
+    // plenty of headroom while bounding retained pixel memory to about 1 MB instead of 1.5+ MB.
+    internal const int MaxPathEntries = 4096;
+    internal const int MaxImageEntries = 256;
     static readonly ConcurrentDictionary<(int Pid, long CreateTime), string> s_paths = new();
     static readonly ConcurrentDictionary<string, ImageSource?> s_images = new(StringComparer.OrdinalIgnoreCase);
     static readonly ConcurrentDictionary<(int Pid, long CreateTime), byte> s_pending = new();
@@ -109,6 +112,11 @@ public static class ProcessIcons
         get => Volatile.Read(ref s_onResolved);
         set => Volatile.Write(ref s_onResolved, value);
     }
+
+    /// <summary>Diagnostics/test hooks for the bounded icon caches; never triggers shell extraction.</summary>
+    internal static int CachedPathCount => s_paths.Count;
+    internal static int CachedImageCount => s_images.Count;
+    internal static int PendingIconCount => s_pending.Count;
 
     public static Node Node(ProcessInfo process, bool demo, int box = 23, int glyph = 12)
     {

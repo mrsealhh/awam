@@ -43,6 +43,57 @@ public static class DesktopWidgetPlacement
     }
 }
 
+internal interface IDesktopWidgetWindow
+{
+    Node? Content { get; set; }
+    Point Position { get; set; }
+    bool Topmost { get; set; }
+    bool IsVisible { get; }
+    bool IsClosed { get; }
+    Window? PhysicalWindow { get; }
+    event Action<IDesktopWidgetWindow>? PositionChanged;
+    event Action<IDesktopWidgetWindow>? Closed;
+    void Show();
+    void Hide();
+    void Close();
+}
+
+sealed class AwAuiDesktopWidgetWindow : IDesktopWidgetWindow
+{
+    readonly Window _window;
+
+    public AwAuiDesktopWidgetWindow()
+    {
+        _window = new Window(new WindowOptions
+        {
+            Title = "Awam · Desktop Card",
+            Size = new Size((float)DesktopWidgetHost.CardWidth, (float)DesktopWidgetHost.CardHeight),
+            Resizable = false,
+            Decorations = WindowDecorations.None,
+            ShowInTaskbar = false,
+            ShowActivated = false,
+            Topmost = true,
+            Icon = AppIcon.WindowBitmap,
+            StartupLocation = WindowStartupLocation.Manual,
+            TextAntialiasing = TextAntialiasingMode.Auto,
+        });
+        _window.PositionChanged += _ => PositionChanged?.Invoke(this);
+        _window.Closed += _ => Closed?.Invoke(this);
+    }
+
+    public Node? Content { get => _window.Content; set => _window.Content = value; }
+    public Point Position { get => _window.Position; set => _window.Position = value; }
+    public bool Topmost { get => _window.Topmost; set => _window.Topmost = value; }
+    public bool IsVisible => _window.IsVisible;
+    public bool IsClosed => _window.IsClosed;
+    public Window? PhysicalWindow => _window;
+    public event Action<IDesktopWidgetWindow>? PositionChanged;
+    public event Action<IDesktopWidgetWindow>? Closed;
+    public void Show() => _window.Show();
+    public void Hide() => _window.Hide();
+    public void Close() => _window.Close();
+}
+
 /// <summary>
 /// Borderless always-on-top desktop card hosting the same compact trend card as the tray hover panel.
 /// Drag anywhere on the card to move it; the position is clamped to the work area and persisted with a
@@ -71,15 +122,25 @@ public sealed class DesktopWidgetHost : IDesktopWidgetHost
 
     readonly AwamStore _store;
     readonly object _positionGate = new();
-    Window? _window;
+    readonly Func<IDesktopWidgetWindow>? _windowFactory;
+    IDesktopWidgetWindow? _window;
     bool _shown;
     bool _closed;
     double _pendingX, _pendingY;
     Timer? _saveTimer;
+    int _windowGeneration;
 
     public DesktopWidgetHost(AwamStore store) => _store = store;
+    internal DesktopWidgetHost(AwamStore store, Func<IDesktopWidgetWindow> windowFactory)
+    {
+        _store = store;
+        _windowFactory = windowFactory;
+    }
 
     public bool IsVisible => _window is { IsVisible: true } && _shown;
+    internal bool IsClosed => _closed;
+    internal bool HasWindow => _window is { IsClosed: false };
+    internal int WindowGeneration => _windowGeneration;
 
     public void ApplyVisibility()
     {
@@ -119,54 +180,65 @@ public sealed class DesktopWidgetHost : IDesktopWidgetHost
 
     void ShowCore()
     {
-        if (_window is null) CreateWindow();
+        if (_window is null || _window.IsClosed)
+        {
+            _window = null;
+            _shown = false;
+            CreateWindow();
+        }
         if (_window is not { } window || window.IsClosed) return;
         var point = ResolvePosition();
-        if (!_shown)
+        if (!_shown || !window.IsVisible)
         {
             window.Position = point;
-            window.Show();
+            if (!window.IsVisible) window.Show();
             _shown = true;
             window.Position = point;
-        }
-        else if (!window.IsVisible)
-        {
-            window.Position = point;
-            window.Show();
         }
         window.Topmost = true;
     }
 
     void HideCore()
     {
-        if (_window is { IsClosed: false, IsVisible: true } window) window.Hide();
+        // Keep the user's last dragged position before closing the hidden window.
+        if (_saveTimer is not null)
+        {
+            _saveTimer.Change(Timeout.Infinite, Timeout.Infinite);
+            FlushPosition();
+        }
+        var window = _window;
+        _window = null;
+        _shown = false;
+        if (window is not { IsClosed: false }) return;
+        try
+        {
+            if (window.IsVisible) window.Hide();
+        }
+        catch { }
+        // Release render targets, fonts and the hosted card's chart caches; ShowCore recreates the window.
+        try { window.Close(); } catch { }
     }
 
     void CreateWindow()
     {
-        var window = new Window(new WindowOptions
+        var window = _windowFactory?.Invoke() ?? new AwAuiDesktopWidgetWindow();
+        window.Content = new DesktopWidgetRoot(_store, () =>
         {
-            Title = "Awam · Desktop Card",
-            Size = new Size((float)CardWidth, (float)CardHeight),
-            Resizable = false,
-            Decorations = WindowDecorations.None,
-            ShowInTaskbar = false,
-            ShowActivated = false,
-            Topmost = true,
-            Icon = AppIcon.WindowBitmap,
-            StartupLocation = WindowStartupLocation.Manual,
-            TextAntialiasing = TextAntialiasingMode.Auto,
+            if (window.PhysicalWindow is { IsClosed: false } physical)
+            {
+                try { physical.BeginDragMove(); } catch { }
+            }
         });
-        window.Content = new DesktopWidgetRoot(_store, window);
         window.PositionChanged += OnWindowMoved;
         window.Closed += OnWindowClosed;
         _window = window;
+        _windowGeneration++;
     }
 
     Point ResolvePosition() => DesktopWidgetPlacement.Resolve(
         GetWorkArea(), GetDpiScale(), _store.DesktopWidgetX, _store.DesktopWidgetY, CardWidth, CardHeight);
 
-    void OnWindowMoved(Window window)
+    void OnWindowMoved(IDesktopWidgetWindow window)
     {
         if (_closed || !_shown) return;
         var position = window.Position;
@@ -189,7 +261,7 @@ public sealed class DesktopWidgetHost : IDesktopWidgetHost
         else _store.SaveDesktopWidgetPosition(x, y);
     }
 
-    void OnWindowClosed(Window window)
+    void OnWindowClosed(IDesktopWidgetWindow window)
     {
         if (!ReferenceEquals(_window, window)) return;
         _window = null;
@@ -241,12 +313,20 @@ public sealed class DesktopWidgetHost : IDesktopWidgetHost
 public sealed partial class DesktopWidgetRoot : Component
 {
     readonly AwamStore _store;
-    readonly Window _window;
+    readonly Action _beginDragMove;
 
     public DesktopWidgetRoot(AwamStore store, Window window)
+        : this(store, () =>
+        {
+            try { window.BeginDragMove(); } catch { }
+        })
+    {
+    }
+
+    internal DesktopWidgetRoot(AwamStore store, Action beginDragMove)
     {
         _store = store;
-        _window = window;
+        _beginDragMove = beginDragMove;
     }
 
     protected override string? GlobalStyleSheet => TrayCardStyles.Css + "\n.desktop-widget-root { cursor: move; }\n";
@@ -261,7 +341,7 @@ public sealed partial class DesktopWidgetRoot : Component
             OnPointerDown = e =>
             {
                 if (e.Button != PointerButtons.Left) return;
-                try { _window.BeginDragMove(); } catch { }
+                _beginDragMove();
             },
             Children = [new TrayCardView(alwaysVisible: true)],
         });

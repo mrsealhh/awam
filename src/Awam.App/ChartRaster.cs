@@ -16,6 +16,10 @@ internal sealed class ChartRaster(int byteBudget) : IDisposable
     float[]? _values;
     Style _style;
     double _offset;
+    long _bufferBytes;
+
+    public bool HasBuffer => _tiles.Length > 0;
+    public long BufferBytes => _bufferBytes;
 
     readonly record struct Style(Rect Plot, float Scale, float YMax, Color Color, Stroke Stroke,
         float TopAlpha, float BottomAlpha, long WindowMs, long IntervalMs);
@@ -72,6 +76,7 @@ internal sealed class ChartRaster(int byteBudget) : IDisposable
             _tiles = new BitmapRenderTarget[count];
             for (int i = 0; i < count; i++)
                 _tiles[i] = (BitmapRenderTarget)s_raster.CreateOffscreenTarget(size, scale);
+            _bufferBytes = (long)size.Width * size.Height * count * 4;
         }
 
         var times = timeline.SampleTimes!;
@@ -147,13 +152,17 @@ internal sealed class ChartRaster(int byteBudget) : IDisposable
 
     public void Dispose() => ReleaseBuffer();
 
-    internal void ReleaseBuffer()
+    public void Clear() => ReleaseBuffer();
+
+    public void ReleaseBuffer()
     {
         foreach (var tile in _tiles) tile.Dispose();
         _tiles = [];
         _strip = null;
         _previous = default;
         _values = null;
+        _style = default;
         _offset = 0;
+        _bufferBytes = 0;
     }
 }

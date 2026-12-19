@@ -2,7 +2,7 @@
 
 > 对标对象：[Ray-lea/Argus](https://github.com/Ray-lea/Argus)（Rust + GPUI Kit，AGPL-3.0-or-later）。
 > Awam 是独立的 C# / AwAUI 复刻验证项目（MIT），非 Argus 官方，未复制 Argus 的源码、图标或图片资源。
-> 更新时间：2026-12-19；对应 Awam v0.22.0（功能表已同步到当前版本；第 2–3 节保留 v0.10–v0.13 的历史实现与基准记录，最新验证数据以 README、Release Notes 与 `artifacts/` 为准）。
+> 更新时间：2026-12-19；对应 Awam v0.23.0（功能表已同步到当前版本；第 2–3 节保留 v0.10–v0.13 的历史实现与基准记录，最新验证数据以 README、Release Notes 与 `artifacts/` 为准）。
 
 ## 1. 逐项功能对比
 
@@ -191,3 +191,12 @@
 - **本地化**：新增 `Localization.V022Shortcuts.cs` 59 条、`Localization.V022Actions.cs` 12 条、`Localization.V022History.cs` 18 条，全部 7 语言并挂接；`Localization.V022Table` 无新增文案。
 - **验证（v0.22.0）**：Debug 全量 **381 / 381 测试通过**（新增 32 项：V022ProcessActionsTests / V022HistoryAnalyticsTests / V022DataTableTests / V022ShortcutAndOnboardingTests）；Release `scripts/verify.ps1` **exit 0**，**0 警告 0 错误**，Release **381 / 381 通过**（2m38s）；`perf-gate.ps1` PASSED（PDH **3.12 ms / 0 B 每样本**，原生 **13.99 ms / 545 B 每样本，475 进程 → 1.1 B/进程**，引擎/设备历史 0 B）；50 张无头截图全部 warnings=0 errors=0。本地 NativeAOT `Awam.exe` **20,439,040 B**（较 v0.21.0 20,308,992 B +130,048 B / +0.64%），版本 0.22.0.0；`--mcp` 冒烟含历史工具、PerfProbe 可见 demo 采集 4 帧成功。
 - **v0.23 内存/体积优化审计结论**：exe 中桌宠 7 个未压缩 WebP 合计 4.43MB（21.8%）、`awam.ico` 180KB；常驻内存热点为 30 天历史回填最多约 57MB、Top 进程环 3–4MB、托盘卡/桌面挂件隐藏仅隐藏不销毁（ChartPaintCache 约 2MB 等缓存驻留）、桌宠内置 clip 全量 Lazy 保留 4.43MB 编码字节与自定义缓存理论上限较大、SoftwareRenderBackend 未真正 TrimMemory；据此 v0.23 优先做隐藏窗口/缓存释放、桌宠资源按需/字节上限、图标与 WebP 重压、历史回填策略、内存矩阵测量与 Size A/B。
+- **发布验证**：CI `ci` main **50501799379** / `ci` v0.22.0 **50501803278** / `platforms` **50501803309** 全部 success；Release https://github.com/mrsealhh/awam/releases/tag/v0.22.0 共 57 资产（6 平台产物 + 50 截图 + `SHA256SUMS.txt`，56 verified）；下载 `Awam.exe` MCP/PerfProbe 冒烟通过、`Awam-Setup.exe` 静默安装/卸载通过。
+
+### 3.15 v0.23.0 常驻内存与安装包体积优化
+
+- **桌宠内嵌 WebP 重编码（体积主项）**：7 个 220×208 动画 WebP 以 Pillow `quality=80, alpha_quality=15, method=4` 重编码，保持全部 418 帧、每帧 duration、loop、透明通道与 VP8X/ANIM/ANMF 容器结构；合计 **4,429,274 → 3,286,654 B（-1,142,620 B / -25.8%）**。逐帧 RGBA 校验：白底 PSNR 39.9–40.7dB（最差帧 ≥37.1dB）、暗底 39.9–41.0dB、alpha MAE 0.45–0.68、alpha 偏差 >64 像素数 0；LICENSE/NOTICE 不变。
+- **桌宠缓存预算**：`PluginPetAnims` 由永久 Lazy 全量保留改为线程安全 LRU 最多 2 个 clip 的 `ImageSource`，切换释放旧引用，新增 `ReleaseCachedSources()`；`PluginPetCustomPets` 由条目上限改为 **32 MiB 字节预算 LRU + 28 条上限**，按编码字节淘汰、命中刷新，`ClearCache()` 立即释放；损坏/空/超限文件返回 null 不污染缓存。
+- **辅助窗口隐藏即释放**：`ChartRaster.ReleaseBuffer/Clear`、`ChartPaintCache.Clear` 可释放像素/几何缓存并重建复用；`TrayCardView` ticker 结合可见性（预览路径保持）；`TrayCardHost.Hide()`、`DesktopWidgetHost.HideCore()` 关闭辅助窗口释放渲染目标/字体/图片缓存，下次显示重建窗口（`CloseWindow` 仍永久关闭）；`PluginPetHost.HideCore()/CloseWindow()/OnWindowClosed` 停止 timer、关闭窗口并调用 `PluginPetCustomPets.ClearCache()` + `PluginPetAnims.ReleaseCachedSources()`。
+- **图标与其他缓存**：`awam-icon.png` 37,477 → **24,404 B**、`awam.ico` 180,348 → **114,939 B**（PNG 无损重压，ICO 7 尺寸帧/32-bit RGBA/元数据完全一致，共省 78,482 B）；`ProcessIcons` 图像缓存 384→256、路径缓存 8192→4096（+internal 诊断，估算峰值省 0.8–1.5MB）；`DeviceHistoryStore` 增加 600 次采样（≈10 分钟）缺席 grace 后回收已移除磁盘/网卡/GPU 序列，空 snapshot 不推进时钟，重现从空序列开始。
+- **测试与验证**：新增 `V023PetResourceTests`（5）、`V023HostCacheTests`（6）、`V023FootprintTests`（6），共 17 项；Debug 全量 **398 / 398 通过**；Release `scripts/verify.ps1` **exit 0**，**398 / 398 通过**（2m40s），0 警告 0 错误，`perf-gate.ps1` PASSED（PDH **2.40 ms / 0 B**，原生 **10.49 ms / 288 B/样本，467 进程 → 0.6 B/进程**，设备历史 **0.001 ms / 0 B**），50 张无头截图 warnings=0 errors=0。本地 NativeAOT `Awam.exe` **20,439,040 → 19,228,160 B（-1,210,880 B / -5.92%）**，版本 0.23.0.0；8s 可见/隐藏 demo PerfProbe 短测 Private/WS 与 v0.22 在噪声范围内（可见 ~64/89MB，隐藏 ~57/82MB，首次短测不足以覆盖 5/30 分钟稳态或人工打开托盘卡/挂件场景；缓存释放与资源缩减由测试及 exe 体积验证）。

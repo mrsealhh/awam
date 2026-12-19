@@ -369,7 +369,22 @@ public sealed class ChartPaintCache : IDisposable
     public ChartPaintCache() { }
     internal ChartPaintCache(int byteBudget) => Raster = new ChartRaster(byteBudget);
     internal ChartRaster? Raster { get; }
-    public void Dispose() => Raster?.Dispose();
+    public bool HasBuffer => Raster?.HasBuffer == true;
+    public long BufferBytes => Raster?.BufferBytes ?? 0;
+    public bool HasCachedState => _grid is not null || _series.Length > 0 || HasBuffer;
+    public void Clear()
+    {
+        Raster?.Clear();
+        _series = [];
+        _grid = null;
+        _gridPlot = default;
+        _gridPalette = null;
+    }
+    public void Dispose()
+    {
+        Clear();
+        Raster?.Dispose();
+    }
 
     SeriesGeometry[] _series = [];
     DisplayList? _grid;

@@ -678,18 +678,31 @@ public sealed class PluginPetHost : IPluginPetHost
             if (_closed) return;
             _closed = true;
             StopRoaming();
-            if (_window is { IsClosed: false } window) window.Close();
+            _userDragging = false;
+            var window = _window;
             _window = null;
             _roamer = null;
             _shown = false;
+            if (window is { IsClosed: false })
+            {
+                try { window.Close(); } catch { }
+            }
+            ResetInteractionState();
+            ReleaseCachedArtwork();
         });
     }
 
     void ShowCore()
     {
-        if (_window is null) CreateWindow();
+        if (_closed) return;
+        if (_window is null || _window.IsClosed)
+        {
+            _window = null;
+            _shown = false;
+            CreateWindow();
+        }
         if (_window is not { } window || window.IsClosed) return;
-        if (!_shown)
+        if (!_shown || !window.IsVisible)
         {
             var layout = CaptureLayout();
             var point = PluginPetPlacement.Resolve(layout.Areas, layout.Scale, _store.PluginPetX, _store.PluginPetY,
@@ -701,7 +714,7 @@ public sealed class PluginPetHost : IPluginPetHost
             _lastRoamArea = _roamer.AreaIndex;
             _lastLean = 0;
             window.Position = ToInitialShowPosition(point, layout);
-            window.Show();
+            if (!window.IsVisible) window.Show();
             _shown = true;
             SetWindowOrigin(point);
             _lastTickMs = Environment.TickCount64;
@@ -710,10 +723,6 @@ public sealed class PluginPetHost : IPluginPetHost
             _lastPlaying = false;
             StartRoaming();
         }
-        else if (!window.IsVisible)
-        {
-            window.Show();
-        }
         window.Topmost = true;
     }
 
@@ -721,12 +730,35 @@ public sealed class PluginPetHost : IPluginPetHost
     {
         StopRoaming();
         _userDragging = false;
-        if (_window is { IsClosed: false, IsVisible: true } window) window.Hide();
+        var window = _window;
+        _window = null;
+        _roamer = null;
         _shown = false;
+        if (window is { IsClosed: false })
+        {
+            try
+            {
+                if (window.IsVisible) window.Hide();
+            }
+            catch { }
+            try { window.Close(); } catch { }
+        }
+        ResetInteractionState();
+        ReleaseCachedArtwork();
+    }
+
+    void ResetInteractionState()
+    {
         _lastLean = 0;
         _store.SetPluginPetLean(0);
         _store.SetPluginPetDragging(false);
         _store.SetPluginPetMotion(PluginPetViewKind.Front, false);
+    }
+
+    static void ReleaseCachedArtwork()
+    {
+        try { PluginPetCustomPets.ClearCache(); } catch { }
+        try { PluginPetAnims.ReleaseCachedSources(); } catch { }
     }
 
     void CreateWindow()
@@ -757,10 +789,8 @@ public sealed class PluginPetHost : IPluginPetHost
         _window = null;
         _roamer = null;
         _shown = false;
-        _lastLean = 0;
-        _store.SetPluginPetLean(0);
-        _store.SetPluginPetDragging(false);
-        _store.SetPluginPetMotion(PluginPetViewKind.Front, false);
+        ResetInteractionState();
+        ReleaseCachedArtwork();
     }
 
     Point ToInitialShowPosition(Point point, in PetLayout layout)

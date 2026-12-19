@@ -16,9 +16,107 @@ namespace Awam.App;
 public static class PluginPetCustomPets
 {
     public const int MaxFileBytes = 24 * 1024 * 1024;
+    internal const long DefaultCacheBudgetBytes = 32L * 1024 * 1024;
+    const int MaxCachedEntries = 28;
     static readonly string[] AllowedExtensions = [".webp", ".gif", ".png", ".jpg", ".jpeg"];
     static readonly object Gate = new();
-    static readonly Dictionary<string, ImageSource> Cache = new(StringComparer.Ordinal);
+    static readonly Dictionary<string, CacheEntry> Cache = new(StringComparer.Ordinal);
+    static readonly LinkedList<CacheEntry> s_recency = new();
+    static long s_cacheBudgetBytes = DefaultCacheBudgetBytes;
+    static long s_cachedBytes;
+
+    sealed class CacheEntry
+    {
+        public required string Key { get; init; }
+        public required ImageSource Source { get; init; }
+        public required long Bytes { get; init; }
+        public LinkedListNode<CacheEntry>? Node { get; set; }
+    }
+
+    /// <summary>Encoded-byte budget for cached decoded custom pet sources; evicts least-recently-used entries to stay within it.</summary>
+    internal static long CacheBudgetBytes
+    {
+        get
+        {
+            lock (Gate) return s_cacheBudgetBytes;
+        }
+        set
+        {
+            lock (Gate)
+            {
+                s_cacheBudgetBytes = Math.Max(0, value);
+                TrimToBudgetLocked();
+            }
+        }
+    }
+
+    internal static int CachedCount
+    {
+        get
+        {
+            lock (Gate) return Cache.Count;
+        }
+    }
+
+    internal static long CachedBytes
+    {
+        get
+        {
+            lock (Gate) return s_cachedBytes;
+        }
+    }
+
+    /// <summary>Drops every cached custom pet source so decoded frames can be collected immediately.</summary>
+    public static void ClearCache()
+    {
+        lock (Gate) ClearCacheLocked();
+    }
+
+    static void ClearCacheLocked()
+    {
+        Cache.Clear();
+        s_recency.Clear();
+        s_cachedBytes = 0;
+    }
+
+    static void TrimToBudgetLocked(long incomingBytes = 0, bool reserveEntry = false)
+    {
+        while (s_recency.Last is { } oldest &&
+               (s_cachedBytes + incomingBytes > s_cacheBudgetBytes ||
+                Cache.Count + (reserveEntry ? 1 : 0) > MaxCachedEntries))
+        {
+            RemoveLocked(oldest.Value);
+        }
+    }
+
+    static void RemoveLocked(CacheEntry entry)
+    {
+        if (entry.Node is { } node) s_recency.Remove(node);
+        entry.Node = null;
+        if (Cache.Remove(entry.Key)) s_cachedBytes -= entry.Bytes;
+    }
+
+    static void TouchLocked(CacheEntry entry)
+    {
+        if (entry.Node is null || entry.Node == s_recency.First) return;
+        s_recency.Remove(entry.Node);
+        s_recency.AddFirst(entry.Node);
+    }
+
+    static void StoreLocked(string key, ImageSource source, long bytes)
+    {
+        if (Cache.TryGetValue(key, out var existing))
+        {
+            TouchLocked(existing);
+            return;
+        }
+        TrimToBudgetLocked(bytes, reserveEntry: true);
+        if (bytes > s_cacheBudgetBytes || Cache.Count >= MaxCachedEntries) return;
+        var entry = new CacheEntry { Key = key, Source = source, Bytes = bytes };
+        entry.Node = s_recency.AddFirst(entry);
+        Cache[key] = entry;
+        s_cachedBytes += bytes;
+    }
 
     public static string RootDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Awam", "pets", "custom");
@@ -90,7 +188,7 @@ public static class PluginPetCustomPets
                 }
             }
 
-            lock (Gate) Cache.Clear();
+            ClearCache();
             if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
             Directory.Move(tempDir, root);
             tempDir = string.Empty;
@@ -120,7 +218,7 @@ public static class PluginPetCustomPets
             string root = Path.GetFullPath(RootDirectory);
             if (string.Equals(full, root, StringComparison.OrdinalIgnoreCase) && Directory.Exists(root))
                 Directory.Delete(root, recursive: true);
-            lock (Gate) Cache.Clear();
+            ClearCache();
         }
         catch { }
     }
@@ -166,21 +264,46 @@ public static class PluginPetCustomPets
             string key = $"awam-pet-custom:{info.FullName}:{info.LastWriteTimeUtc.Ticks}:{info.Length}";
             lock (Gate)
             {
-                if (Cache.TryGetValue(key, out var cached)) return cached;
+                if (Cache.TryGetValue(key, out var cached))
+                {
+                    TouchLocked(cached);
+                    return cached.Source;
+                }
             }
             if (info.Length <= 0 || info.Length > MaxFileBytes) return null;
             byte[] bytes = File.ReadAllBytes(path);
+            if (!IsValidImageBytes(bytes)) return null;
             var source = ImageSource.FromBytes(bytes, key);
             lock (Gate)
             {
-                if (Cache.Count > 28) Cache.Clear();
-                Cache[key] = source;
+                if (Cache.TryGetValue(key, out var existing))
+                {
+                    TouchLocked(existing);
+                    return existing.Source;
+                }
+                StoreLocked(key, source, bytes.Length);
             }
             return source;
         }
         catch
         {
             return null;
+        }
+    }
+
+    static bool IsValidImageBytes(byte[] bytes)
+    {
+        try
+        {
+            if (bytes.Length <= 0 || bytes.Length > MaxFileBytes) return false;
+            var animation = ImageDecoder.DecodeAnimation(bytes);
+            if (animation.FrameCount < 1) return false;
+            int w = animation.Size.Width, h = animation.Size.Height;
+            return w >= 8 && h >= 8 && w <= 2048 && h <= 2048;
+        }
+        catch
+        {
+            return false;
         }
     }
 

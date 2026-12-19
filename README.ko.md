@@ -9,7 +9,7 @@
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D4)
 
-![기본 밝은 테마의 Awam 프로세스 페이지](https://github.com/mrsealhh/awam/releases/download/v0.22.0/processes-light.png)
+![기본 밝은 테마의 Awam 프로세스 페이지](https://github.com/mrsealhh/awam/releases/download/v0.23.0/processes-light.png)
 
 ## 왜 Awam일까요
 
@@ -39,17 +39,17 @@
 
 | 성능 모니터링 | 프로세스 페이지(다크 테마) |
 | --- | --- |
-| ![성능 모니터링](https://github.com/mrsealhh/awam/releases/download/v0.22.0/performance-cpu.png) | ![다크 테마](https://github.com/mrsealhh/awam/releases/download/v0.22.0/processes-dark.png) |
+| ![성능 모니터링](https://github.com/mrsealhh/awam/releases/download/v0.23.0/performance-cpu.png) | ![다크 테마](https://github.com/mrsealhh/awam/releases/download/v0.23.0/processes-dark.png) |
 
-| 액세서리 센터(v0.22.0) | 설정 페이지(v0.22.0 카드형 새 디자인) |
+| 액세서리 센터(v0.23.0) | 설정 페이지(v0.23.0 카드형 새 디자인) |
 | --- | --- |
-| ![액세서리 센터](https://github.com/mrsealhh/awam/releases/download/v0.22.0/plugins.png) | ![설정 페이지](https://github.com/mrsealhh/awam/releases/download/v0.22.0/settings.png) |
+| ![액세서리 센터](https://github.com/mrsealhh/awam/releases/download/v0.23.0/plugins.png) | ![설정 페이지](https://github.com/mrsealhh/awam/releases/download/v0.23.0/settings.png) |
 
 | 투명 애니메이션 데스크톱 펫 | Bento 트레이 호버 카드 |
 | --- | --- |
-| ![데스크톱 펫](https://github.com/mrsealhh/awam/releases/download/v0.22.0/plugin-pet.png) | ![트레이 카드](https://github.com/mrsealhh/awam/releases/download/v0.22.0/tray-card.png) |
+| ![데스크톱 펫](https://github.com/mrsealhh/awam/releases/download/v0.23.0/plugin-pet.png) | ![트레이 카드](https://github.com/mrsealhh/awam/releases/download/v0.23.0/tray-card.png) |
 
-스크린샷 50장은 [v0.22.0 Release](https://github.com/mrsealhh/awam/releases/tag/v0.22.0)에서 모두 확인할 수 있습니다.
+스크린샷 50장은 [v0.23.0 Release](https://github.com/mrsealhh/awam/releases/tag/v0.23.0)에서 모두 확인할 수 있습니다.
 
 ## 빠른 시작
 
@@ -83,7 +83,7 @@ dotnet publish src/Awam.App/Awam.App.csproj -c Release -r win-x64 -p:PublishAot=
 
 - macOS 패키징: `./scripts/package-macos.sh`
 - Linux 게시: `dotnet publish src/Awam.App -c Release -r linux-x64 -p:PublishAot=true`
-- 현재 품질 기준: Release / Debug **381 / 381 테스트 통과**, 경고 0 오류 0; `scripts/verify.ps1`이 할당 예산 게이트와 **무헤드 스크린샷 50장**(모두 경고 0 오류 0)을 함께 검증합니다.
+- 현재 품질 기준: Release / Debug **398 / 398 테스트 통과**, 경고 0 오류 0; `scripts/verify.ps1`이 할당 예산 게이트와 **무헤드 스크린샷 50장**(모두 경고 0 오류 0)을 함께 검증합니다.
 
 ## 기술 스택과 프로젝트 구조
 
