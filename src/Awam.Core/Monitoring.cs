@@ -194,13 +194,12 @@ public sealed class MonitorEngine : IDisposable
                 snapshot = new MonitorSnapshot
                 {
                     Timestamp = timestamp,
-                    Sequence = _sequence + 1,
                     IsDemo = Sampler.IsDemo,
                     IsEmpty = true,
                     Warning = Localizer.F("采样失败：{0}", ex.Message),
                 };
             }
-            snapshot = snapshot with { Sequence = ++_sequence };
+            snapshot.Sequence = ++_sequence;
             if (!snapshot.IsEmpty)
             {
                 var sample = ToHistorySample(snapshot);

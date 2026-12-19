@@ -11,11 +11,27 @@ namespace Awam.App;
 
 public sealed partial class ProcessPage : Component
 {
+    // ---- Derived row cache -----------------------------------------------------------------------------------
+    // BuildRows/BuildFavoriteRows depend on the immutable snapshot plus view inputs, while this page is also
+    // rebuilt for selection, column resizing and context-menu state changes. Keep the last derived rows and reuse
+    // them when those inputs are unchanged. The snapshot reference is part of the key so the cache never
+    // outlives the sample that produced it (SnapshotArrayPool recycles arrays after a few generations).
+    MonitorSnapshot? _cachedRowsSnapshot;
+    List<ProcessRow>? _cachedRows;
+    List<string>? _cachedMissingFavorites;
+    bool _cachedFavoritesOnly;
+    bool _cachedDemo;
+    ProcessViewMode _cachedMode;
+    string _cachedQuery = string.Empty;
+    ProcessSortColumn _cachedColumn;
+    bool _cachedDescending;
+    int _cachedFavoritesVersion;
+
     protected override Node Build()
     {
         var store = Use<AwamStore>();
         bool favoritesOnly = store.Page.Value == AwamPage.Favorites;
-        _ = store.FavoritesVersion.Value;
+        int favoritesVersion = store.FavoritesVersion.Value;
         var snap = store.Snapshot.Value;
         var mode = favoritesOnly ? ProcessViewMode.List : store.ViewMode.Value;
         string query = favoritesOnly ? string.Empty : store.Query.Value;
@@ -30,10 +46,16 @@ public sealed partial class ProcessPage : Component
         _ = store.SelectionVersion.Value;
         int selectedCount = store.SelectedCount;
 
-        var rows = favoritesOnly
-            ? ProcessViewLogic.BuildFavoriteRows(snap, store.Favorites, column, descending, key => !store.IsFavoriteGroupExpanded(key), store.GetLeak)
-            : ProcessViewLogic.BuildRows(snap, mode, query, column, descending, store.IsCollapsed, store.GetLeak);
-        List<string> missingFavorites = favoritesOnly ? ProcessViewLogic.MissingFavoriteKeys(snap, store.Favorites) : [];
+        List<ProcessRow> rows;
+        List<string> missingFavorites;
+        if (!TryReuseCachedRows(store, snap, favoritesOnly, mode, query, column, descending, favoritesVersion, demo, out rows, out missingFavorites))
+        {
+            rows = favoritesOnly
+                ? ProcessViewLogic.BuildFavoriteRows(snap, store.Favorites, column, descending, key => !store.IsFavoriteGroupExpanded(key), store.GetLeak)
+                : ProcessViewLogic.BuildRows(snap, mode, query, column, descending, store.IsCollapsed, store.GetLeak);
+            missingFavorites = favoritesOnly ? ProcessViewLogic.MissingFavoriteKeys(snap, store.Favorites) : [];
+            StoreCachedRows(snap, favoritesOnly, mode, query, column, descending, favoritesVersion, demo, rows, missingFavorites);
+        }
         ProcessInfo? selected = selectedPid != 0 ? snap.FindProcess(selectedPid) : null;
 
         Node? leakPill = null;
@@ -232,6 +254,93 @@ public sealed partial class ProcessPage : Component
             Class = (AwAUI.UI.ClassValue)"page",
             Children = pageChildren,
         };
+    }
+
+    static readonly List<ProcessRow> s_noRows = [];
+    static readonly List<string> s_noMissingFavorites = [];
+
+    bool TryReuseCachedRows(
+        AwamStore store,
+        MonitorSnapshot snap,
+        bool favoritesOnly,
+        ProcessViewMode mode,
+        string query,
+        ProcessSortColumn column,
+        bool descending,
+        int favoritesVersion,
+        bool demo,
+        out List<ProcessRow> rows,
+        out List<string> missingFavorites)
+    {
+        if (_cachedRows is { } cachedRows &&
+            _cachedMissingFavorites is { } cachedMissing &&
+            ReferenceEquals(_cachedRowsSnapshot, snap) &&
+            _cachedFavoritesOnly == favoritesOnly &&
+            _cachedDemo == demo &&
+            _cachedMode == mode &&
+            string.Equals(_cachedQuery, query, StringComparison.Ordinal) &&
+            _cachedColumn == column &&
+            _cachedDescending == descending &&
+            _cachedFavoritesVersion == favoritesVersion &&
+            CollapseStateMatches(store, cachedRows, favoritesOnly, query))
+        {
+            rows = cachedRows;
+            missingFavorites = cachedMissing;
+            return true;
+        }
+        rows = s_noRows;
+        missingFavorites = s_noMissingFavorites;
+        return false;
+    }
+
+    /// <summary>
+    /// Collapse toggles mutate private sets in AwamStore and share LayoutVersion with column layout/icon refreshes.
+    /// Validate only the group/application rows present in the cached result so collapse changes invalidate the
+    /// cache without giving up reuse on column resizes or selection/menu rebuilds.
+    /// </summary>
+    static bool CollapseStateMatches(AwamStore store, List<ProcessRow> rows, bool favoritesOnly, string query)
+    {
+        bool hasQuery = !string.IsNullOrWhiteSpace(query);
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            if (row.IsGroup)
+            {
+                if (row.Collapsed != store.IsCollapsed(row.Key)) return false;
+            }
+            else if (row.IsApplicationRoot)
+            {
+                bool expected = favoritesOnly
+                    ? row.HasChildren && !store.IsFavoriteGroupExpanded(row.Key)
+                    : !hasQuery && store.IsCollapsed(row.Key);
+                if (row.Collapsed != expected) return false;
+            }
+        }
+        return true;
+    }
+
+    void StoreCachedRows(
+        MonitorSnapshot snap,
+        bool favoritesOnly,
+        ProcessViewMode mode,
+        string query,
+        ProcessSortColumn column,
+        bool descending,
+        int favoritesVersion,
+        bool demo,
+        List<ProcessRow> rows,
+        List<string> missingFavorites)
+    {
+        _cachedRowsSnapshot = snap;
+        _cachedFavoritesOnly = favoritesOnly;
+        _cachedDemo = demo;
+        _cachedMode = mode;
+        _cachedQuery = query;
+        _cachedColumn = column;
+        _cachedDescending = descending;
+        _cachedFavoritesVersion = favoritesVersion;
+        _cachedRows = rows;
+        _cachedMissingFavorites = missingFavorites;
     }
 
     // ---- Row windowing (AwAUI perf guide §6: virtualize collections over ~100 rows) -------------------------------

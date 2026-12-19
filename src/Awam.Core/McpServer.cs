@@ -748,6 +748,9 @@ public sealed class McpServer
             w.WriteBoolean("recursive", result.Recursive);
             w.WriteBoolean("truncated", result.Truncated);
             w.WriteBoolean("handleScanTruncated", result.HandleScanTruncated);
+            w.WriteNumber("uncheckedFiles", result.UncheckedFiles);
+            w.WriteNumber("handleScanSkipped", result.HandleScanSkipped);
+            w.WriteNumber("handleScanDenied", result.HandleScanDenied);
             w.WritePropertyName("holders");
             w.WriteStartArray();
             for (int i = 0; i < result.Holders.Length; i++)

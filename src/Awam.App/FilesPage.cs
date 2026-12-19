@@ -84,10 +84,10 @@ public sealed partial class FilesPage : Component
         }
         else if (result.Holders.Length == 0)
         {
-            body = Empty(Loc.T("没有发现占用进程"),
-                result.Recursive
-                    ? Loc.F("已递归扫描 {0} 个文件{1}，Restart Manager 没有报告占用进程。", result.ScannedFiles, result.Truncated ? Loc.T("（达到扫描上限，结果可能不完整）") : "")
-                    : OperatingSystem.IsMacOS() ? Loc.T("仅显示当前账户可见的文件持有者。打开文件不一定会阻止修改。") : Loc.T("Restart Manager 没有报告任何正在登记使用此文件的进程。部分以独占方式映射或缺少保存通知支持的程序可能不会出现在列表中。"));
+            string detail = result.Recursive
+                ? Loc.F("已递归扫描 {0} 个文件{1}，Restart Manager 没有报告占用进程。", result.ScannedFiles, result.Truncated ? Loc.T("（达到扫描上限，结果可能不完整）") : "")
+                : OperatingSystem.IsMacOS() ? Loc.T("仅显示当前账户可见的文件持有者。打开文件不一定会阻止修改。") : Loc.T("Restart Manager 没有报告任何正在登记使用此文件的进程。部分以独占方式映射或缺少保存通知支持的程序可能不会出现在列表中。");
+            body = Empty(Loc.T("没有发现占用进程"), WithScanDiagnostics(detail, result));
         }
         else
         {
@@ -120,17 +120,28 @@ public sealed partial class FilesPage : Component
                 rows.Add(new DataTableRow("holder:" + h.Pid.ToString(CultureInfo.InvariantCulture), cells, DomId: "file-holder-" + h.Pid.ToString(CultureInfo.InvariantCulture)));
             }
             Node table = DataTableWidget.Build(store, tableState, columns, rows);
+            string diagnostics = ScanDiagnostics(result);
             body = result.Recursive
                 ? new Div
                 {
                     Class = (ClassValue)"file-result",
                     Children =
                     [
-                        new Text(Loc.F("已递归扫描 {0} 个文件{1}，发现 {2} 个占用进程。", result.ScannedFiles, result.Truncated ? Loc.T("（达到扫描上限，结果可能不完整）") : "", result.Holders.Length)) { Id = "file-scan-summary", Class = (ClassValue)"history-hint" },
+                        new Text(WithScanDiagnostics(Loc.F("已递归扫描 {0} 个文件{1}，发现 {2} 个占用进程。", result.ScannedFiles, result.Truncated ? Loc.T("（达到扫描上限，结果可能不完整）") : "", result.Holders.Length), result)) { Id = "file-scan-summary", Class = (ClassValue)"history-hint" },
                         table,
                     ],
                 }
-                : table;
+                : diagnostics.Length > 0
+                    ? new Div
+                    {
+                        Class = (ClassValue)"file-result",
+                        Children =
+                        [
+                            new Text(WithScanDiagnostics(Loc.F("发现 {0} 个占用进程。", result.Holders.Length), result)) { Id = "file-scan-summary", Class = (ClassValue)"history-hint" },
+                            table,
+                        ],
+                    }
+                    : table;
         }
 
         return new Div
@@ -146,6 +157,21 @@ public sealed partial class FilesPage : Component
                 },
             ],
         };
+    }
+
+    static string ScanDiagnostics(FileLockResult result)
+    {
+        var parts = new List<string>(3);
+        if (result.UncheckedFiles > 0) parts.Add(Loc.F("未检查文件 {0} 个", result.UncheckedFiles));
+        if (result.HandleScanSkipped > 0) parts.Add(Loc.F("跳过句柄 {0} 个", result.HandleScanSkipped));
+        if (result.HandleScanDenied > 0) parts.Add(Loc.F("拒绝访问 {0} 项", result.HandleScanDenied));
+        return parts.Count == 0 ? "" : string.Join(" · ", parts);
+    }
+
+    static string WithScanDiagnostics(string text, FileLockResult result)
+    {
+        string diagnostics = ScanDiagnostics(result);
+        return diagnostics.Length == 0 ? text : text + " · " + diagnostics;
     }
 
     static Div Empty(string title, string text) => new()

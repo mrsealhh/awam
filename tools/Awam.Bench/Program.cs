@@ -168,6 +168,50 @@ public static class Program
             Console.WriteLine($"{sampler.GetType().Name}.Sample x{rounds} (250 ms apart): {ms:0.00} ms/sample, {alloc / rounds:N0} B/sample allocated, avg-processes={avgProcesses}");
             if (sampler is WindowsSystemSampler) Console.WriteLine($"   last profile: total={last.TotalMs:0.00} mem={last.MemoryMs:0.00} cpu={last.CpuMs:0.00} pdh={last.PdhMs:0.00} procs={last.ProcessesMs:0.00} (ntquery={last.NtQueryMs:0.00} windows={last.WindowEnumMs:0.00} parseLoop={last.ParseLoopMs:0.00})");
         }
+
+        using (var engine = new MonitorEngine(new EmptySampler()))
+        {
+            for (int warm = 0; warm < 32; warm++) engine.SampleOnce();
+            long allocBefore = GC.GetAllocatedBytesForCurrentThread();
+            const int rounds = 400;
+            long swTicks = 0;
+            for (int i = 0; i < rounds; i++)
+            {
+                long t0 = Stopwatch.GetTimestamp();
+                engine.SampleOnce();
+                swTicks += Stopwatch.GetTimestamp() - t0;
+            }
+            long alloc = GC.GetAllocatedBytesForCurrentThread() - allocBefore;
+            double ms = swTicks * 1000.0 / Stopwatch.Frequency / rounds;
+            Console.WriteLine($"MonitorEngine.SampleOnce x{rounds} (empty sampler, sequence only): {ms:0.000} ms/sample, {alloc / rounds:N0} B/sample allocated");
+        }
+
+        var deviceHistory = new DeviceHistoryStore();
+        var deviceSnapshot = DemoSnapshotFactory.Create(0, DateTimeOffset.UnixEpoch);
+        for (int warm = 0; warm < 32; warm++) deviceHistory.Append(deviceSnapshot);
+        {
+            long allocBefore = GC.GetAllocatedBytesForCurrentThread();
+            const int rounds = 400;
+            long swTicks = 0;
+            for (int i = 0; i < rounds; i++)
+            {
+                long t0 = Stopwatch.GetTimestamp();
+                deviceHistory.Append(deviceSnapshot);
+                swTicks += Stopwatch.GetTimestamp() - t0;
+            }
+            long alloc = GC.GetAllocatedBytesForCurrentThread() - allocBefore;
+            double ms = swTicks * 1000.0 / Stopwatch.Frequency / rounds;
+            Console.WriteLine($"DeviceHistoryStore.Append x{rounds} (demo devices): {ms:0.000} ms/sample, {alloc / rounds:N0} B/sample allocated");
+        }
+    }
+
+    sealed class EmptySampler : IMonitorSampler
+    {
+        readonly MonitorSnapshot _snapshot = new() { IsEmpty = true };
+        public string Name => "bench-empty";
+        public bool IsDemo => false;
+        public MonitorSnapshot Sample(DateTimeOffset timestamp) => _snapshot;
+        public void Dispose() { }
     }
 
     static void StartupProbe()

@@ -44,7 +44,12 @@ internal static unsafe class StorageHealthProbe
         if (!OperatingSystem.IsWindows() || diskIndex < 0 || diskIndex > 63) return null;
         StorageHealthInfo? result = null;
         int threadId = 0;
-        using var done = new System.Threading.ManualResetEventSlim(false);
+        // Do NOT dispose this event via `using`: on timeout the worker is still running and its finally
+        // block will call Set() later. Disposing here would race that Set() into an ObjectDisposedException
+        // on a background thread (a process-level unhandled exception). It is only disposed after the
+        // worker has completed and joined; on timeout it is left for GC (an un-waited ManualResetEventSlim
+        // holds no OS handle).
+        var done = new System.Threading.ManualResetEventSlim(false);
         var worker = new System.Threading.Thread(() =>
         {
             try
@@ -55,8 +60,16 @@ internal static unsafe class StorageHealthProbe
                 try { result = ProbeOpened(handle, preferNvme); }
                 finally { Native.CloseHandle(handle); }
             }
-            catch { }
-            finally { done.Set(); }
+            catch
+            {
+                // Never let an exception escape the worker thread; an unhandled background exception
+                // would terminate the process.
+            }
+            finally
+            {
+                try { done.Set(); }
+                catch (ObjectDisposedException) { }
+            }
         })
         {
             IsBackground = true,
@@ -65,6 +78,8 @@ internal static unsafe class StorageHealthProbe
         worker.Start();
         if (!done.Wait(ProbeTimeoutMs))
         {
+            // Bounded wait expired: give up on this disk (health stays null), ask the blocked IOCTL to
+            // return, and deliberately leave `done` undisposed so the worker can still Set() safely.
             int tid = System.Threading.Volatile.Read(ref threadId);
             if (tid != 0)
             {
@@ -77,6 +92,10 @@ internal static unsafe class StorageHealthProbe
             }
             return null;
         }
+        // Wait returned true, so the worker reached its finally block; join guarantees it fully exited
+        // before the event is disposed.
+        worker.Join();
+        done.Dispose();
         return result;
     }
 
@@ -119,6 +138,8 @@ internal static unsafe class StorageHealthProbe
             task[6] = 0xB0; // command: SMART
             if (!DeviceIoControl(handle, IoctlAtaPassThrough, buffer, 48 + 512, buffer, 48 + 512, out uint returned, 0))
                 return null;
+            // Require the full ATA_PASS_THROUGH_EX header + 512-byte SMART data block to be reported.
+            if (returned < 48 + 512) return null;
             byte[] smart = new byte[512];
             new Span<byte>(buffer + 48, 512).CopyTo(smart);
             return ParseAtaSmart(smart);
@@ -150,12 +171,15 @@ internal static unsafe class StorageHealthProbe
             new Span<byte>(output, 1024).Clear();
             if (!DeviceIoControl(handle, IoctlStorageQueryProperty, input, 52, output, 1024, out uint returned, 0))
                 return null;
-            if (returned < 48) return null;
+            if (returned < 48 || returned > 1024) return null;
             int dataOffset = *(int*)(output + 8 + 16);
             int length = *(int*)(output + 8 + 20);
             if (length < 512) return null;
-            int payloadOffset = 8 + (dataOffset >= 40 ? dataOffset : 40);
-            if (payloadOffset < 0 || payloadOffset + 512 > returned) return null;
+            // Descriptor (8 bytes) + STORAGE_PROTOCOL_SPECIFIC_DATA (40 bytes) precede the log page.
+            // Validate the relative offset without signed overflow before forming a pointer.
+            int relativeOffset = dataOffset >= 40 ? dataOffset : 40;
+            if (relativeOffset < 40 || relativeOffset > (int)returned - 8 - 512) return null;
+            int payloadOffset = 8 + relativeOffset;
             byte[] log = new byte[512];
             new Span<byte>(output + payloadOffset, 512).CopyTo(log);
             return ParseNvmeHealth(log);
@@ -202,19 +226,28 @@ internal static unsafe class StorageHealthProbe
     {
         if (log.Length < 512) return null;
         byte critical = log[0];
-        double tempC = ((log[1] | (log[2] << 8)) - 273.15);
+        // Temperature is an unsigned 16-bit Kelvin value; 0 (or anything outside a plausible 0..150 C
+        // range) means "not reported / invalid", so expose null instead of clamping -273 C up to 0 C.
+        int rawKelvin = log[1] | (log[2] << 8);
+        double? tempC = rawKelvin is >= 273 and <= 423 ? rawKelvin - 273.15 : null;
         int percentageUsed = log[5];
-        double health = Math.Clamp(100 - percentageUsed, 0, 100);
+        // Percentage Used is nominally 0..100, but a damaged log can report 255; clamp it so health
+        // stays within 0..100 (raw > 100 -> 0% health) while critical-warning logic below uses the raw value.
+        int usedClamped = Math.Clamp(percentageUsed, 0, 100);
+        double health = Math.Clamp(100 - usedClamped, 0, 100);
         long? hours = ReadLow64(log, 128) is ulong h && h > 0 ? (long)Math.Min(h, long.MaxValue) : null;
         ulong writtenUnits = ReadLow64(log, 48);
         long? written = writtenUnits > 0 ? ClampBytes(writtenUnits, 512_000UL) : null;
-        bool warning = critical != 0 || percentageUsed >= 90 || tempC >= 80;
-        return new StorageHealthInfo(health, Math.Clamp(tempC, 0, 150), hours, written, warning, "NVMe SMART");
+        bool warning = critical != 0 || percentageUsed >= 90 || (tempC is double t && t >= 80);
+        double? temperature = tempC is double tc ? Math.Clamp(tc, 0, 150) : null;
+        return new StorageHealthInfo(health, temperature, hours, written, warning, "NVMe SMART");
     }
 
     internal static StorageHealthInfo? ParseAtaSmart(ReadOnlySpan<byte> data)
     {
-        if (data.Length < 512) return null;
+        // A full SMART READ DATA block is 512 bytes, but tolerate truncated/damaged payloads that still
+        // carry the 2-byte revision header plus complete attribute entries instead of reading past the span.
+        if (data.Length < 2) return null;
         // Revision bytes are usually 0x00 0x01 or 0x01 0x00; reject all-zero/blank payloads.
         if (data[0] == 0 && data[1] == 0) return null;
         bool anyAttribute = false;
@@ -226,13 +259,14 @@ internal static unsafe class StorageHealthProbe
         for (int i = 0; i < 30; i++)
         {
             int offset = 2 + i * 12;
-            if (offset + 12 > 512) break;
+            if (offset + 12 > data.Length) break; // stop at the last complete attribute entry
             byte id = data[offset];
             if (id == 0) continue;
             anyAttribute = true;
             byte value = data[offset + 3];
             ulong raw = 0;
             for (int b = 0; b < 6; b++) raw |= (ulong)data[offset + 5 + b] << (8 * b);
+            // Normalized value is a single byte; clamp explicitly so health always stays within 0..100.
             if (id == 231) health = Math.Clamp((int)value, 0, 100);          // SSD Life Left
             else if (id == 233 && health is null) health = Math.Clamp((int)value, 0, 100); // Media Wearout
             else if (id == 202 && health is null) health = Math.Clamp(100 - (int)value, 0, 100); // Percent Lifetime Used

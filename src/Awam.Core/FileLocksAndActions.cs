@@ -10,7 +10,7 @@ namespace Awam.Core;
 
 public sealed record FileHolder(int Pid, string FriendlyName, string ImageName, string ApplicationPath, string Source = "Restart Manager");
 
-public sealed record FileLockResult(bool Success, string? Error, FileHolder[] Holders, int ScannedFiles = 0, bool Truncated = false, bool Recursive = false, bool HandleScanTruncated = false);
+public sealed record FileLockResult(bool Success, string? Error, FileHolder[] Holders, int ScannedFiles = 0, bool Truncated = false, bool Recursive = false, bool HandleScanTruncated = false, int UncheckedFiles = 0, int HandleScanSkipped = 0, int HandleScanDenied = 0);
 
 /// <summary>Uses the Windows Restart Manager to find which processes currently hold a file or a folder tree.</summary>
 public static unsafe class FileLockService
@@ -71,31 +71,64 @@ public static unsafe class FileLockService
     {
         var holders = new List<FileHolder>(16);
         var seen = new HashSet<int>();
+        int uncheckedFiles = 0;
         for (int offset = 0; offset < files.Count; offset += SessionBatchSize)
         {
             int count = Math.Min(SessionBatchSize, files.Count - offset);
-            string? error = ScanWindowsBatch(files, offset, count, holders, seen);
-            if (error is not null)
-                return new FileLockResult(false, error, [], files.Count, truncated, recursive);
+            var outcome = ScanWindowsBatch(files, offset, count, holders, seen);
+            if (outcome.Error is not null)
+                return new FileLockResult(false, outcome.Error, [], files.Count, truncated, recursive, UncheckedFiles: uncheckedFiles + outcome.UncheckedFiles);
+            uncheckedFiles += outcome.UncheckedFiles;
         }
-        bool handleScanTruncated = false;
+        var handleStats = default(WindowsFileHandleScanner.HandleScanStats);
         try
         {
-            handleScanTruncated = WindowsFileHandleScanner.ScanInto(targetPath, files, recursive, holders, seen);
+            handleStats = WindowsFileHandleScanner.Scan(targetPath, files, recursive, holders, seen);
         }
         catch
         {
             // The handle scan is a best-effort supplement to Restart Manager and never fails the query.
         }
-        return new FileLockResult(true, null, holders.ToArray(), files.Count, truncated, recursive, handleScanTruncated);
+        return new FileLockResult(true, null, holders.ToArray(), files.Count, truncated, recursive, handleStats.Truncated,
+            uncheckedFiles, handleStats.Skipped, handleStats.Denied);
     }
 
-    static string? ScanWindowsBatch(List<string> files, int offset, int count, List<FileHolder> holders, HashSet<int> seen)
+    internal readonly record struct RmBatchAttempt(string? GlobalError, string? BatchError);
+    internal readonly record struct RmBatchOutcome(string? Error, int UncheckedFiles);
+
+    /// <summary>
+    /// Scans one Restart Manager batch and isolates failures by binary splitting. A session-start failure is
+    /// global and returned as an error; registration/list failures only split the affected range, and a single
+    /// failing file is counted in <see cref="RmBatchOutcome.UncheckedFiles"/> instead of failing the whole query.
+    /// </summary>
+    internal static RmBatchOutcome ScanWindowsBatch(List<string> files, int offset, int count, List<FileHolder> holders, HashSet<int> seen)
+    {
+        return ScanWindowsBatchIsolated(files, offset, count, holders, seen, ScanWindowsBatchAttempt);
+    }
+
+    internal static RmBatchOutcome ScanWindowsBatchIsolated(List<string> files, int offset, int count,
+        List<FileHolder> holders, HashSet<int> seen,
+        Func<List<string>, int, int, List<FileHolder>, HashSet<int>, RmBatchAttempt> attempt)
+    {
+        var probe = attempt(files, offset, count, holders, seen);
+        if (probe.GlobalError is not null) return new RmBatchOutcome(probe.GlobalError, 0);
+        if (probe.BatchError is null) return new RmBatchOutcome(null, 0);
+        if (count <= 1) return new RmBatchOutcome(null, 1);
+        int leftCount = count / 2;
+        var left = ScanWindowsBatchIsolated(files, offset, leftCount, holders, seen, attempt);
+        if (left.Error is not null) return left;
+        var right = ScanWindowsBatchIsolated(files, offset + leftCount, count - leftCount, holders, seen, attempt);
+        int uncheckedFiles = left.UncheckedFiles + right.UncheckedFiles;
+        return new RmBatchOutcome(right.Error, uncheckedFiles);
+    }
+
+    static RmBatchAttempt ScanWindowsBatchAttempt(List<string> files, int offset, int count, List<FileHolder> holders, HashSet<int> seen)
     {
         uint session = 0;
         char* key = stackalloc char[33];
         int status = Native.RmStartSession(out session, 0, key);
-        if (status != 0) return Localizer.F("无法启动 Restart Manager 会话：{0}", new Win32Exception(status).Message);
+        if (status != 0)
+            return new RmBatchAttempt(Localizer.F("无法启动 Restart Manager 会话：{0}", new Win32Exception(status).Message), null);
         try
         {
             nint* pointers = (nint*)NativeMemory.Alloc((nuint)count, (nuint)sizeof(nint));
@@ -112,18 +145,23 @@ public static unsafe class FileLockService
                     if (pointers[i] != 0) Marshal.FreeHGlobal(pointers[i]);
                 NativeMemory.Free(pointers);
             }
-            if (status != 0) return Localizer.F("注册文件失败：{0}", new Win32Exception(status).Message);
+            if (status != 0)
+                return new RmBatchAttempt(null, Localizer.F("注册文件失败：{0}", new Win32Exception(status).Message));
 
             uint needed = 0, actual = 0, reasons = 0;
             status = Native.RmGetList(session, out needed, ref actual, null, out reasons);
-            if (needed == 0) return null;
+            const int ErrorMoreData = 234;
+            if (status != 0 && status != ErrorMoreData)
+                return new RmBatchAttempt(null, Localizer.F("枚举占用进程失败：{0}", new Win32Exception(status).Message));
+            if (needed == 0) return new RmBatchAttempt(null, null);
             int stride = Marshal.SizeOf<Native.RmProcessInfo>();
             Native.RmProcessInfo* entries = (Native.RmProcessInfo*)NativeMemory.Alloc((nuint)needed, (nuint)stride);
             try
             {
                 actual = needed;
                 status = Native.RmGetList(session, out needed, ref actual, entries, out reasons);
-                if (status != 0) return Localizer.F("枚举占用进程失败：{0}", new Win32Exception(status).Message);
+                if (status != 0)
+                    return new RmBatchAttempt(null, Localizer.F("枚举占用进程失败：{0}", new Win32Exception(status).Message));
                 for (int i = 0; i < actual; i++)
                 {
                     byte* entry = (byte*)entries + i * stride;
@@ -141,7 +179,7 @@ public static unsafe class FileLockService
                     catch { friendly = imageName; }
                     holders.Add(new FileHolder(pid, friendly, Formatting.ExeLabel(imageName), appPath, "Restart Manager"));
                 }
-                return null;
+                return new RmBatchAttempt(null, null);
             }
             finally
             {

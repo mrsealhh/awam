@@ -350,7 +350,11 @@ internal static class HardwareInfoCollector
                     if (Native.DeviceIoControl(handle, 0x002D1400, seekQuery, 12, seekBuffer, 12, out seekBytes, 0) && seekBytes >= 9)
                         mediaKind = seekBuffer[8] == 0 ? "SSD" : "HDD";
                     else if (bus == 17) mediaKind = "SSD";
-                    var health = StorageHealthProbe.TryProbeDisk(index, busKind == "NVMe");
+                    // Virtual disks (bus 14/15) do not support SMART; skip the probe entirely so startup
+                    // does not pay the 180ms timeout wait for them and Health stays null.
+                    var health = busKind == "Virtual"
+                        ? null
+                        : StorageHealthProbe.TryProbeDisk(index, busKind == "NVMe");
                     if (model.Length > 0 || mediaKind.Length > 0 || busKind.Length > 0 || health is not null)
                         result[index] = new PhysicalDiskDetails(model, mediaKind, busKind, health);
                 }

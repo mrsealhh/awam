@@ -124,7 +124,7 @@ public readonly record struct ProcessInfo(
 public sealed record MonitorSnapshot
 {
     public DateTimeOffset Timestamp { get; init; }
-    public long Sequence { get; init; }
+    public long Sequence { get; internal set; }
     public bool IsDemo { get; init; }
     public bool IsEmpty { get; init; } = true;
 
@@ -217,17 +217,17 @@ public sealed record StorageHealthInfo(
     string Source);
 
 /// <summary>One physical disk sample. Id is stable for a running session; Name/Detail are display-ready.</summary>
-public sealed record DiskDeviceSample(
+public readonly record struct DiskDeviceSample(
     string Id, string Name, string Detail,
     double ReadBytesPerSec, double WriteBytesPerSec, double ActivePercent);
 
 /// <summary>One network adapter sample. Id is stable for a running session; Name/Detail are display-ready.</summary>
-public sealed record NetworkDeviceSample(
+public readonly record struct NetworkDeviceSample(
     string Id, string Name, string Detail,
     double RecvBytesPerSec, double SendBytesPerSec);
 
 /// <summary>One GPU adapter sample. Name is the display slot (GPU 0), Detail is the adapter model.</summary>
-public sealed record GpuDeviceSample(
+public readonly record struct GpuDeviceSample(
     string Id,
     string Name,
     string Detail,

@@ -554,11 +554,13 @@ public sealed partial class PerformancePage : Component
                     }
                 }
                 selectedGpu ??= snap.GpuDevices.Length > 0 ? snap.GpuDevices[0] : null;
+                bool hasSelectedGpu = selectedGpu.HasValue;
+                GpuDeviceSample selectedGpuValue = hasSelectedGpu ? selectedGpu.GetValueOrDefault() : default;
                 double percent = selectedGpu?.UtilizationPercent ?? snap.GpuPercent;
                 string gpuTitle = selectedGpu?.Name ?? "GPU";
-                string gpuModel = selectedGpu is { Detail.Length: > 0 } ? selectedGpu.Detail : hardware.GpuName;
-                float[] gpuSeries = selectedGpu is not null
-                    ? store.DeviceHistory.GetSeries("gpu:" + selectedGpu.Id, 0)
+                string gpuModel = hasSelectedGpu && !string.IsNullOrEmpty(selectedGpuValue.Detail) ? selectedGpuValue.Detail : hardware.GpuName;
+                float[] gpuSeries = hasSelectedGpu
+                    ? store.DeviceHistory.GetSeries("gpu:" + selectedGpuValue.Id, 0)
                     : frame.Gpu;
                 if (gpuSeries.Length == 0) gpuSeries = frame.Gpu;
                 string temperature = selectedGpu?.TemperatureC is { } temp ? $"{temp:0} °C" : "—";

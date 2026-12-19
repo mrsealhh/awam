@@ -132,7 +132,6 @@ public sealed partial class SettingsPage : Component
         bool demo = store.IsDemo.Value;
         bool closeToTray = store.CloseToTray.Value;
         var language = Loc.Current;
-        var snap = store.Snapshot.Value;
 
         var scroll = new Div { Class = (ClassValue)"settings-scroll" };
         var columns = new Div { Class = (ClassValue)"settings-columns" };
@@ -508,25 +507,7 @@ public sealed partial class SettingsPage : Component
                     Ui.IconTextButton("settings-sample-now", UiIcons.Refresh, Loc.T("立即采样一次"), _ => store.RefreshNow(), "btn sm", iconSize: "12px"),
                     Ui.IconTextButton("settings-export-diagnostics", UiIcons.Download, Loc.T("导出诊断信息"), _ => BeginExportDiagnostics(store), "btn sm", iconSize: "12px"),
                 ]),
-                new Div
-                {
-                    Class = (ClassValue)"settings-stats",
-                    Children =
-                    [
-                        Ui.KV(Loc.T("上一帧采样耗时"), snap.IsEmpty ? "—" : Loc.F("{0:0.0} ms（{1}）", snap.SampleDurationMs, SampleSourceLabel(snap))),
-                        Ui.KV(Loc.T("进程 / 线程 / 句柄"), snap.IsEmpty ? "—" : $"{snap.TotalProcesses} / {Formatting.Count(snap.TotalThreads)} / {Formatting.Count(snap.TotalHandles)}"),
-                        Ui.KV(Loc.T("历史采样点"), Formatting.Count(store.History.Count)),
-                        Ui.KV(Loc.T("历史缓冲估算内存"), Formatting.Bytes(store.History.EstimatedBytes)),
-                        Ui.KV(Loc.T("历史保留上限"), Loc.F("{0} 个采样点（1 秒间隔时为 30 天）", Formatting.Count(store.History.Capacity))),
-                        Ui.KV(Loc.T("历史磁盘日志"), store.Journal is null
-                            ? Loc.T("未启用（--no-history 或未配置日志）")
-                            : store.IsDemo.Value
-                                ? Loc.T("演示数据不写入磁盘；切回实时数据源后恢复真实历史")
-                                : Loc.F("已启用 · {0}", store.HistoryDirectory)),
-                        Ui.KV(Loc.T("历史日志上次载入"), store.Journal is null ? "—" : Loc.F("{0} 个样本 · 待写入 {1}", Formatting.Count(store.Journal.LoadedCount), store.Journal.PendingCount)),
-                        Ui.KV(Loc.T("历史日志错误"), string.IsNullOrEmpty(store.HistoryPersistenceError) ? Loc.T("无") : store.HistoryPersistenceError!),
-                    ],
-                },
+                new SettingsSamplingStatsView(),
             ],
             "span-12"));
 
@@ -686,7 +667,7 @@ public sealed partial class SettingsPage : Component
         else if (!result.Canceled) store.Notify(Loc.F("导出诊断信息失败：{0}", result.Error), NoticeKind.Error);
     }
 
-    static string SampleSourceLabel(MonitorSnapshot snap)
+    internal static string SampleSourceLabel(MonitorSnapshot snap)
     {
         if (snap.IsDemo) return Loc.T("演示采样器");
         if (snap.SampleDurationMs >= 25) return Loc.T("原生系统调用；耗时受当前系统负载影响");
@@ -744,4 +725,36 @@ public sealed partial class SettingsPage : Component
 
     static Node OptionButton(string id, string label, bool active, Action onClick) =>
         Ui.Button(id, label, _ => onClick(), active ? "chip is-active" : "chip");
+}
+
+/// <summary>
+/// Sampling/history statistics rows isolated behind their own Snapshot subscription so the 1 Hz monitor frame
+/// updates only these KV lines instead of rebuilding the whole settings page (theme tiles, sliders, hotkeys, languages).
+/// </summary>
+public sealed class SettingsSamplingStatsView : Component
+{
+    protected override Node Build()
+    {
+        var store = Use<AwamStore>();
+        var snap = store.Snapshot.Value;
+        return new Div
+        {
+            Class = (ClassValue)"settings-stats",
+            Children =
+            [
+                Ui.KV(Loc.T("上一帧采样耗时"), snap.IsEmpty ? "—" : Loc.F("{0:0.0} ms（{1}）", snap.SampleDurationMs, SettingsPage.SampleSourceLabel(snap))),
+                Ui.KV(Loc.T("进程 / 线程 / 句柄"), snap.IsEmpty ? "—" : $"{snap.TotalProcesses} / {Formatting.Count(snap.TotalThreads)} / {Formatting.Count(snap.TotalHandles)}"),
+                Ui.KV(Loc.T("历史采样点"), Formatting.Count(store.History.Count)),
+                Ui.KV(Loc.T("历史缓冲估算内存"), Formatting.Bytes(store.History.EstimatedBytes)),
+                Ui.KV(Loc.T("历史保留上限"), Loc.F("{0} 个采样点（1 秒间隔时为 30 天）", Formatting.Count(store.History.Capacity))),
+                Ui.KV(Loc.T("历史磁盘日志"), store.Journal is null
+                    ? Loc.T("未启用（--no-history 或未配置日志）")
+                    : store.IsDemo.Value
+                        ? Loc.T("演示数据不写入磁盘；切回实时数据源后恢复真实历史")
+                        : Loc.F("已启用 · {0}", store.HistoryDirectory)),
+                Ui.KV(Loc.T("历史日志上次载入"), store.Journal is null ? "—" : Loc.F("{0} 个样本 · 待写入 {1}", Formatting.Count(store.Journal.LoadedCount), store.Journal.PendingCount)),
+                Ui.KV(Loc.T("历史日志错误"), string.IsNullOrEmpty(store.HistoryPersistenceError) ? Loc.T("无") : store.HistoryPersistenceError!),
+            ],
+        };
+    }
 }

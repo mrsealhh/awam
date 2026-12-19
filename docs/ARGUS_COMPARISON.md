@@ -2,7 +2,7 @@
 
 > 对标对象：[Ray-lea/Argus](https://github.com/Ray-lea/Argus)（Rust + GPUI Kit，AGPL-3.0-or-later）。
 > Awam 是独立的 C# / AwAUI 复刻验证项目（MIT），非 Argus 官方，未复制 Argus 的源码、图标或图片资源。
-> 更新时间：2026-12-19；对应 Awam v0.20.8（功能表已同步到当前版本；第 2–3 节保留 v0.10–v0.13 的历史实现与基准记录，最新验证数据以 README、Release Notes 与 `artifacts/` 为准）。
+> 更新时间：2026-12-19；对应 Awam v0.20.9（功能表已同步到当前版本；第 2–3 节保留 v0.10–v0.13 的历史实现与基准记录，最新验证数据以 README、Release Notes 与 `artifacts/` 为准）。
 
 ## 1. 逐项功能对比
 
@@ -27,7 +27,7 @@
 | 服务 | 启停、删除服务、修改启动类型 | ✅ 列表/搜索/详情，启停、重启、启动类型（含延迟自动）、删除、转到进程、打开位置与复制；**恢复策略预设与高级自定义**（无操作、1s/5s/15s、1m/5m/15m，以及失败操作×3（不操作/重启服务/运行程序/重启计算机 + 延迟）、失败命令、重启消息、重置周期、非崩溃失败标志；经 `SERVICE_CONFIG_FAILURE_ACTIONS` / `_FLAG` 读写） | 写入需要管理员权限 |
 | 启动项 | 启用/禁用/删除，含非系统计划任务、位置筛选 | ✅ Run（HKCU/HKLM/HKLM32）、当前/所有用户启动文件夹、打包应用 StartupTask 的启用/禁用/删除；**非系统计划任务**：读取 `System32\Tasks` XML，跳过 `\Microsoft\Windows` 系统树及 `\Microsoft` 下 Windows 组件，保留登录/开机触发且含 Exec 动作的任务，按当前用户/所有用户/其他用户/SYSTEM 分类，通过 `schtasks` 启停/删除；中文位置标签、真实图标/发行者/友好名称与缺失目标警告，状态写入 Explorer `StartupApproved` | 任务枚举为 XML 解析而非 COM；修改系统任务需要管理员权限 |
 | 连接与端口 | 按端口搜索、断开连接 | ✅ TCP/UDP 端点、搜索/状态筛选、IPv4 TCP 断开（需权限提示）、2.2s 刷新 | 与 Argus 权限边界一致；UDP/IPv6 系统限制已说明 |
-| 文件占用 | 拖入文件/文件夹，列出占用进程 | ✅ 文件/文件夹选择器与路径输入、**窗口任意位置拖放文件或文件夹**；文件夹递归扫描（最多 512 个文件、8 层，按 64 个文件分批 Restart Manager 会话合并去重）；**新增用户态句柄扫描**：一次 `NtQuerySystemInformation(SystemExtendedHandleInformation)`，以探针文件句柄发现 File 对象类型索引过滤句柄，`PROCESS_DUP_HANDLE` 复制后用 `GetFinalPathNameByHandleW` 解析 DOS 路径，补充 Restart Manager 未报告的共享打开、目录/后代/当前目录句柄（保护进程跳过，2.5s/条目预算）；结果列出来源；进程详情含端口/打开与扫描文件页签 | USN/MFT 全局反查未做 |
+| 文件占用 | 拖入文件/文件夹，列出占用进程 | ✅ 文件/文件夹选择器与路径输入、**窗口任意位置拖放文件或文件夹**；文件夹递归扫描（最多 512 个文件、8 层，按 64 个文件分批 Restart Manager 会话合并去重，**批失败二分隔离并把单文件失败计入未检查数**）；**用户态句柄扫描**：一次 `NtQuerySystemInformation(SystemExtendedHandleInformation)`，以探针文件句柄发现 File 对象类型索引过滤句柄，`PROCESS_DUP_HANDLE` 复制后用 `GetFinalPathNameByHandleW`（1024 栈缓冲 + 32K 动态长路径缓冲）及 `FILE_ID_INFO` 硬链接 FileId 匹配解析，补充 Restart Manager 未报告的共享打开、目录/后代/当前目录句柄与硬链接别名（保护进程跳过，2.5s/条目预算）；结果列出来源，FilesPage/MCP 返回未检查文件、跳过/拒绝句柄计数 | USN/MFT 全局反查未做（Argus 亦无 MFT 枚举） |
 | 托盘与监控 | 托盘 CPU 图标、菜单、桌面/任务栏常驻读数 | ✅ 动态 CPU 图标/tooltip/右键性能菜单；悬停 Bento 迷你趋势卡（CPU/内存/GPU/网络 sparkline + 磁盘）；可选桌面 Bento 趋势挂件；关闭到托盘/直接退出可选 | 已提供常驻读数；Mica/强调色见窗口外观 |
 | 全局热键 | `Ctrl+Alt+Esc` 显示/隐藏窗口 | ✅ Windows 全局显示/隐藏热键（`RegisterHotKey` + `MOD_NOREPEAT`，默认 `Ctrl+Alt+Esc`，注册失败回滚并提示）与双击快速呼出（低级键盘钩子，默认 Shift 按住连按两次 Space）；设置页可编辑任意 `Modifier+Key` 组合、支持启停、标准化显示并持久化到 `preferences.txt`；窗口内快捷键完整 | 默认热键仅 Windows 全局；其他平台窗口内快捷键可用 |
 | 替换系统任务管理器 | 响应 Ctrl+Shift+Esc、替换入口 | ✅ 设置页启用/恢复 Windows 任务管理器替换（IFEO `taskmgr.exe` Debugger，需管理员，冲突检测且仅清理自身写入值）；`--task-manager` 启动直接显示主窗 | 需管理员权限 |
@@ -38,7 +38,7 @@
 | 硬件传感器 | PawnIO 内核驱动扩展温度/功耗/风扇/SMART | 🟡 不加载内核驱动；用户态已有 CPU 温度（PDH Thermal Zone）、GPU 温度/功耗（WDDM/NVML/ADL2/IGCL 与 PDH）、CPU 动态频率与核显能耗计数；**新增磁盘健康只读探测**：NVMe SMART/Health log（`IOCTL_STORAGE_QUERY_PROPERTY`）与 ATA SMART READ DATA（`IOCTL_ATA_PASS_THROUGH` / `SMART_RCV_DRIVE_DATA` 回退），带后台线程 + 180ms 取消超时（`CancelSynchronousIo`），在硬件面板显示健康度/温度/通电小时/累计写入（控制器不支持时静默省略）；CPU 封装功耗、风扇未做 | 完整 SMART 需部分控制器/驱动支持；CPU 封装功耗与风扇需内核驱动或厂商接口 |
 | AI 访问 | 本机 MCP 只读查询（默认关闭） | ✅ **显式 `--mcp` 启动 stdio JSON-RPC 只读 MCP 服务**（默认关闭，不监听端口、不读取 UI 偏好、无修改工具）：`initialize`/`tools/list`/`tools/call`，工具 `list_processes`、`get_process`、`system_summary`、`get_hardware`、`list_services`、`list_startup`、`list_connections`、`find_file_holders`；按需实时采样/读取，设置页与 About 有说明 | 仅 stdio 显式启用，无网络监听、无写操作；桌宠 AI 阈值分析仍保留 |
 | 安装与分发 | 安装版/便携版、签名、ARM64 | 🟡 win-x64 NativeAOT 单文件约 18.3 MiB；Linux x64 tar.gz；macOS arm64/x64 `.app`（CI 构建）；`platforms` 的 Windows ARM64（`windows-11-arm`）预览构建作为 `Awam-win-arm64.exe` 随发布包提供；**Inno Setup 安装包 `Awam-Setup.exe`**（`installer/Awam.iss`，`platforms` 的 windows-x64 作业下载 Inno Setup 6.7.4 编译，当前用户安装到 `%LOCALAPPDATA%\Programs\Awam`、开始菜单/可选桌面快捷方式、卸载项）；`scripts/install.ps1` 提供无安装器安装/卸载，`scripts/sign-release.ps1` 提供 signtool 签名/校验钩子；更新包签名校验已内建 | 未配置 Authenticode 证书（发布包仍未签名）、macOS Developer ID 签名与公证未做；无非 x64 安装包 |
-| 性能测量 | 页面切换 28–52ms、冷启动 739ms（官方数据） | ✅ 自带 `scripts/verify.ps1` / `perf-gate.ps1`：Release 构建、全量测试、分配预算门禁（PDH ≤ 512 B、原生采样 ≤ 200 B/进程）、50 张无头截图、NativeAOT 实测；v0.20.8 稳态实测 PDH **~2.4 ms / 0 B**、原生 **~8.7 ms / 1.3 B/进程**（约 437 进程，`ProcessInfo`/设备数组 8 代快照环复用 + 慢速 PDH 传感器 1/4 降频） | 不直接比较不同机器的绝对耗时；Awam 以分配预算与可重复探针为门禁 |
+| 性能测量 | 页面切换 28–52ms、冷启动 739ms（官方数据） | ✅ 自带 `scripts/verify.ps1` / `perf-gate.ps1`：Release 构建、全量测试、分配预算门禁（PDH ≤ 32 B、原生采样 ≤ 96 B/进程、引擎/设备历史 ≤ 64 B/样本）、50 张无头截图、NativeAOT 实测；v0.20.9 稳态实测 PDH **~2.3–2.9 ms / 0 B**、原生 **~9–14 ms / 288 B/样本（约 0.6 B/进程，466 进程）**、引擎/设备历史 **0 B/样本**；`ProcessInfo`/设备数组 8 代池化、设备采样改值类型，慢速 PDH 传感器 1/4 降频 | 不直接比较不同机器的绝对耗时；Awam 以分配预算与可重复探针为门禁 |
 | UI 技术路线 | Rust + windows-rs + GPUI Kit | ✅ 纯 C# AwAUI 0.2.22 code-first + AwA.Arc Primitives 0.1.9 + NativeAOT | 自研轻量表格/曲线避免引入大型 UI 包 |
 
 ## 2. 界面与体验修复记录（v0.10–v0.13 历史）
@@ -163,3 +163,12 @@
 - **快照数组 8 代池化**：新增 `SnapshotArrayPool<T>`，对 `ProcessInfo[]`、`CpuPerCore`、`DiskDeviceSample[]`、`NetworkDeviceSample[]`、`GpuDeviceSample[]` 按“最近 8 个样本代”保留热数组（保证近期发布的 `MonitorSnapshot` 仍可安全读取），8 代之后按精确长度回收复用；空闲池上限 24 个数组（每长度最多 4 个）控制常驻内存。`WindowsSystemSampler` 将 `ParseProcesses` 从逐样本 `new ProcessInfo[]` 改为写入复用 scratch 后复制进池化数组；磁盘/网络/GPU 设备标签字符串与 GPU id 缓存一次，GPU 临时计算数组复用；PDH 温度/Energy Meter 拆入慢速查询，每 4 个核心采样刷新一次（中间保持上次值）。
 - **实测（`scripts/perf-gate.ps1`，v0.20.8）**：PDH **2.39 ms/样本，0 B/样本**（此前 2.84 ms）；原生采样 **8.71 ms/样本，568 B/样本**，437 进程 → **1.3 B/进程**（此前 13.85 ms / 66,982 B/样本 / 139.3 B/进程）；进程 `NtQuery` 仍是主要内核开销（约 5.6 ms），窗口枚举/解析循环仅约 0.24 ms。性能门禁预算保持 PDH 12 ms/512 B、原生 60 ms/200 B。
 - **回归测试**：新增 `V0208FeatureTests` 3 项：池保留最近 8 代并在第 9 代复用、不同长度不串用；Windows 稳态采样分配低于 40 KB/样本门槛并保持进程列表自洽。总测试数 258。
+
+### 3.12 v0.20.9 采样稳态分配、UI 派生缓存与文件占用/磁盘健康加固
+
+- **采样与引擎稳态分配**：`DiskDeviceSample`/`NetworkDeviceSample`/`GpuDeviceSample` 改为 `readonly record struct`（省去每样本每设备对象分配）；`MonitorEngine.SampleOnce` 去掉 `snapshot with { Sequence = ... }` 整对象克隆（改为直接写回 `Sequence`）；`DeviceHistoryStore` 按类型拆分字典，追加样本不再拼接 `disk:`/`net:`/`gpu:` 键字符串。`Awam.Bench profile` 新增探针：空采样器下 `MonitorEngine.SampleOnce` **0 B/样本**、`DeviceHistoryStore.Append`（演示设备数组）**0 B/样本**。
+- **性能门禁收紧**：`scripts/perf-gate.ps1` 默认预算从 PDH 512 B / 原生 200 B/进程、无引擎探针，收紧为 PDH **32 B**、原生 **96 B/进程**、引擎与设备历史各 **64 B/样本**，并解析新增探针行。实测 PDH **2.33–2.93 ms / 0 B**；原生稳态 **288 B/样本、466 进程 → 0.6 B/进程**（负载波动时 8.85–14.42 ms/样本）；若 5 个测量帧中进程数发生变化，`ProcessInfo[]` 新长度池化数组会带来一次性约 65 KB 分配，摊薄约 28 B/进程（仍低于 96 B 门禁）。
+- **UI 热路径**：`SettingsPage` 将依赖 `Snapshot.Value` 的采样/历史统计 8 行 KV 拆为独立 `SettingsSamplingStatsView` 子组件，1 Hz 快照只重建该小块，不再每秒重建主题卡、滑块、热键与 7 语言 chips；`ProcessPage` 缓存 `ProcessViewLogic.BuildRows/BuildFavoriteRows` 派生行模型与缺失关注项，以 `Snapshot` 引用、模式、查询、排序列/方向、关注版本与折叠状态校验失效，选中/列宽拖动/右键刷新时复用，不跨代持有池化数组。
+- **文件占用补齐**：Restart Manager 批扫描失败改为递归二分隔离，单文件失败计入 `UncheckedFiles` 而不拖垮整次查询（会话启动失败仍作为全局错误）；句柄扫描新增 `GetFileInformationByHandleEx(FileIdInfo)` 按卷序列号 + 128 位 FileId 匹配硬链接别名，`GetFinalPathNameByHandleW` 使用 1024 字符栈缓冲并在超长时按需扩容到最多 32768 字符；统计未检查文件、跳过句柄、拒绝访问（`UncheckedFiles`/`HandleScanSkipped`/`HandleScanDenied`）并接入 FilesPage 提示与 MCP `find_file_holders` JSON。
+- **磁盘健康探测加固**：修复 `StorageHealthProbe.TryProbeDisk` 中超时路径提前 Dispose `ManualResetEventSlim` 与后台线程 `Set()` 的竞态（仅在 worker 完成并 Join 后释放，超时留给 GC）；虚拟总线（bus 14/15）跳过无意义的 SMART 探测；NVMe 温度原始 Kelvin 越界（0 或超出 273–423）返回 `null` 而不 clamp 成 0°C，`percentageUsed` 显式 clamp 0–100；ATA 解析容忍截断载荷并只读取完整属性条目，ATA PASS_THROUGH 校验完整返回长度，NVMe 偏移校验避免整数溢出。确认传统 ATA `SENDCMDOUTPARAMS.bBuffer` 偏移仍为 16（`ntdddisk.h`），未误改既有布局。
+- **验证（v0.20.9）**：Release/Debug 各 **276/276 测试通过**（新增 `V0209CorePerformanceTests`、`V0209UiOptimizationTests`、`V0209FileLockTests`、`V0209StorageHealthTests` 共 18 项）；Release/Debug 构建 0 警告 0 错误；`scripts/verify.ps1` 通过，`perf-gate.ps1` PASSED（PDH 2.33 ms/0 B，原生 14.42 ms/0.6 B/进程、466 进程，引擎与设备历史 0 B/样本）；50 张无头截图全部 0 warning/0 error（新增 FilesPage 诊断计数文案覆盖 7 语言）。NativeAOT 自测 `Awam.exe` 20,083,712 B（较 v0.20.8 +18,432 B），`Awam.PerfProbe` 可见窗口 A/B 启动/运行正常（3 对 15s：软件渲染 demo 稳态无崩溃，帧耗时受共享环境软件光栅化波动主导，Build P95 0.67→0.72 ms 属噪声级，UI 缓存正确性由事件测试覆盖）。
