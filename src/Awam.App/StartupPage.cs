@@ -20,6 +20,7 @@ public sealed partial class StartupPage : Component
     protected override void OnMount()
     {
         base.OnMount();
+        if (TryUse<AwamStore>(out var store)) store.FindDataTable("startup")?.ResetScroll();
         _ = LoadAsync();
     }
 
@@ -106,140 +107,13 @@ public sealed partial class StartupPage : Component
                 new("actions", Loc.T("操作"), 86, 74, 200, AlignRight: true),
             };
             var tableState = store.GetDataTable("startup", () => DataTableLayout.Create(columns));
-            var rows = new List<DataTableRow>(items.Length);
-            foreach (var entry in items)
-            {
-                var sub = new NodeList();
-                if (!string.IsNullOrWhiteSpace(entry.Publisher))
-                    sub.Add(new Text(entry.Publisher));
-                if (!string.IsNullOrWhiteSpace(entry.EntryName))
-                {
-                    if (sub.Count > 0) sub.Add(new Text(" · "));
-                    sub.Add(new Text(entry.EntryName));
-                }
-                if (entry.HasMissingTarget)
-                {
-                    if (sub.Count > 0) sub.Add(new Text(" · "));
-                    sub.Add(new Text(Loc.T("目标不存在")) { Class = (ClassValue)"startup-missing" });
-                }
-                string iconPath = !string.IsNullOrWhiteSpace(entry.IconPath) ? entry.IconPath : entry.TargetPath;
-                string fallback = !string.IsNullOrWhiteSpace(entry.TargetPath) ? Path.GetFileName(entry.TargetPath) : entry.Name;
-                var nameBox = new Div
-                {
-                    Class = (ClassValue)"startup-name",
-                    Children =
-                    [
-                        ProcessIcons.IconForPath(iconPath, fallback, 22, 12),
-                        new Div
-                        {
-                            Class = (ClassValue)"startup-name-text",
-                            Children =
-                            [
-                                new Text(entry.Name) { Class = (ClassValue)"startup-name-main" },
-                                new Div { Class = (ClassValue)"startup-name-sub", Children = sub },
-                            ],
-                        },
-                    ],
-                };
-                nameBox.Attributes["title"] = string.IsNullOrWhiteSpace(entry.TargetPath) ? entry.Command : entry.TargetPath;
-
-                string locationTitle = entry.IsScheduledTask
-                    ? entry.EntryName
-                    : entry.IsPackaged
-                    ? (entry.PackageFullName + "\\" + entry.TaskId)
-                    : !string.IsNullOrWhiteSpace(entry.FilePath)
-                        ? entry.FilePath
-                        : (entry.Hive == Microsoft.Win32.RegistryHive.CurrentUser ? "HKCU\\" : "HKLM\\") + (string.IsNullOrEmpty(entry.RunSubKey) ? entry.Location : entry.RunSubKey);
-                var locationBox = new Div
-                {
-                    Class = (ClassValue)"tcell sub",
-                    Children = [new Text(entry.Location)],
-                };
-                locationBox.Attributes["title"] = locationTitle;
-
-                Node stateBox;
-                if (OperatingSystem.IsMacOS())
-                {
-                    stateBox = new Div { Class = (ClassValue)"tcell vcenter startup-state", Children = [new Text("—") { Class = (ClassValue)"card-sub" }] };
-                }
-                else
-                {
-                    bool configurable = entry.UserConfigurable;
-                    string checkId = entry.IsPackaged ? "startup-check-" + entry.Kind + "-" + entry.TaskId : "startup-check-" + entry.Kind + "-" + entry.EntryName;
-                    var checkChildren = new NodeList
-                    {
-                        new Text(entry.Enabled ? Loc.T("已启用") : Loc.T("已禁用")),
-                    };
-                    if (entry.IsPackaged && !entry.UserConfigurable)
-                        checkChildren.Add(new Text(Loc.T(" · 由应用管理")) { Class = (ClassValue)"startup-state-note" });
-                    var checkbox = new AwAUI.Controls.CheckBox
-                    {
-                        IsChecked = entry.Enabled,
-                        IsCheckedChanged = value =>
-                        {
-                            if (!configurable || !value.HasValue || value.Value == entry.Enabled) return;
-                            store.RequestStartupToggle(entry, value.Value);
-                        },
-                        Disabled = !configurable,
-                        Children = checkChildren,
-                    };
-                    var checkWrap = new Div
-                    {
-                        Id = checkId,
-                        Class = (ClassValue)"startup-check",
-                        Children = [checkbox],
-                    };
-                    stateBox = new Div
-                    {
-                        Class = (ClassValue)"tcell vcenter startup-state",
-                        Children = [checkWrap],
-                    };
-                }
-
-                Node actions;
-                if (OperatingSystem.IsMacOS())
-                {
-                    actions = new Div { Class = (ClassValue)"tcell actions", Children = [new Text(Loc.T("只读")) { Class = (ClassValue)"card-sub" }] };
-                }
-                else if (entry.IsPackaged)
-                {
-                    actions = new Div { Class = (ClassValue)"tcell actions", Children = [new Text(entry.UserConfigurable ? "—" : Loc.T("由应用管理")) { Class = (ClassValue)"card-sub" }] };
-                }
-                else
-                {
-                    actions = new Div
-                    {
-                        Class = (ClassValue)"tcell actions",
-                        Children =
-                        [
-                            Ui.Button("startup-delete-" + entry.Kind + "-" + entry.EntryName, Loc.T("删除"), _ => store.RequestStartupDelete(entry), "btn sm danger"),
-                        ],
-                    };
-                }
-
-                var cells = new Dictionary<string, Node?>
-                {
-                    ["name"] = new Div { Class = (ClassValue)"tcell", Children = [nameBox] },
-                    ["command"] = new Div { Class = (ClassValue)"tcell mono", Children = [new Text(entry.Command)] },
-                    ["location"] = locationBox,
-                    ["state"] = stateBox,
-                    ["actions"] = actions,
-                };
-                var rowEntry = entry;
-                rows.Add(new DataTableRow(
-                    $"{entry.Kind}-{entry.Hive}-{entry.PackageFamily}-{entry.EntryName}",
-                    cells,
-                    OnPointerDown: e =>
-                    {
-                        if (e.Button == PointerButtons.Right)
-                        {
-                            e.PreventDefault();
-                            store.OpenStartupContextMenu(rowEntry, e.Position.X, e.Position.Y);
-                        }
-                    },
-                    DomId: "startup-row-" + entry.Kind + "-" + (entry.IsPackaged ? entry.TaskId : entry.EntryName)));
-            }
-            body = DataTableWidget.Build(store, tableState, columns, rows);
+            body = DataTableWidget.Build(
+                store,
+                tableState,
+                columns,
+                items.Length,
+                i => BuildRow(store, items[i]),
+                requestAfterLayout: action => Root?.RequestAfterLayout(action));
         }
 
         return new Div
@@ -260,6 +134,138 @@ public sealed partial class StartupPage : Component
                 },
             ],
         };
+    }
+
+    static DataTableRow BuildRow(AwamStore store, StartupItem entry)
+    {
+        var sub = new NodeList();
+        if (!string.IsNullOrWhiteSpace(entry.Publisher))
+            sub.Add(new Text(entry.Publisher));
+        if (!string.IsNullOrWhiteSpace(entry.EntryName))
+        {
+            if (sub.Count > 0) sub.Add(new Text(" · "));
+            sub.Add(new Text(entry.EntryName));
+        }
+        if (entry.HasMissingTarget)
+        {
+            if (sub.Count > 0) sub.Add(new Text(" · "));
+            sub.Add(new Text(Loc.T("目标不存在")) { Class = (ClassValue)"startup-missing" });
+        }
+        string iconPath = !string.IsNullOrWhiteSpace(entry.IconPath) ? entry.IconPath : entry.TargetPath;
+        string fallback = !string.IsNullOrWhiteSpace(entry.TargetPath) ? Path.GetFileName(entry.TargetPath) : entry.Name;
+        var nameBox = new Div
+        {
+            Class = (ClassValue)"startup-name",
+            Children =
+            [
+                ProcessIcons.IconForPath(iconPath, fallback, 22, 12),
+                new Div
+                {
+                    Class = (ClassValue)"startup-name-text",
+                    Children =
+                    [
+                        new Text(entry.Name) { Class = (ClassValue)"startup-name-main" },
+                        new Div { Class = (ClassValue)"startup-name-sub", Children = sub },
+                    ],
+                },
+            ],
+        };
+        nameBox.Attributes["title"] = string.IsNullOrWhiteSpace(entry.TargetPath) ? entry.Command : entry.TargetPath;
+
+        string locationTitle = entry.IsScheduledTask
+            ? entry.EntryName
+            : entry.IsPackaged
+            ? (entry.PackageFullName + "\\" + entry.TaskId)
+            : !string.IsNullOrWhiteSpace(entry.FilePath)
+                ? entry.FilePath
+                : (entry.Hive == Microsoft.Win32.RegistryHive.CurrentUser ? "HKCU\\" : "HKLM\\") + (string.IsNullOrEmpty(entry.RunSubKey) ? entry.Location : entry.RunSubKey);
+        var locationBox = new Div
+        {
+            Class = (ClassValue)"tcell sub",
+            Children = [new Text(entry.Location)],
+        };
+        locationBox.Attributes["title"] = locationTitle;
+
+        Node stateBox;
+        if (OperatingSystem.IsMacOS())
+        {
+            stateBox = new Div { Class = (ClassValue)"tcell vcenter startup-state", Children = [new Text("—") { Class = (ClassValue)"card-sub" }] };
+        }
+        else
+        {
+            bool configurable = entry.UserConfigurable;
+            string checkId = entry.IsPackaged ? "startup-check-" + entry.Kind + "-" + entry.TaskId : "startup-check-" + entry.Kind + "-" + entry.EntryName;
+            var checkChildren = new NodeList
+            {
+                new Text(entry.Enabled ? Loc.T("已启用") : Loc.T("已禁用")),
+            };
+            if (entry.IsPackaged && !entry.UserConfigurable)
+                checkChildren.Add(new Text(Loc.T(" · 由应用管理")) { Class = (ClassValue)"startup-state-note" });
+            var checkbox = new AwAUI.Controls.CheckBox
+            {
+                IsChecked = entry.Enabled,
+                IsCheckedChanged = value =>
+                {
+                    if (!configurable || !value.HasValue || value.Value == entry.Enabled) return;
+                    store.RequestStartupToggle(entry, value.Value);
+                },
+                Disabled = !configurable,
+                Children = checkChildren,
+            };
+            var checkWrap = new Div
+            {
+                Id = checkId,
+                Class = (ClassValue)"startup-check",
+                Children = [checkbox],
+            };
+            stateBox = new Div
+            {
+                Class = (ClassValue)"tcell vcenter startup-state",
+                Children = [checkWrap],
+            };
+        }
+
+        Node actions;
+        if (OperatingSystem.IsMacOS())
+        {
+            actions = new Div { Class = (ClassValue)"tcell actions", Children = [new Text(Loc.T("只读")) { Class = (ClassValue)"card-sub" }] };
+        }
+        else if (entry.IsPackaged)
+        {
+            actions = new Div { Class = (ClassValue)"tcell actions", Children = [new Text(entry.UserConfigurable ? "—" : Loc.T("由应用管理")) { Class = (ClassValue)"card-sub" }] };
+        }
+        else
+        {
+            actions = new Div
+            {
+                Class = (ClassValue)"tcell actions",
+                Children =
+                [
+                    Ui.Button("startup-delete-" + entry.Kind + "-" + entry.EntryName, Loc.T("删除"), _ => store.RequestStartupDelete(entry), "btn sm danger"),
+                ],
+            };
+        }
+
+        var cells = new Dictionary<string, Node?>
+        {
+            ["name"] = new Div { Class = (ClassValue)"tcell", Children = [nameBox] },
+            ["command"] = new Div { Class = (ClassValue)"tcell mono", Children = [new Text(entry.Command)] },
+            ["location"] = locationBox,
+            ["state"] = stateBox,
+            ["actions"] = actions,
+        };
+        return new DataTableRow(
+            $"{entry.Kind}-{entry.Hive}-{entry.PackageFamily}-{entry.EntryName}",
+            cells,
+            OnPointerDown: e =>
+            {
+                if (e.Button == PointerButtons.Right)
+                {
+                    e.PreventDefault();
+                    store.OpenStartupContextMenu(entry, e.Position.X, e.Position.Y);
+                }
+            },
+            DomId: "startup-row-" + entry.Kind + "-" + (entry.IsPackaged ? entry.TaskId : entry.EntryName));
     }
 
     static Div Empty(string title, string text) => new()

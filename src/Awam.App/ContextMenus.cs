@@ -116,7 +116,10 @@ public sealed partial class ContextMenuOverlay : Component
                     () => { store.RequestKill(row.Process, true); store.CloseRowContextMenu(); },
                     danger: true, disabled: ProcessActions.IsProtected(row.Process.Pid)));
             }
-            bool ecoSupported = !ProcessActions.IsProtected(row.Process.Pid);
+            bool processProtected = ProcessActions.IsProtected(row.Process.Pid);
+            bool suspensionSupported = ProcessActions.IsSuspensionSupported;
+            bool suspendDisabled = !suspensionSupported || processProtected;
+            bool ecoSupported = !processProtected;
             bool ecoEnabled = false;
             if (ecoSupported)
             {
@@ -142,6 +145,17 @@ public sealed partial class ContextMenuOverlay : Component
                     () => { store.RequestRestartExplorer(); store.CloseRowContextMenu(); },
                     hint: Loc.T("任务栏将短暂消失")));
             }
+            // Suspend/resume go after the existing action tiles so legacy grid positions (e.g. kill-all next to eco) stay stable.
+            actions.Add(Item("ctx-suspend",
+                suspensionSupported ? Loc.T("暂停进程") : Loc.T("暂停进程（当前系统不支持）"),
+                UiIcons.Pause,
+                () => { store.RequestSuspend(row.Process.Pid, true, row.Title); store.CloseRowContextMenu(); },
+                disabled: suspendDisabled));
+            actions.Add(Item("ctx-resume",
+                suspensionSupported ? Loc.T("恢复进程") : Loc.T("恢复进程（当前系统不支持）"),
+                UiIcons.Play,
+                () => { store.RequestSuspend(row.Process.Pid, false, row.Title); store.CloseRowContextMenu(); },
+                disabled: suspendDisabled));
 
             var priorityNodes = new NodeList
             {
@@ -203,6 +217,25 @@ public sealed partial class ContextMenuOverlay : Component
                     Grid(columns < 2 ? 1 : (rulePriorityOpen ? 3 : 2), ruleNodes, compact: rulePriorityOpen),
                 ]));
             }
+
+            bool windowDisabled = !OperatingSystem.IsWindows() || processProtected;
+            Node WindowItem(string id, string label, AwAUI.Svg.SvgDocument icon, ProcessWindowAction action, bool danger = false) =>
+                Item(id, label, icon,
+                    () =>
+                    {
+                        store.RequestWindowAction(row.Process.Pid, action, row.Process.CreateTime100ns, row.Title);
+                        store.CloseRowContextMenu();
+                    },
+                    danger: danger, disabled: windowDisabled);
+            items.Add(Card(Loc.T("窗口操作"), [
+                Grid(columns, [
+                    WindowItem("ctx-window-front", Loc.T("置于前台"), UiIcons.AppWindow, ProcessWindowAction.BringToFront),
+                    WindowItem("ctx-window-restore", Loc.T("还原窗口"), UiIcons.Restore, ProcessWindowAction.Restore),
+                    WindowItem("ctx-window-minimize", Loc.T("最小化窗口"), UiIcons.Minus, ProcessWindowAction.Minimize),
+                    WindowItem("ctx-window-maximize", Loc.T("最大化窗口"), UiIcons.Maximize, ProcessWindowAction.Maximize),
+                    WindowItem("ctx-window-close", Loc.T("关闭窗口"), UiIcons.Close, ProcessWindowAction.Close, danger: true),
+                ]),
+            ]));
 
             string? path = ProcessActions.TryGetPath(row.Process.Pid);
             items.Add(Card(Loc.T("复制与位置"), [
@@ -292,7 +325,7 @@ public sealed partial class ContextMenuOverlay : Component
         if (hasChildren) totalRows += 1; // collapse/expand
         if (!isGroup)
         {
-            int actions = 2; // eco + favorite
+            int actions = 4; // eco + favorite + suspend + resume
             if (OperatingSystem.IsWindows() && ProcessActions.IsExplorerImage(row.Process.Name)) actions++;
             if (hasChildren) actions++;
             if (!row.IsApplicationRoot || row.MemberCount <= 1) actions += 2;
@@ -307,8 +340,9 @@ public sealed partial class ContextMenuOverlay : Component
                 totalRows += (ruleCount + ruleCols - 1) / ruleCols;
             }
             totalRows += (5 + columns - 1) / columns;
+            totalRows += (5 + columns - 1) / columns; // window actions
         }
-        int cards = isGroup ? (hasChildren ? 1 : 0) : 3 + (OperatingSystem.IsWindows() ? 1 : 0);
+        int cards = isGroup ? (hasChildren ? 1 : 0) : 4 + (OperatingSystem.IsWindows() ? 1 : 0);
         if (hasChildren) cards += isGroup ? 0 : 1;
         else if (isGroup) cards = 0;
         // Only count view card for non-group (group already counted via collapse).

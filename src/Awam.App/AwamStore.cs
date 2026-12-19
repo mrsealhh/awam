@@ -550,6 +550,8 @@ public sealed class AwamStore : IDisposable
     public State<bool> RunTaskAsAdmin { get; } = new(false);
     public State<RunTaskIdentity> SelectedRunTaskIdentity { get; } = new(RunTaskIdentity.Standard);
     public State<bool> RunTaskBusy { get; } = new(false);
+    public State<bool> ShortcutHelpOpen { get; } = new(false);
+    public State<bool> OnboardingOpen { get; } = new(false);
     public Ref<Element> RunTaskInputRef { get; } = new();
     public State<bool> ServiceRecoveryMenuOpen { get; } = new(false);
     public State<bool> ServiceRecoveryDialogOpen { get; } = new(false);
@@ -656,7 +658,7 @@ public sealed class AwamStore : IDisposable
     public State<int> ServiceReloadVersion { get; } = new(0);
     public State<int> StartupReloadVersion { get; } = new(0);
     public State<string> SelectedServiceName { get; } = new(string.Empty);
-    public const string AppVersion = "0.21.0";
+    public const string AppVersion = "0.22.0";
     public State<bool> IsMaximized { get; } = new(false);
     public State<bool> IsTopmost { get; } = new(false);
 
@@ -971,6 +973,8 @@ public sealed class AwamStore : IDisposable
             TableLayout.Value = restoredProcessLayout;
             LayoutVersion.Value = LayoutVersion.Peek() + 1;
         }
+        OnboardingOpen.Value = !preferences.OnboardingSeen;
+        ShortcutHelpOpen.Value = false;
         ApplyMicaBackdrop();
         ApplyGlobalHotkeys();
     }
@@ -2547,6 +2551,68 @@ public sealed class AwamStore : IDisposable
 
     public void FocusSearch() => SearchInputRef.Current?.Focus();
 
+    public void ToggleShortcutHelp() => ShortcutHelpOpen.Value = !ShortcutHelpOpen.Peek();
+
+    public void CloseShortcutHelp()
+    {
+        if (ShortcutHelpOpen.Peek()) ShortcutHelpOpen.Value = false;
+    }
+
+    /// <summary>Marks the first-run onboarding card as seen (also used by "skip" and Escape) and persists it.</summary>
+    public void DismissOnboarding()
+    {
+        if (OnboardingOpen.Peek()) OnboardingOpen.Value = false;
+        if (_preferences is not null && !_preferences.OnboardingSeen)
+        {
+            _preferences.OnboardingSeen = true;
+            SavePreferences();
+        }
+    }
+
+    /// <summary>Selects every process currently represented by a non-group row on the Processes or Favorites page.</summary>
+    public void SelectAllVisibleProcesses()
+    {
+        if (_disposed) return;
+        var page = Page.Peek();
+        if (page is not (AwamPage.Processes or AwamPage.Favorites)) return;
+        var snap = Snapshot.Peek();
+        List<ProcessRow> rows = page == AwamPage.Favorites
+            ? ProcessViewLogic.BuildFavoriteRows(snap, Favorites, SortColumn.Peek(), SortDescending.Peek(),
+                key => !IsFavoriteGroupExpanded(key), GetLeak)
+            : ProcessViewLogic.BuildRows(snap, ViewMode.Peek(), Query.Peek(), SortColumn.Peek(), SortDescending.Peek(),
+                IsCollapsed, GetLeak);
+        var pids = new HashSet<int>();
+        int firstPid = 0;
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            if (row.IsGroup) continue;
+            int pid = row.Process.Pid;
+            if (pid == 0) continue;
+            if (pids.Add(pid) && firstPid == 0) firstPid = pid;
+        }
+        Reactive.Batch(() =>
+        {
+            _selectedPids.Clear();
+            foreach (int pid in pids) _selectedPids.Add(pid);
+            _selectionAnchorPid = firstPid;
+            SelectedPid.Value = firstPid;
+            ResetDetailInspection();
+            SelectionVersion.Value = SelectionVersion.Peek() + 1;
+        });
+    }
+
+    bool RequestKillForSelectionShortcut()
+    {
+        if (_selectedPids.Count > 1) { RequestKillSelected(); return true; }
+        if (SelectedPid.Peek() is int pid && pid != 0 && Snapshot.Peek().FindProcess(pid) is { } proc)
+        {
+            RequestKill(proc, false);
+            return true;
+        }
+        return false;
+    }
+
     /// <summary>
     /// Process-level keyboard shortcuts (active while the Awam window has focus). Global Ctrl+Alt+Esc and
     /// Shift+Space+Space are registered separately on Windows. Returns true when the key was consumed.
@@ -2555,14 +2621,21 @@ public sealed class AwamStore : IDisposable
     {
         bool ctrl = (e.Modifiers & KeyModifiers.Control) != 0;
         bool shift = (e.Modifiers & KeyModifiers.Shift) != 0;
+        bool alt = (e.Modifiers & KeyModifiers.Alt) != 0;
         string key = e.Key;
         if (string.IsNullOrEmpty(key)) return false;
         bool editing = e.Target is InputElement ||
             string.Equals(e.Target?.Tag, "input", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(e.Target?.Tag, "textarea", StringComparison.OrdinalIgnoreCase);
 
+        if (key.Equals("F1", StringComparison.OrdinalIgnoreCase))
+        {
+            ToggleShortcutHelp();
+            return true;
+        }
         if (key.Equals("Escape", StringComparison.OrdinalIgnoreCase))
         {
+            if (ShortcutHelpOpen.Peek()) { CloseShortcutHelp(); return true; }
             if (ServiceRecoveryDialogOpen.Peek()) { CloseServiceRecoveryDialog(); return true; }
             if (RunTaskOpen.Peek()) { CloseRunTaskDialog(); return true; }
             if (PluginAnalysisOpen.Peek()) { ClosePluginAnalysis(); return true; }
@@ -2573,10 +2646,12 @@ public sealed class AwamStore : IDisposable
             if (ConnectionContextMenu.Peek() is not null) { CloseConnectionContextMenu(); return true; }
             if (ContextMenu.Peek() is not null) { CloseRowContextMenu(); return true; }
             if (Pending.Peek() is not null) { DismissPending(); return true; }
+            if (OnboardingOpen.Peek()) { DismissOnboarding(); return true; }
             if (!editing && _selectedPids.Count > 1) { ClearSelection(); return true; }
             return false;
         }
         // Modal surfaces block page/navigation shortcuts; Escape is handled above.
+        if (ShortcutHelpOpen.Peek()) return false;
         if (ServiceRecoveryDialogOpen.Peek()) return false;
         if (RunTaskOpen.Peek()) return false;
         if (Pending.Peek() is not null) return false;
@@ -2585,13 +2660,12 @@ public sealed class AwamStore : IDisposable
         if (key.Equals("Delete", StringComparison.OrdinalIgnoreCase))
         {
             if (editing) return false;
-            if (_selectedPids.Count > 1) { RequestKillSelected(); return true; }
-            if (SelectedPid.Peek() is int pid && pid != 0 && Snapshot.Peek().FindProcess(pid) is { } proc)
-            {
-                RequestKill(proc, false);
-                return true;
-            }
-            return false;
+            return RequestKillForSelectionShortcut();
+        }
+        if (alt && !ctrl && key.Equals("e", StringComparison.OrdinalIgnoreCase))
+        {
+            if (editing) return false;
+            return RequestKillForSelectionShortcut();
         }
         if (key.Equals("F5", StringComparison.OrdinalIgnoreCase))
         {
@@ -2599,6 +2673,14 @@ public sealed class AwamStore : IDisposable
             return true;
         }
         if (!ctrl) return false;
+        if (key.Equals("a", StringComparison.OrdinalIgnoreCase))
+        {
+            if (editing) return false;
+            var current = Page.Peek();
+            if (current is not (AwamPage.Processes or AwamPage.Favorites)) return false;
+            SelectAllVisibleProcesses();
+            return true;
+        }
         if (key.Equals("f", StringComparison.OrdinalIgnoreCase))
         {
             FocusSearch();
@@ -3086,6 +3168,155 @@ public sealed class AwamStore : IDisposable
                 Notify(error, NoticeKind.Error);
             }
         });
+    }
+
+    /// <summary>Requests suspending or resuming a process (Windows only) after protected/demo checks.</summary>
+    public void RequestSuspend(int pid, bool suspend, string? name = null)
+    {
+        if (_disposed) return;
+        var proc = Snapshot.Peek().FindProcess(pid);
+        string label = string.IsNullOrWhiteSpace(name) ? proc?.FriendlyName ?? $"PID {pid}" : name!;
+        if (!ProcessActions.IsSuspensionSupported || !OperatingSystem.IsWindows())
+        {
+            Notify(Loc.T("当前系统不支持暂停或恢复进程。"), NoticeKind.Error);
+            return;
+        }
+        if (ProcessActions.IsProtected(pid))
+        {
+            Notify(suspend
+                ? Loc.F("{0} (PID {1}) 是受保护的系统或当前进程，不能暂停。", label, pid)
+                : Loc.F("{0} (PID {1}) 是受保护的系统或当前进程，不能恢复。", label, pid), NoticeKind.Error);
+            return;
+        }
+        if (IsDemo.Peek())
+        {
+            Notify(Loc.T("演示数据不会操作系统进程。"), NoticeKind.Info);
+            return;
+        }
+        long createTime = proc?.CreateTime100ns ?? 0;
+        _ = SuspendProcessAsync(pid, suspend, createTime, label);
+    }
+
+    async Task SuspendProcessAsync(int pid, bool suspend, long createTime, string label)
+    {
+        string? error;
+        try
+        {
+            error = await Task.Run(() => ProcessActions.SetSuspended(pid, suspend, createTime)).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        if (error is null)
+        {
+            Notify(suspend
+                ? Loc.F("已暂停 {0} (PID {1})。", label, pid)
+                : Loc.F("已恢复 {0} (PID {1})。", label, pid), NoticeKind.Success);
+            RefreshAfterAction();
+        }
+        else
+        {
+            try { ErrorLog.Record("process", $"Failed to {(suspend ? "suspend" : "resume")} process PID {pid}: {error}"); } catch { }
+            Notify(suspend
+                ? Loc.F("{0} (PID {1}) 暂停失败：{2}", label, pid, error)
+                : Loc.F("{0} (PID {1}) 恢复失败：{2}", label, pid, error), NoticeKind.Error);
+        }
+    }
+
+    /// <summary>Requests a window action (bring to front/restore/minimize/maximize/close) for a process main window.</summary>
+    public void RequestWindowAction(int pid, ProcessWindowAction action, long createTime, string? name)
+    {
+        if (_disposed) return;
+        var proc = Snapshot.Peek().FindProcess(pid);
+        string label = string.IsNullOrWhiteSpace(name) ? proc?.FriendlyName ?? $"PID {pid}" : name!;
+        if (!OperatingSystem.IsWindows())
+        {
+            Notify(Loc.T("仅 Windows 支持窗口操作。"), NoticeKind.Error);
+            return;
+        }
+        if (ProcessActions.IsProtected(pid))
+        {
+            Notify(Loc.T("该进程受保护，不能执行窗口操作。"), NoticeKind.Error);
+            return;
+        }
+        if (IsDemo.Peek())
+        {
+            Notify(Loc.T("演示数据不会操作系统进程。"), NoticeKind.Info);
+            return;
+        }
+        _ = WindowActionAsync(pid, action, createTime, label);
+    }
+
+    async Task WindowActionAsync(int pid, ProcessWindowAction action, long createTime, string label)
+    {
+        string? error;
+        try
+        {
+            error = await Task.Run(() => ProcessActions.ApplyWindowAction(pid, action, createTime)).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        if (error is null)
+        {
+            Notify(Loc.F("已对 {0} (PID {1}) 执行窗口操作：{2}。", label, pid, WindowActionLabel(action)), NoticeKind.Success);
+            RefreshAfterAction();
+        }
+        else
+        {
+            try { ErrorLog.Record("process", $"Window action {action} failed for process PID {pid}: {error}"); } catch { }
+            Notify(Loc.F("{0} (PID {1}) 窗口操作失败：{2}", label, pid, error), NoticeKind.Error);
+        }
+    }
+
+    static string WindowActionLabel(ProcessWindowAction action) => action switch
+    {
+        ProcessWindowAction.BringToFront => Loc.T("置于前台"),
+        ProcessWindowAction.Restore => Loc.T("还原窗口"),
+        ProcessWindowAction.Minimize => Loc.T("最小化窗口"),
+        ProcessWindowAction.Maximize => Loc.T("最大化窗口"),
+        ProcessWindowAction.Close => Loc.T("关闭窗口"),
+        _ => action.ToString(),
+    };
+
+    /// <summary>Selects the process owning the current foreground window and navigates to the Processes page.</summary>
+    public void LocateForegroundWindow()
+    {
+        if (_disposed) return;
+        if (!OperatingSystem.IsWindows())
+        {
+            Notify(Loc.T("当前系统不支持定位前台窗口。"), NoticeKind.Info);
+            return;
+        }
+        if (!ProcessActions.TryGetForegroundWindowOwner(out int pid, out string? title) || pid <= 0)
+        {
+            Notify(Loc.T("未找到可定位的前台窗口。"), NoticeKind.Info);
+            return;
+        }
+        var proc = Snapshot.Peek().FindProcess(pid);
+        Reactive.Batch(() =>
+        {
+            _selectedPids.Clear();
+            _selectedPids.Add(pid);
+            _selectionAnchorPid = pid;
+            SelectedPid.Value = pid;
+            ResetDetailInspection();
+            SelectionVersion.Value = SelectionVersion.Peek() + 1;
+        });
+        Navigate(AwamPage.Processes);
+        if (proc is { } found)
+        {
+            Notify(Loc.F("已定位前台窗口：{0} (PID {1})。", found.FriendlyName, pid), NoticeKind.Success);
+            return;
+        }
+        string windowTitle = (title ?? string.Empty).Trim();
+        if (windowTitle.Length > 80) windowTitle = windowTitle[..80];
+        if (windowTitle.Length > 0)
+            Notify(Loc.F("已定位前台窗口「{0}」(PID {1})。", windowTitle, pid), NoticeKind.Success);
+        else
+            Notify(Loc.F("已定位前台窗口进程 (PID {0})。", pid), NoticeKind.Success);
     }
 
     public void ResetUiDefaults()

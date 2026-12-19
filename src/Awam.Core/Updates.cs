@@ -55,6 +55,13 @@ public sealed class UserPreferences
     public bool GlobalHotkeyQuickOpenEnabled { get; set; } = true;
     public string GlobalHotkeyShowHide { get; set; } = "Ctrl+Alt+Esc";
     public string GlobalHotkeyQuickOpen { get; set; } = "Shift+Space";
+    /// <summary>True when the preferences file did not exist when <see cref="Load"/> ran (fresh profile).</summary>
+    public bool IsFirstRun { get; private set; }
+    /// <summary>
+    /// Whether the non-blocking first-run onboarding card has been completed or skipped. Legacy preference
+    /// files written before this field existed are treated as already seen so upgrades are not interrupted.
+    /// </summary>
+    public bool OnboardingSeen { get; set; }
     public List<ProcessRule> Rules { get; } = new();
     /// <summary>Normalized executable image keys (e.g. <c>chrome.exe</c>) watched on the My Favorites page.</summary>
     public List<string> Favorites { get; } = new();
@@ -75,12 +82,14 @@ public sealed class UserPreferences
     public static UserPreferences Load(string? path = null)
     {
         path ??= DefaultPath();
-        var prefs = new UserPreferences(path);
+        bool fileExists = File.Exists(path);
+        var prefs = new UserPreferences(path) { IsFirstRun = !fileExists };
         bool themeExplicit = false;
+        bool onboardingExplicit = false;
         int malformedLines = 0;
         try
         {
-            if (File.Exists(path))
+            if (fileExists)
             {
                 foreach (string raw in File.ReadAllLines(path))
                 {
@@ -163,6 +172,10 @@ public sealed class UserPreferences
                         case "hotkeyQuickOpenEnabled" when bool.TryParse(value, out var quickEnabled): prefs.GlobalHotkeyQuickOpenEnabled = quickEnabled; break;
                         case "hotkeyShowHide" when value.Length is > 0 and <= 64: prefs.GlobalHotkeyShowHide = value; break;
                         case "hotkeyQuickOpen" when value.Length is > 0 and <= 64: prefs.GlobalHotkeyQuickOpen = value; break;
+                        case "onboardingSeen" when bool.TryParse(value, out var onboardingSeen):
+                            prefs.OnboardingSeen = onboardingSeen;
+                            onboardingExplicit = true;
+                            break;
                         case "rule" when ProcessRule.TryParse(value, out var rule) && rule is not null:
                             prefs.Rules.RemoveAll(r => string.Equals(r.ImageName, rule.ImageName, StringComparison.OrdinalIgnoreCase));
                             prefs.Rules.Add(rule);
@@ -188,6 +201,8 @@ public sealed class UserPreferences
             // Corrupt/unreadable preferences fall back to defaults, but leave a trace for diagnostics.
             RecordPreferencesError("读取偏好设置失败：" + path + "：" + ex.Message, ex);
         }
+        // Existing preference files without the key belong to upgraded users: treat onboarding as already seen.
+        if (fileExists && !onboardingExplicit) prefs.OnboardingSeen = true;
         if (!themeExplicit)
             prefs.Theme = prefs.IsLight ? AppTheme.ClassicLight : AppTheme.ClassicDark;
         prefs.BackgroundColor = ThemeCatalog.TryNormalizeHexColor(prefs.BackgroundColor, out var normalizedColor) ? normalizedColor : "";
@@ -241,6 +256,7 @@ public sealed class UserPreferences
                 "hotkeyQuickOpenEnabled=" + (GlobalHotkeyQuickOpenEnabled ? "true" : "false"),
                 "hotkeyShowHide=" + GlobalHotkeyShowHide,
                 "hotkeyQuickOpen=" + GlobalHotkeyQuickOpen,
+                "onboardingSeen=" + (OnboardingSeen ? "true" : "false"),
             };
             for (int i = 0; i < Rules.Count; i++) lines.Add("rule=" + Rules[i].Serialize());
             for (int i = 0; i < Favorites.Count; i++)

@@ -24,6 +24,7 @@ public sealed partial class ConnectionsPage : Component
     protected override void OnMount()
     {
         base.OnMount();
+        if (TryUse<AwamStore>(out var store)) store.FindDataTable("connections")?.ResetScroll();
         _ = ReloadAsync();
         _timer = new Timer(_ => Refresh(), null, 2200, 2200);
     }
@@ -149,56 +150,13 @@ public sealed partial class ConnectionsPage : Component
                 new("actions", Loc.T("操作"), 96, 88, 220, AlignRight: true),
             };
             var tableState = store.GetDataTable("connections", () => DataTableLayout.Create(columns));
-            var rows = new List<DataTableRow>(filtered.Count);
-            int index = 0;
-            foreach (var conn in filtered)
-            {
-                int rowIndex = index++;
-                Node? action = conn.CanDisconnect
-                    ? Ui.Button("conn-disconnect-" + rowIndex, Loc.T("断开"), _ => store.RequestDisconnect(conn), "btn sm danger")
-                    : null;
-                var processChildren = new NodeList
-                {
-                    new Text(conn.FriendlyName) { Class = (ClassValue)"pfriendly" },
-                    string.IsNullOrEmpty(conn.ProcessName) ? null : new Text(Formatting.ExeLabel(conn.ProcessName)) { Class = (ClassValue)"pexename" },
-                };
-                var cells = new Dictionary<string, Node?>
-                {
-                    ["protocol"] = new Div
-                    {
-                        Class = (ClassValue)"tcell vcenter",
-                        Children = [new Text(conn.Protocol) { Class = (ClassValue)("state-pill " + (conn.IsUdp ? "off" : "ok")) }],
-                    },
-                    ["local"] = new Div { Class = (ClassValue)"tcell mono strong", Children = [new Text(conn.LocalEndpoint)] },
-                    ["remote"] = new Div { Class = (ClassValue)"tcell mono", Children = [new Text(conn.RemoteEndpoint)] },
-                    ["state"] = new Div
-                    {
-                        Class = (ClassValue)"tcell vcenter",
-                        Children = [new Text(conn.State) { Class = (ClassValue)("state-pill " + StateClass(conn)) }],
-                    },
-                    ["process"] = new Div
-                    {
-                        Class = (ClassValue)"tcell",
-                        Children = [new Div { Class = (ClassValue)"conn-process", Children = processChildren }],
-                    },
-                    ["pid"] = new Div { Class = (ClassValue)"tcell num mono", Children = [new Text(conn.Pid.ToString(CultureInfo.InvariantCulture))] },
-                    ["actions"] = new Div { Class = (ClassValue)"tcell actions", Children = [action ?? new Div()] },
-                };
-                var rowConn = conn;
-                rows.Add(new DataTableRow(
-                    conn.Key + ":" + rowIndex.ToString(CultureInfo.InvariantCulture),
-                    cells,
-                    OnPointerDown: e =>
-                    {
-                        if (e.Button == PointerButtons.Right)
-                        {
-                            e.PreventDefault();
-                            store.OpenConnectionContextMenu(rowConn, e.Position.X, e.Position.Y);
-                        }
-                    },
-                    DomId: "connection-row-" + rowIndex.ToString(CultureInfo.InvariantCulture)));
-            }
-            body = DataTableWidget.Build(store, tableState, columns, rows);
+            body = DataTableWidget.Build(
+                store,
+                tableState,
+                columns,
+                filtered.Count,
+                i => BuildRow(store, filtered[i], i),
+                requestAfterLayout: action => Root?.RequestAfterLayout(action));
         }
 
         return new Div
@@ -219,6 +177,52 @@ public sealed partial class ConnectionsPage : Component
                 },
             ],
         };
+    }
+
+    static DataTableRow BuildRow(AwamStore store, ConnectionInfo conn, int rowIndex)
+    {
+        Node? action = conn.CanDisconnect
+            ? Ui.Button("conn-disconnect-" + rowIndex, Loc.T("断开"), _ => store.RequestDisconnect(conn), "btn sm danger")
+            : null;
+        var processChildren = new NodeList
+        {
+            new Text(conn.FriendlyName) { Class = (ClassValue)"pfriendly" },
+            string.IsNullOrEmpty(conn.ProcessName) ? null : new Text(Formatting.ExeLabel(conn.ProcessName)) { Class = (ClassValue)"pexename" },
+        };
+        var cells = new Dictionary<string, Node?>
+        {
+            ["protocol"] = new Div
+            {
+                Class = (ClassValue)"tcell vcenter",
+                Children = [new Text(conn.Protocol) { Class = (ClassValue)("state-pill " + (conn.IsUdp ? "off" : "ok")) }],
+            },
+            ["local"] = new Div { Class = (ClassValue)"tcell mono strong", Children = [new Text(conn.LocalEndpoint)] },
+            ["remote"] = new Div { Class = (ClassValue)"tcell mono", Children = [new Text(conn.RemoteEndpoint)] },
+            ["state"] = new Div
+            {
+                Class = (ClassValue)"tcell vcenter",
+                Children = [new Text(conn.State) { Class = (ClassValue)("state-pill " + StateClass(conn)) }],
+            },
+            ["process"] = new Div
+            {
+                Class = (ClassValue)"tcell",
+                Children = [new Div { Class = (ClassValue)"conn-process", Children = processChildren }],
+            },
+            ["pid"] = new Div { Class = (ClassValue)"tcell num mono", Children = [new Text(conn.Pid.ToString(CultureInfo.InvariantCulture))] },
+            ["actions"] = new Div { Class = (ClassValue)"tcell actions", Children = [action ?? new Div()] },
+        };
+        return new DataTableRow(
+            conn.Key + ":" + rowIndex.ToString(CultureInfo.InvariantCulture),
+            cells,
+            OnPointerDown: e =>
+            {
+                if (e.Button == PointerButtons.Right)
+                {
+                    e.PreventDefault();
+                    store.OpenConnectionContextMenu(conn, e.Position.X, e.Position.Y);
+                }
+            },
+            DomId: "connection-row-" + rowIndex.ToString(CultureInfo.InvariantCulture));
     }
 
     static bool Matches(ConnectionInfo c, string query)

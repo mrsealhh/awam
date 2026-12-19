@@ -296,6 +296,84 @@ public sealed class DataTableLayoutState
     public void EndColumnResize() => _resizeColumn = null;
 
     public void Reset() => Layout.Value = _defaultLayout;
+
+    // ---- Row windowing --------------------------------------------------------------------------------------
+    // Mirrors ProcessPage's fixed-pitch windowing. Secondary table rows (.trow.list-trow) have a fixed 38px
+    // height, so top/bottom spacers keep the scroll height exact and only the visible rows are built.
+    public const int VirtualizeThreshold = 100;
+    public const float RowPitch = 38f;
+    const int Overscan = 5;
+    const int WindowChunk = 4;
+
+    readonly State<int> _windowStart = new(0);
+    readonly State<int> _viewportRows = new(18);
+    readonly Ref<Element> _bodyRef = new();
+    Action<ScrollEvent>? _onScroll;
+    Action? _measureViewport;
+
+    public Ref<Element> BodyRef => _bodyRef;
+    public Action<ScrollEvent> ScrollHandler => _onScroll ??= OnBodyScroll;
+    public Action MeasureAction => _measureViewport ??= MeasureViewport;
+
+    /// <summary>Current rendered row slice for <paramref name="count"/> rows; subscribes the caller to scroll updates.</summary>
+    public (int From, int To) RowWindow(int count)
+    {
+        if (count <= VirtualizeThreshold) return (0, Math.Max(0, count));
+        return ClampWindow(count, _windowStart.Value, _viewportRows.Value);
+    }
+
+    /// <summary>Pure window calculation for a scrolled offset (used by tests and direct callers).</summary>
+    public static (int From, int To) ComputeRowWindow(int count, double offsetY, int viewportRows, float rowPitch = RowPitch)
+    {
+        if (count <= VirtualizeThreshold) return (0, Math.Max(0, count));
+        return ClampWindow(count, ComputeWindowStart(offsetY, rowPitch), viewportRows);
+    }
+
+    /// <summary>Fixed spacer height for a number of unrendered rows.</summary>
+    public static double SpacerHeight(int rows, float rowPitch = RowPitch) =>
+        Math.Max(0, rows) * (double)rowPitch;
+
+    static int ComputeWindowStart(double offsetY, float rowPitch)
+    {
+        if (offsetY <= 0 || rowPitch <= 0) return 0;
+        int first = Math.Max(0, (int)(offsetY / rowPitch) - Overscan);
+        return first - first % WindowChunk;
+    }
+
+    static (int From, int To) ClampWindow(int count, int windowStart, int viewportRows)
+    {
+        if (count <= 0) return (0, 0);
+        if (count <= VirtualizeThreshold) return (0, count);
+        int span = Math.Max(1, viewportRows) + Overscan * 2 + WindowChunk;
+        int from = Math.Clamp(windowStart, 0, Math.Max(0, count - span));
+        return (from, Math.Min(count, from + span));
+    }
+
+    public void UpdateWindow(double offsetY, double viewportHeight)
+    {
+        int start = ComputeWindowStart(offsetY, RowPitch);
+        if (start != _windowStart.Peek()) _windowStart.Value = start;
+        if (viewportHeight > 0)
+        {
+            int visible = (int)Math.Ceiling(viewportHeight / RowPitch);
+            int previous = _viewportRows.Peek();
+            if (visible > previous || visible + WindowChunk < previous) _viewportRows.Value = visible;
+        }
+    }
+
+    public void OnBodyScroll(ScrollEvent e) => UpdateWindow(e.Offset.Y, e.Controller?.ViewportSize.Height ?? 0);
+
+    public void MeasureViewport()
+    {
+        if (_bodyRef.Current?.ScrollController is { } scroll)
+            UpdateWindow(scroll.OffsetY, scroll.ViewportSize.Height);
+    }
+
+    public void ResetScroll()
+    {
+        if (_windowStart.Peek() != 0) _windowStart.Value = 0;
+        _bodyRef.Current?.ScrollController?.JumpTo(0, 0);
+    }
 }
 
 public sealed record DataTableRow(
@@ -305,19 +383,63 @@ public sealed record DataTableRow(
     Action<PointerEvent>? OnClick = null,
     string? DomId = null);
 
-/// <summary>Builds virtual-free scrollable tables with draggable/reorderable headers and resizable columns.</summary>
+/// <summary>Builds windowed scrollable tables with draggable/reorderable headers and resizable columns.</summary>
 public static class DataTableWidget
 {
-    public static Node Build(AwamStore store, DataTableLayoutState state, IReadOnlyList<DataTableColumn> columns, IReadOnlyList<DataTableRow> rows, string rowClass = "trow list-trow")
+    public static Node Build(
+        AwamStore store,
+        DataTableLayoutState state,
+        IReadOnlyList<DataTableColumn> columns,
+        IReadOnlyList<DataTableRow> rows,
+        string rowClass = "trow list-trow",
+        Action<Action>? requestAfterLayout = null)
+    {
+        return BuildWindowed(store, state, columns, rows.Count, i => rows[i], rowClass, requestAfterLayout);
+    }
+
+    public static Node Build(
+        AwamStore store,
+        DataTableLayoutState state,
+        IReadOnlyList<DataTableColumn> columns,
+        int rowCount,
+        Func<int, DataTableRow> rowAt,
+        string rowClass = "trow list-trow",
+        Action<Action>? requestAfterLayout = null)
+    {
+        return BuildWindowed(store, state, columns, rowCount, rowAt, rowClass, requestAfterLayout);
+    }
+
+    static Node BuildWindowed(
+        AwamStore store,
+        DataTableLayoutState state,
+        IReadOnlyList<DataTableColumn> columns,
+        int rowCount,
+        Func<int, DataTableRow> rowAt,
+        string rowClass,
+        Action<Action>? requestAfterLayout)
     {
         var columnMap = columns.ToDictionary(c => c.Id, c => c, StringComparer.Ordinal);
         var layout = state.Layout.Value;
         string gridStyle = $"grid-template-columns:{layout.GridTemplate};";
         string scrollStyle = string.Create(CultureInfo.InvariantCulture, $"min-width:{layout.MinTableWidth:0.#}px;");
-        var body = new Div { Class = (ClassValue)"tbody list-tbody" };
-        for (int i = 0; i < rows.Count; i++)
-            body.Children.Add(BuildRow(layout, columnMap, columns, rows[i], rowClass, gridStyle));
-        body.Attributes["data-row-count"] = rows.Count.ToString(CultureInfo.InvariantCulture);
+        var body = new Div { Class = (ClassValue)"tbody list-tbody", Ref = state.BodyRef };
+        body.Attributes["data-row-count"] = rowCount.ToString(CultureInfo.InvariantCulture);
+        var (from, to) = state.RowWindow(rowCount);
+        if (from > 0) body.Children.Add(BuildSpacer("tbody-spacer-top", from));
+        for (int i = from; i < to; i++)
+            body.Children.Add(BuildRow(layout, columnMap, columns, rowAt(i), rowClass, gridStyle));
+        if (to < rowCount) body.Children.Add(BuildSpacer("tbody-spacer-bottom", rowCount - to));
+        if (from != 0 || to != rowCount)
+        {
+            body.Attributes["data-window"] = string.Create(CultureInfo.InvariantCulture, $"{from}-{to}");
+            body.OnScroll = state.ScrollHandler;
+            if (requestAfterLayout is not null) requestAfterLayout(state.MeasureAction);
+            else state.BodyRef.Current?.Root?.RequestAfterLayout(state.MeasureAction);
+        }
+        else if (rowCount > DataTableLayoutState.VirtualizeThreshold)
+        {
+            body.OnScroll = state.ScrollHandler;
+        }
         return new Div
         {
             Class = (ClassValue)"table-viewport list-table-viewport",
@@ -332,6 +454,13 @@ public static class DataTableWidget
             ],
         };
     }
+
+    static Div BuildSpacer(string key, int rows) => new()
+    {
+        Key = key,
+        Class = (ClassValue)"tbody-spacer",
+        Style = string.Create(CultureInfo.InvariantCulture, $"height:{DataTableLayoutState.SpacerHeight(rows):0}px;flex-shrink:0;"),
+    };
 
     static Div BuildHeader(
         AwamStore store,

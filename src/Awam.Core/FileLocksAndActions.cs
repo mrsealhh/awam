@@ -615,4 +615,55 @@ public static unsafe partial class ProcessActions
             Native.CloseHandle(handle);
         }
     }
+
+    /// <summary>True on Windows, where ntdll's NtSuspendProcess/NtResumeProcess are available.</summary>
+    public static bool IsSuspensionSupported => OperatingSystem.IsWindows();
+
+    /// <summary>
+    /// Suspends or resumes all threads of a process. Null = success; protected processes are always rejected,
+    /// and a non-zero creation time must match the current process instance before any action is taken.
+    /// </summary>
+    public static string? SetSuspended(int pid, bool suspended, long createTime100ns = 0)
+    {
+        if (!OperatingSystem.IsWindows()) return Localizer.T("仅 Windows 支持暂停或恢复进程。");
+        if (pid <= 0) return Localizer.T("无效的进程 ID。");
+        if (IsProtected(pid)) return Localizer.T("该进程受保护，不能暂停或恢复。");
+
+        nint handle = Native.OpenProcess(ProcessSuspendResume | Native.ProcessQueryLimitedInformation, false, pid);
+        if (handle == 0)
+        {
+            int err = Marshal.GetLastWin32Error();
+            if (err == 5) return Localizer.T("拒绝访问：暂停或恢复此进程可能需要管理员权限。");
+            if (err == 3 || err == 87) return Localizer.T("进程已经退出。");
+            return Localizer.F("无法打开进程：{0}", new Win32Exception(err).Message);
+        }
+        try
+        {
+            if (createTime100ns != 0)
+            {
+                if (!Native.GetProcessTimes(handle, out long creation, out _, out _, out _))
+                    return Localizer.T("进程已经退出。");
+                if (creation != createTime100ns)
+                    return Localizer.T("目标进程已退出或被另一个实例替换，请刷新后重试。");
+            }
+
+            int status;
+            try
+            {
+                status = suspended ? NtSuspendProcess(handle) : NtResumeProcess(handle);
+            }
+            catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
+            {
+                return Localizer.T("当前系统不支持暂停或恢复进程。");
+            }
+            if (status == 0) return null;
+            if (status == unchecked((int)0xC0000022))
+                return Localizer.T("拒绝访问：暂停或恢复此进程可能需要管理员权限。");
+            return Localizer.F("暂停或恢复进程失败（NTSTATUS 0x{0:X8}）。", unchecked((uint)status));
+        }
+        finally
+        {
+            Native.CloseHandle(handle);
+        }
+    }
 }

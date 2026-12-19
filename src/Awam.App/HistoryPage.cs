@@ -11,6 +11,8 @@ namespace Awam.App;
 public sealed partial class HistoryPage : Component
 {
     const int Buckets = 320;
+    const int EventLimit = 6;
+    const int TopProcessLimit = 10;
 
     readonly State<int> _windowSeconds = new(3600);
     readonly State<HistoryMetric> _metric = new(HistoryMetric.Cpu);
@@ -19,6 +21,15 @@ public sealed partial class HistoryPage : Component
     HistoryFrame? _cachedFrame;
     int _cachedWindow;
     long _cachedVersion = -1;
+    HistoryThresholdEvent[]? _cachedEvents;
+    long _cachedEventsVersion = -1;
+    long _cachedEventsFrom;
+    long _cachedEventsTo;
+    int _cachedEventsWindow = -1;
+    HistoryProcessAggregate[]? _cachedTopAggregates;
+    long _cachedTopVersion = -1;
+    long _cachedTopFrom;
+    long _cachedTopTo;
     ChartMotionTicker? _ticker;
     AwamStore? _store;
 
@@ -88,6 +99,36 @@ public sealed partial class HistoryPage : Component
             }
         }
         bool hasData = frame.BucketCount > 0 && frame.SamplesInRange > 0 && frame.EndMs > frame.StartMs;
+        var thresholds = HistoryThresholds.Default;
+        HistoryThresholdEvent[] events = [];
+        HistoryProcessAggregate[] topAggregates = [];
+        if (hasData)
+        {
+            long fromMs = frame.StartMs;
+            long toMs = frame.EndMs;
+            long historyVersion = store.History.Version;
+            if (_cachedEvents is null || _cachedEventsVersion != historyVersion ||
+                _cachedEventsFrom != fromMs || _cachedEventsTo != toMs || _cachedEventsWindow != windowSeconds)
+            {
+                _cachedEvents = store.History.FindThresholdEvents(fromMs, toMs, EventLimit, thresholds);
+                _cachedEventsVersion = historyVersion;
+                _cachedEventsFrom = fromMs;
+                _cachedEventsTo = toMs;
+                _cachedEventsWindow = windowSeconds;
+            }
+            events = _cachedEvents;
+
+            long topVersion = store.History.TopVersion;
+            if (_cachedTopAggregates is null || _cachedTopVersion != topVersion ||
+                _cachedTopFrom != fromMs || _cachedTopTo != toMs)
+            {
+                _cachedTopAggregates = store.History.QueryTopProcesses(fromMs, toMs, TopProcessLimit);
+                _cachedTopVersion = topVersion;
+                _cachedTopFrom = fromMs;
+                _cachedTopTo = toMs;
+            }
+            topAggregates = _cachedTopAggregates;
+        }
         var ticker = _ticker ??= new ChartMotionTicker(() => store.IsWindowVisibleForAnimation);
         long effectiveSelected = requestedSelected > 0 && hasData && requestedSelected >= frame.StartMs && requestedSelected <= frame.EndMs
             ? requestedSelected
@@ -246,6 +287,66 @@ public sealed partial class HistoryPage : Component
             hintText += Loc.F(" 上次历史日志写入失败：{0}", store.HistoryPersistenceError);
         var hint = new Text(hintText) { Class = (ClassValue)"history-hint" };
 
+        var eventPanelChildren = new NodeList();
+        var eventHeader = new Div
+        {
+            Style = "flex-shrink: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px;",
+            Children =
+            [
+                new Text(Loc.T("高负载事件")) { Class = (ClassValue)"strong-text" },
+                new Text(Loc.F("阈值：CPU {0}% · 内存 {1}% · GPU {2}% · 磁盘 {3} MB/s · 网络 {4} MB/s",
+                    thresholds.Cpu, thresholds.Memory, thresholds.Gpu, thresholds.Disk, thresholds.Net)) { Class = (ClassValue)"tip-line" },
+                events.Length > 0 ? new Text(Loc.T("点击事件可跳转到峰值时刻")) { Class = (ClassValue)"tip-line" } : null,
+            ],
+        };
+        eventPanelChildren.Add(eventHeader);
+        if (events.Length == 0)
+        {
+            eventPanelChildren.Add(new Text(Loc.T("所选范围未检测到明显高负载时段")) { Class = (ClassValue)"tip-line" });
+        }
+        else
+        {
+            for (int i = 0; i < events.Length; i++)
+            {
+                var historyEvent = events[i];
+                long targetMs = Math.Clamp(historyEvent.PeakTimestampMs, frame.StartMs, frame.EndMs);
+                var eventRow = new Div
+                {
+                    Id = "history-event-" + i,
+                    Class = (ClassValue)"list-row",
+                    Style = "height: auto; min-height: 40px; flex-shrink: 0; padding: 6px 10px; gap: 9px; cursor: pointer; border: 1px solid var(--border-soft); border-radius: 7px; background-color: var(--card-2);",
+                    OnClick = _ => _selectedMs.Value = targetMs,
+                    Children =
+                    [
+                        new Div { Class = (ClassValue)("legend-dot " + MetricDotClass(historyEvent.Metric)) },
+                        new Div
+                        {
+                            Style = "flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px;",
+                            Children =
+                            [
+                                new Text(Loc.F("{0} · {1}–{2} · 峰值 {3}", EventLabel(historyEvent.Metric),
+                                    Formatting.Clock(historyEvent.StartMs), Formatting.Clock(historyEvent.EndMs),
+                                    EventPeakText(historyEvent))) { Class = (ClassValue)"strong-text" },
+                                new Text(Loc.F("持续 {0} · {1} 个样本 · 阈值 {2}",
+                                    Formatting.DurationShort(TimeSpan.FromMilliseconds(Math.Max(0, historyEvent.DurationMs))),
+                                    historyEvent.Samples, EventThresholdText(historyEvent))) { Class = (ClassValue)"core-head" },
+                            ],
+                        },
+                    ],
+                };
+                eventRow.Attributes["data-history-event"] = historyEvent.Metric.ToString().ToLowerInvariant();
+                eventRow.Attributes["data-event-start"] = historyEvent.StartMs.ToString(CultureInfo.InvariantCulture);
+                eventRow.Attributes["data-event-peak"] = historyEvent.PeakTimestampMs.ToString(CultureInfo.InvariantCulture);
+                eventPanelChildren.Add(eventRow);
+            }
+        }
+        var eventsPanel = new Div
+        {
+            Id = "history-events",
+            Style = "flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 8px 14px 10px 14px; border-top: 1px solid var(--border-soft);",
+            Children = eventPanelChildren,
+        };
+
         var main = new Div
         {
             Class = (ClassValue)"history-main",
@@ -256,6 +357,7 @@ public sealed partial class HistoryPage : Component
                 axis,
                 context,
                 hint,
+                eventsPanel,
             ],
         };
 
@@ -415,6 +517,49 @@ public sealed partial class HistoryPage : Component
             }
             sideScroll.Children.Add(new Text(Loc.F("快照时间：{0} · 与所选时刻相差 {1} 毫秒", Formatting.Clock(rankingTimestampMs), Math.Abs(rankingTimestampMs - effectiveSelected))) { Class = (ClassValue)"tip-line" });
         }
+        var aggregateSection = new Div
+        {
+            Id = "history-top-processes",
+            Class = (ClassValue)"side-section",
+            Style = "flex-shrink: 0; gap: 6px; margin-top: 2px;",
+        };
+        aggregateSection.Children.Add(new Text(Loc.T("时段 Top 进程")) { Class = (ClassValue)"strong-text" });
+        aggregateSection.Children.Add(new Text(Loc.T("所选时间范围内按采样点 Top 5 快照聚合（仅覆盖最近约 4.8 小时内存快照）")) { Class = (ClassValue)"tip-line" });
+        if (topAggregates.Length == 0)
+        {
+            aggregateSection.Children.Add(new Text(Loc.T("该时段没有 Top 进程快照")) { Class = (ClassValue)"strong-text" });
+            aggregateSection.Children.Add(new Text(Loc.T("仅使用内存中保留的最近约 4.8 小时 Top 5 快照，不伪造更早的逐进程历史。")) { Class = (ClassValue)"tip-line" });
+        }
+        else
+        {
+            aggregateSection.Children.Add(new Text(Loc.T("按平均 CPU 排序 · 所选时间范围内聚合")) { Class = (ClassValue)"tip-line" });
+            for (int i = 0; i < topAggregates.Length; i++)
+            {
+                var aggregate = topAggregates[i];
+                var aggregateRow = new Div
+                {
+                    Class = (ClassValue)"list-row",
+                    Style = "height: auto; min-height: 38px; flex-shrink: 0; padding: 5px 10px; gap: 8px; border: 1px solid var(--border-soft); border-radius: 7px; background-color: var(--card-2);",
+                    Children =
+                    [
+                        new Div { Class = (ClassValue)"rank", Children = [new Text((i + 1).ToString(CultureInfo.InvariantCulture))] },
+                        new Div
+                        {
+                            Style = "flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px;",
+                            Children =
+                            [
+                                new Text(aggregate.Name) { Class = (ClassValue)"strong-text" },
+                                new Text(Loc.F("PID {0} · 样本 {1} · 峰值内存 {2:0.0}%", aggregate.Pid, aggregate.Samples, aggregate.PeakMemoryPercent)) { Class = (ClassValue)"core-head" },
+                            ],
+                        },
+                        new Text(Loc.F("均 CPU {0}", Formatting.Percent(aggregate.AvgCpuPercent))) { Class = (ClassValue)"strong-text" },
+                    ],
+                };
+                aggregateRow.Attributes["data-top-process"] = aggregate.Pid.ToString(CultureInfo.InvariantCulture);
+                aggregateSection.Children.Add(aggregateRow);
+            }
+        }
+        sideScroll.Children.Add(aggregateSection);
         sideChildren.Add(sideScroll);
         var side = new Div { Class = (ClassValue)"history-side", Children = sideChildren };
 
@@ -454,6 +599,23 @@ public sealed partial class HistoryPage : Component
         if (result.Saved) store.Notify(Loc.F("已导出 {0} 个时间桶的历史数据（UTC 时间戳 + 5 项指标）为 CSV。", frame.BucketCount), NoticeKind.Success);
         else if (!result.Canceled) store.Notify(Loc.F("导出 CSV 失败：{0}", result.Error), NoticeKind.Error);
     }
+
+    static string EventLabel(HistoryMetric metric) => metric switch
+    {
+        HistoryMetric.Cpu => Loc.T("CPU 高峰"),
+        HistoryMetric.Memory => Loc.T("内存高峰"),
+        HistoryMetric.Disk => Loc.T("磁盘高峰"),
+        HistoryMetric.Net => Loc.T("网络高峰"),
+        _ => Loc.T("GPU 高峰"),
+    };
+
+    static string EventPeakText(HistoryThresholdEvent historyEvent) => historyEvent.Metric is HistoryMetric.Disk or HistoryMetric.Net
+        ? historyEvent.PeakValue.ToString("0.0", CultureInfo.InvariantCulture) + " MB/s"
+        : Formatting.Percent(historyEvent.PeakValue);
+
+    static string EventThresholdText(HistoryThresholdEvent historyEvent) => historyEvent.Metric is HistoryMetric.Disk or HistoryMetric.Net
+        ? historyEvent.Threshold.ToString("0.#", CultureInfo.InvariantCulture) + " MB/s"
+        : historyEvent.Threshold.ToString("0.#", CultureInfo.InvariantCulture) + "%";
 
     static string MetricLabel(HistoryMetric metric) => metric switch
     {

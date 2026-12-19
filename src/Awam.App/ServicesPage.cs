@@ -24,6 +24,7 @@ public sealed partial class ServicesPage : Component
     protected override void OnMount()
     {
         base.OnMount();
+        if (TryUse<AwamStore>(out var store)) store.FindDataTable("services")?.ResetScroll();
         _ = LoadAsync();
     }
 
@@ -145,61 +146,13 @@ public sealed partial class ServicesPage : Component
                 new("actions", Loc.T("操作"), 132, 118, 320, AlignRight: true),
             };
             var tableState = store.GetDataTable("services", () => DataTableLayout.Create(columns));
-            var rows = new List<DataTableRow>(filtered.Count);
-            foreach (var svc in filtered)
-            {
-                var service = svc;
-                string description = string.IsNullOrWhiteSpace(service.Description) ? "—" : service.Description;
-                var descriptionBox = new Div { Class = (ClassValue)"tcell", Children = [new Text(description)] };
-                descriptionBox.Attributes["title"] = description;
-                var displayBox = new Div { Class = (ClassValue)"tcell", Children = [new Text(service.DisplayName)] };
-                displayBox.Attributes["title"] = service.DisplayName;
-                var cells = new Dictionary<string, Node?>
-                {
-                    ["name"] = new Div { Class = (ClassValue)"tcell strong", Children = [new Text(service.Name)] },
-                    ["display"] = displayBox,
-                    ["description"] = descriptionBox,
-                    ["state"] = new Div
-                    {
-                        Class = (ClassValue)"tcell vcenter",
-                        Children =
-                        [
-                            new Text(service.StateLabel)
-                            {
-                                Class = (ClassValue)("state-pill " + (service.IsRunning ? "ok" : service.State == ServiceState.Stopped ? "off" : "warn")),
-                            },
-                        ],
-                    },
-                    ["start"] = new Div { Class = (ClassValue)"tcell", Children = [new Text(service.StartTypeLabel)] },
-                    ["pid"] = new Div { Class = (ClassValue)"tcell num mono", Children = [new Text(service.ProcessId > 0 ? service.ProcessId.ToString(CultureInfo.InvariantCulture) : "—")] },
-                    ["actions"] = new Div
-                    {
-                        Class = (ClassValue)"tcell actions",
-                        Children = OperatingSystem.IsMacOS() ? [new Text(Loc.T("只读")) { Class = (ClassValue)"card-sub" }] :
-                        [
-                            Ui.Button("svc-start-" + service.Name, Loc.T("启动"), _ => store.RequestServiceAction(service, ServiceActionKind.Start), "btn sm", disabled: !service.CanStart),
-                            Ui.Button("svc-stop-" + service.Name, Loc.T("停止"), _ => store.RequestServiceAction(service, ServiceActionKind.Stop), "btn sm danger", disabled: !service.CanStop),
-                        ],
-                    },
-                };
-                rows.Add(new DataTableRow(
-                    service.Name,
-                    cells,
-                    OnPointerDown: e =>
-                    {
-                        if (e.Button == PointerButtons.Right)
-                        {
-                            e.PreventDefault();
-                            store.OpenServiceContextMenu(service, e.Position.X, e.Position.Y);
-                        }
-                        else if (e.Button == PointerButtons.Left)
-                        {
-                            store.SelectService(service.Name);
-                        }
-                    },
-                    DomId: "service-row-" + service.Name));
-            }
-            body = DataTableWidget.Build(store, tableState, columns, rows);
+            body = DataTableWidget.Build(
+                store,
+                tableState,
+                columns,
+                filtered.Count,
+                i => BuildRow(store, filtered[i]),
+                requestAfterLayout: action => Root?.RequestAfterLayout(action));
         }
 
         var pageChildren = new NodeList
@@ -264,6 +217,59 @@ public sealed partial class ServicesPage : Component
             Class = (ClassValue)"content-page services-page",
             Children = pageChildren,
         };
+    }
+
+    static DataTableRow BuildRow(AwamStore store, ServiceInfo service)
+    {
+        string description = string.IsNullOrWhiteSpace(service.Description) ? "—" : service.Description;
+        var descriptionBox = new Div { Class = (ClassValue)"tcell", Children = [new Text(description)] };
+        descriptionBox.Attributes["title"] = description;
+        var displayBox = new Div { Class = (ClassValue)"tcell", Children = [new Text(service.DisplayName)] };
+        displayBox.Attributes["title"] = service.DisplayName;
+        var cells = new Dictionary<string, Node?>
+        {
+            ["name"] = new Div { Class = (ClassValue)"tcell strong", Children = [new Text(service.Name)] },
+            ["display"] = displayBox,
+            ["description"] = descriptionBox,
+            ["state"] = new Div
+            {
+                Class = (ClassValue)"tcell vcenter",
+                Children =
+                [
+                    new Text(service.StateLabel)
+                    {
+                        Class = (ClassValue)("state-pill " + (service.IsRunning ? "ok" : service.State == ServiceState.Stopped ? "off" : "warn")),
+                    },
+                ],
+            },
+            ["start"] = new Div { Class = (ClassValue)"tcell", Children = [new Text(service.StartTypeLabel)] },
+            ["pid"] = new Div { Class = (ClassValue)"tcell num mono", Children = [new Text(service.ProcessId > 0 ? service.ProcessId.ToString(CultureInfo.InvariantCulture) : "—")] },
+            ["actions"] = new Div
+            {
+                Class = (ClassValue)"tcell actions",
+                Children = OperatingSystem.IsMacOS() ? [new Text(Loc.T("只读")) { Class = (ClassValue)"card-sub" }] :
+                [
+                    Ui.Button("svc-start-" + service.Name, Loc.T("启动"), _ => store.RequestServiceAction(service, ServiceActionKind.Start), "btn sm", disabled: !service.CanStart),
+                    Ui.Button("svc-stop-" + service.Name, Loc.T("停止"), _ => store.RequestServiceAction(service, ServiceActionKind.Stop), "btn sm danger", disabled: !service.CanStop),
+                ],
+            },
+        };
+        return new DataTableRow(
+            service.Name,
+            cells,
+            OnPointerDown: e =>
+            {
+                if (e.Button == PointerButtons.Right)
+                {
+                    e.PreventDefault();
+                    store.OpenServiceContextMenu(service, e.Position.X, e.Position.Y);
+                }
+                else if (e.Button == PointerButtons.Left)
+                {
+                    store.SelectService(service.Name);
+                }
+            },
+            DomId: "service-row-" + service.Name);
     }
 
     static Div Empty(string title, string text) => new()

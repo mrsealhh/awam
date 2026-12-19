@@ -89,6 +89,7 @@ public sealed class HistoryStore
     public const int DefaultCapacity = 30 * 24 * 60 * 60;
     public const int DefaultTopCapacity = 17280; // ~4.8 h at 1 Hz
     public const int BytesPerSample = 22; // Int64 timestamp + 3x ushort percent + 4x Half rates
+    public const int DefaultMaxEventScanSamples = 120_000; // upper bound for range copies feeding event detection
     static readonly ConcurrentDictionary<int, HistoryFrame> s_emptyFrames = new();
 
     sealed class SampleChunk
@@ -128,6 +129,8 @@ public sealed class HistoryStore
     /// <summary>Upper bound for all chunk + top-process rings when fully populated (30 days at 1 Hz is ~57.2 MB).</summary>
     public long FullyGrownEstimatedBytes => (long)_capacity * BytesPerSample + (long)_topCapacity * IntPtr.Size + 4096;
     public long Version { get; private set; }
+    /// <summary>Incremented when the Top-process ring changes (sample-only appends leave it untouched).</summary>
+    public long TopVersion { get; private set; }
 
     public int Count
     {
@@ -235,6 +238,7 @@ public sealed class HistoryStore
             _topCount = 0;
             _topHead = 0;
             Version++;
+            TopVersion++;
         }
     }
 
@@ -269,6 +273,85 @@ public sealed class HistoryStore
         }
     }
 
+    /// <summary>
+    /// Copies retained samples in [<paramref name="fromMs"/>, <paramref name="toMs"/>] in chronological order.
+    /// When the range holds more than <paramref name="maxSamples"/> samples (0 or negative means unlimited), every
+    /// <paramref name="stride"/>-th sample is copied to keep large ranges cheap for one-shot diagnostics.
+    /// </summary>
+    public HistorySample[] CopyRangeSamples(long fromMs, long toMs, out int stride, int maxSamples = DefaultMaxEventScanSamples)
+    {
+        stride = 1;
+        if (fromMs > toMs) return [];
+        lock (_gate)
+        {
+            if (_count == 0) return [];
+            long firstAbsolute = _total - _count;
+            long lo = LowerBound(firstAbsolute, _total, fromMs);
+            long hi = UpperBound(lo, _total, toMs);
+            long rangeCount = hi - lo;
+            if (rangeCount <= 0) return [];
+            if (maxSamples > 0 && rangeCount > maxSamples)
+                stride = (int)((rangeCount + maxSamples - 1) / maxSamples);
+            int outputCount = (int)((rangeCount + stride - 1) / stride);
+            if (outputCount <= 0) return [];
+            var result = new HistorySample[outputCount];
+            long index = lo;
+            for (int i = 0; i < outputCount; i++, index += stride)
+                result[i] = GetAt(index);
+            return result;
+        }
+    }
+
+    /// <summary>Copies every retained sample in the range without a cap (prefer CopyRangeSamples for large spans).</summary>
+    public HistorySample[] CopyRangeSamples(long fromMs, long toMs) => CopyRangeSamples(fromMs, toMs, out _, 0);
+
+    /// <summary>
+    /// Visits retained samples in [<paramref name="fromMs"/>, <paramref name="toMs"/>] while holding the store lock.
+    /// Returns the number of visited samples. Keep the visitor fast and non-blocking.
+    /// </summary>
+    public int ForEachSample(long fromMs, long toMs, Action<HistorySample> visitor)
+    {
+        ArgumentNullException.ThrowIfNull(visitor);
+        if (fromMs > toMs) return 0;
+        lock (_gate)
+        {
+            if (_count == 0) return 0;
+            long firstAbsolute = _total - _count;
+            long lo = LowerBound(firstAbsolute, _total, fromMs);
+            long hi = UpperBound(lo, _total, toMs);
+            int visited = 0;
+            for (long i = lo; i < hi; i++)
+            {
+                visitor(GetAt(i));
+                visited++;
+            }
+            return visited;
+        }
+    }
+
+    /// <summary>
+    /// Detects contiguous over-threshold events in the raw samples within [<paramref name="fromMs"/>,
+    /// <paramref name="toMs"/>] and returns the top events ranked by peak value and duration. Scans at most
+    /// <paramref name="maxSamples"/> samples, striding large ranges; pass a positive
+    /// <paramref name="sampleIntervalMs"/> for a fixed cadence or leave 0 to estimate the median sample spacing.
+    /// </summary>
+    public HistoryThresholdEvent[] FindThresholdEvents(
+        long fromMs,
+        long toMs,
+        int limit = 10,
+        HistoryThresholds? thresholds = null,
+        double sampleIntervalMs = 0,
+        int maxSamples = DefaultMaxEventScanSamples)
+    {
+        if (fromMs > toMs || limit <= 0) return [];
+        var samples = CopyRangeSamples(fromMs, toMs, out int stride, maxSamples);
+        if (samples.Length == 0) return [];
+        double interval = double.IsFinite(sampleIntervalMs) && sampleIntervalMs > 0
+            ? sampleIntervalMs * stride
+            : HistoryAnalytics.EstimateSampleIntervalMs(samples, 1000d);
+        return HistoryAnalytics.DetectEvents(samples, fromMs, toMs, interval, thresholds, limit);
+    }
+
     public void AppendTop(TopProcessSet set)
     {
         lock (_gate)
@@ -279,6 +362,7 @@ public sealed class HistoryStore
             _top[_topHead] = set;
             _topHead = (_topHead + 1) % _topCapacity;
             if (_topCount < _topCapacity) _topCount++;
+            TopVersion++;
         }
     }
 
@@ -306,6 +390,80 @@ public sealed class HistoryStore
             }
             return bestDelta <= toleranceMs ? best : null;
         }
+    }
+
+    /// <summary>Returns the timestamps of the oldest and newest retained Top-process snapshots.</summary>
+    public bool TryGetTopTimeRange(out long oldestTimestampMs, out long newestTimestampMs)
+    {
+        lock (_gate)
+        {
+            if (_topCount == 0)
+            {
+                oldestTimestampMs = newestTimestampMs = 0;
+                return false;
+            }
+            int oldestIndex = _topHead - _topCount;
+            if (oldestIndex < 0) oldestIndex += _topCapacity;
+            int newestIndex = _topHead - 1;
+            if (newestIndex < 0) newestIndex += _topCapacity;
+            if ((uint)oldestIndex >= (uint)_top.Length || (uint)newestIndex >= (uint)_top.Length)
+            {
+                oldestTimestampMs = newestTimestampMs = 0;
+                return false;
+            }
+            var oldest = _top[oldestIndex];
+            var newest = _top[newestIndex];
+            if (oldest is null || newest is null)
+            {
+                oldestTimestampMs = newestTimestampMs = 0;
+                return false;
+            }
+            oldestTimestampMs = oldest.TimestampMs;
+            newestTimestampMs = newest.TimestampMs;
+            return true;
+        }
+    }
+
+    /// <summary>Copies Top-process snapshot references whose timestamps fall in [fromMs, toMs], oldest first.</summary>
+    public TopProcessSet[] GetTopSets(long fromMs, long toMs)
+    {
+        if (fromMs > toMs) return [];
+        lock (_gate)
+        {
+            if (_topCount == 0) return [];
+            var result = new List<TopProcessSet>(Math.Min(_topCount, 64));
+            int start = _topHead - _topCount;
+            if (start < 0) start += _topCapacity;
+            for (int i = 0; i < _topCount; i++)
+            {
+                int idx = start + i;
+                if (idx >= _topCapacity) idx -= _topCapacity;
+                if ((uint)idx >= (uint)_top.Length) break;
+                var set = _top[idx];
+                if (set is null) continue;
+                long timestampMs = set.TimestampMs;
+                if (timestampMs < fromMs || timestampMs > toMs) continue;
+                result.Add(set);
+            }
+            return result.Count == 0 ? [] : result.ToArray();
+        }
+    }
+
+    /// <summary>
+    /// Aggregates the in-memory per-sample Top-process snapshots in [fromMs, toMs] by PID + name and returns the
+    /// top <paramref name="limit"/> processes. Only the retained ring (about the latest 4.8 h at 1 Hz) is used;
+    /// an empty array means the range has no retained Top snapshots.
+    /// </summary>
+    public HistoryProcessAggregate[] QueryTopProcesses(
+        long fromMs,
+        long toMs,
+        int limit = 10,
+        HistoryProcessSort sort = HistoryProcessSort.AvgCpu)
+    {
+        if (fromMs > toMs || limit <= 0) return [];
+        var sets = GetTopSets(fromMs, toMs);
+        if (sets.Length == 0) return [];
+        return HistoryAnalytics.AggregateTopProcesses(sets, fromMs, toMs, limit, sort);
     }
 
     HistoryFrame? _liveMinute;
@@ -499,6 +657,17 @@ public sealed class HistoryStore
         {
             long mid = lo + ((hi - lo) >> 1);
             if (GetTimestampAt(mid) < timestampMs) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo;
+    }
+
+    long UpperBound(long lo, long hi, long timestampMs)
+    {
+        while (lo < hi)
+        {
+            long mid = lo + ((hi - lo) >> 1);
+            if (GetTimestampAt(mid) <= timestampMs) lo = mid + 1;
             else hi = mid;
         }
         return lo;

@@ -25,7 +25,7 @@
 | 启动项页面 | ✅ Run 键、启动文件夹、打包应用、非系统计划任务 XML 等 | ✅ 同 x64 | ❌ 返回平台不支持提示 | ⚠️ 只读列出当前用户 / 所有用户 `LaunchAgents` 与 `LaunchDaemons` 配置；不表示已启用 |
 | 连接页面 | ✅ TCP/UDP 枚举，IPv4 TCP 断开需权限 | ✅ 同 x64 | ❌ 返回平台不支持提示 | ⚠️ 只读刷新当前账户可见的 TCP/UDP 端点（`lsof`），无法断开连接 |
 | 文件占用 / 句柄 | ✅ Restart Manager + 用户态句柄扫描、文件夹递归扫描（最多 512 文件 / 8 层） | ✅ 同 x64 | ❌ 返回平台不支持提示 | ⚠️ 只读查询当前账户可见的文件持有者（`lsof`）；不支持文件夹递归扫描 |
-| 进程操作（结束/优先级/效率模式/运行新任务/重启资源管理器等） | ✅ 依权限而定 | ✅ 依权限而定 | ⚠️ 仅平台已实现的操作；Windows 专属操作提示不支持 | ⚠️ 仅平台已实现的操作；Windows 专属操作提示不支持 |
+| 进程操作（结束/暂停/恢复/优先级/效率模式/窗口操作/运行新任务/重启资源管理器等） | ✅ 依权限而定；新增暂停/恢复、窗口置前/还原/最小化/最大化/关闭、定位前台窗口（Windows；受保护进程拒绝） | ✅ 同 x64（Windows 预览构建） | ⚠️ 仅平台已实现的操作；Windows 专属操作提示不支持 | ⚠️ 仅平台已实现的操作；Windows 专属操作提示不支持 |
 | 托盘、Bento 托盘卡片、桌面挂件、全局热键、Mica、任务管理器替换 | ✅（全局热键、Mica、任务管理器替换为 Windows 专属） | ✅（Windows 专属能力同 x64） | 桌面窗口由 AwAUI Linux 后端提供；Windows 专属能力不可用 | 桌面窗口由 AwAUI macOS 后端提供；Windows 专属能力不可用 |
 | 自动更新与安装 | ✅ Windows 自动更新（Atom 源检查、SHA-256/大小与 Authenticode 校验、暂存原子替换/失败回滚、7 语言重启保留） | ✅ 同 x64 | ❌ 无自动安装更新；通过发布页手动下载 | ❌ 更新中心仅跳转发布页，不支持自动安装 |
 | 只读 MCP（`--mcp`，stdio JSON-RPC） | ✅ 13 个只读工具（见下） | ✅ 同 x64 | ✅ 可启动并响应 `initialize` / `tools/list`；平台不支持的工具会返回说明 | ✅ 可启动并响应 `initialize` / `tools/list`；平台不支持的工具会返回说明 |
@@ -60,3 +60,11 @@
 - `ci.yml`（push `main` / tag `v*` / PR / 手动）：Release 构建 → 全量测试 → 分配预算门禁 `scripts/perf-gate.ps1` → 50 张确定性截图 `scripts/render-screenshots.ps1`（0 warning / 0 error，任一非零即失败）→ 上传截图与性能门禁输出；`native-aot` 作业额外发布 win-x64 AOT 并演示本地生成/校验发布校验和，上传 `awam-win-x64-aot` artifact。
 - `platforms.yml`（push tag `v*` / 手动）：6 个作业分别生成 `awam-win-x64`、`awam-windows-installer`、`awam-win-arm64`、`awam-linux-x64`、`awam-macos-arm64`、`awam-macos-x64` artifacts，并运行 MCP smoke（Windows x64/ARM64、Linux x64、macOS arm64/x64）与 Linux Xvfb 演示 smoke。
 - 发布用的 6 个平台产物需要从对应 tag 的 `platforms` 工作流 artifacts 下载并按 [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md) 重命名/收集：`Awam.exe`、`Awam-Setup.exe`、`Awam-win-arm64.exe`、`Awam-linux-x64.tar.gz`、`Awam-macos-arm64.zip`、`Awam-macos-x64.zip`。
+
+## v0.22 界面/诊断增强补记
+
+- 快捷键：`F1` 快捷键帮助面板（列出窗口内/全局快捷键）、`Ctrl+A` 全选当前可见进程、`Alt+E` 走与 Delete 相同的结束确认流程、`Esc` 关闭帮助/引导优先。
+- 首次引导：全新 preferences 环境（无历史文件）显示可跳过的引导卡；升级用户与无头截图/预览不显示；偏好保存 `onboardingSeen`。
+- 历史诊断：History 页新增阈值事件时间线（CPU/内存/GPU/磁盘/网络，连续超阈合并、点击跳到峰值时刻）与所选时段 Top 进程聚合面板（仅基于内存中约 4.8 小时的 Top 5 快照，不伪造更早逐进程历史）。
+- 副表窗口化：Services/Startup/Connections/Files 的 `DataTableWidget` 对超过 100 行走廊化窗口渲染与行懒工厂，只为可见行构建 cells/Node；保留 `data-row-count`、拖拽列与布局持久化。
+- 进程操作：右键菜单新增暂停/恢复进程与窗口操作子卡片（置前/还原/最小化/最大化/关闭），进程页/关注页新增「定位前台窗口」；均先校验 PID 创建时间且对受保护/当前进程拒绝。

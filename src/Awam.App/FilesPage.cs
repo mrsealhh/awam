@@ -16,6 +16,12 @@ public sealed partial class FilesPage : Component
     AwamStore? _store;
     string? _scheduledDrop;
 
+    protected override void OnMount()
+    {
+        base.OnMount();
+        if (TryUse<AwamStore>(out var store)) store.FindDataTable("files")?.ResetScroll();
+    }
+
     protected override Node Build()
     {
         var store = Use<AwamStore>();
@@ -101,25 +107,13 @@ public sealed partial class FilesPage : Component
                 new("actions", Loc.T("操作"), 104, 92, 240, AlignRight: true),
             };
             var tableState = store.GetDataTable("files", () => DataTableLayout.Create(columns));
-            var rows = new List<DataTableRow>(result.Holders.Length);
-            foreach (var h in result.Holders)
-            {
-                var cells = new Dictionary<string, Node?>
-                {
-                    ["name"] = new Div { Class = (ClassValue)"tcell strong", Children = [new Text(h.FriendlyName)] },
-                    ["image"] = new Div { Class = (ClassValue)"tcell mono", Children = [new Text(h.ImageName)] },
-                    ["pid"] = new Div { Class = (ClassValue)"tcell num mono", Children = [new Text(h.Pid.ToString(CultureInfo.InvariantCulture))] },
-                    ["source"] = new Div { Class = (ClassValue)"tcell", Children = [new Text(h.Source)] },
-                    ["path"] = new Div { Class = (ClassValue)"tcell mono", Children = [new Text(string.IsNullOrEmpty(h.ApplicationPath) ? Loc.T("无法读取路径") : h.ApplicationPath)] },
-                    ["actions"] = new Div
-                    {
-                        Class = (ClassValue)"tcell actions",
-                        Children = [Ui.Button("holder-kill-" + h.Pid.ToString(CultureInfo.InvariantCulture), Loc.T("结束任务"), _ => RequestKillHolder(h), "btn sm danger")],
-                    },
-                };
-                rows.Add(new DataTableRow("holder:" + h.Pid.ToString(CultureInfo.InvariantCulture), cells, DomId: "file-holder-" + h.Pid.ToString(CultureInfo.InvariantCulture)));
-            }
-            Node table = DataTableWidget.Build(store, tableState, columns, rows);
+            Node table = DataTableWidget.Build(
+                store,
+                tableState,
+                columns,
+                result.Holders.Length,
+                i => BuildHolderRow(result.Holders[i]),
+                requestAfterLayout: action => Root?.RequestAfterLayout(action));
             string diagnostics = ScanDiagnostics(result);
             body = result.Recursive
                 ? new Div
@@ -157,6 +151,24 @@ public sealed partial class FilesPage : Component
                 },
             ],
         };
+    }
+
+    DataTableRow BuildHolderRow(FileHolder h)
+    {
+        var cells = new Dictionary<string, Node?>
+        {
+            ["name"] = new Div { Class = (ClassValue)"tcell strong", Children = [new Text(h.FriendlyName)] },
+            ["image"] = new Div { Class = (ClassValue)"tcell mono", Children = [new Text(h.ImageName)] },
+            ["pid"] = new Div { Class = (ClassValue)"tcell num mono", Children = [new Text(h.Pid.ToString(CultureInfo.InvariantCulture))] },
+            ["source"] = new Div { Class = (ClassValue)"tcell", Children = [new Text(h.Source)] },
+            ["path"] = new Div { Class = (ClassValue)"tcell mono", Children = [new Text(string.IsNullOrEmpty(h.ApplicationPath) ? Loc.T("无法读取路径") : h.ApplicationPath)] },
+            ["actions"] = new Div
+            {
+                Class = (ClassValue)"tcell actions",
+                Children = [Ui.Button("holder-kill-" + h.Pid.ToString(CultureInfo.InvariantCulture), Loc.T("结束任务"), _ => RequestKillHolder(h), "btn sm danger")],
+            },
+        };
+        return new DataTableRow("holder:" + h.Pid.ToString(CultureInfo.InvariantCulture), cells, DomId: "file-holder-" + h.Pid.ToString(CultureInfo.InvariantCulture));
     }
 
     static string ScanDiagnostics(FileLockResult result)

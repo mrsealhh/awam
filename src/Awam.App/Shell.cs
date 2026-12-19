@@ -98,6 +98,8 @@ public sealed partial class AwamApp : Component
         bool hasServiceRecoveryDialog = _store.ServiceRecoveryDialogOpen.Value;
         bool hasPluginAnalysis = _store.PluginAnalysisOpen.Value;
         bool hasHeaderMenu = _store.OpenMenu.Value is not null;
+        bool hasOnboarding = _store.OnboardingOpen.Value;
+        bool hasShortcutHelp = _store.ShortcutHelpOpen.Value;
 
         Node body = page switch
         {
@@ -146,6 +148,8 @@ public sealed partial class AwamApp : Component
                 ],
             },
         };
+        if (hasOnboarding)
+            rootChildren.Add(new Portal { Children = [new OnboardingOverlay()] });
         if (hasContextMenu)
             rootChildren.Add(new Portal { Children = [new ContextMenuOverlay()] });
         if (hasServiceMenu)
@@ -168,6 +172,8 @@ public sealed partial class AwamApp : Component
             rootChildren.Add(new Portal { Children = [new ModalView()] });
         if (hasNotice)
             rootChildren.Add(new Portal { Children = [new ToastView()] });
+        if (hasShortcutHelp)
+            rootChildren.Add(new Portal { Children = [new ShortcutHelpOverlay()] });
 
         bool pluginBgOn = _store.PluginModeEnabled.Value && _store.PluginThemeTransparencyEnabled.Value;
         string appClass = "app" + (string.IsNullOrEmpty(themeClass) ? "" : " " + themeClass)

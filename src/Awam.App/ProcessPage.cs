@@ -96,6 +96,9 @@ public sealed partial class ProcessPage : Component
             if (!string.IsNullOrWhiteSpace(query))
                 titleRow.Children.Add(new Text(Loc.F("筛选「{0}」", query.Trim())) { Class = (AwAUI.UI.ClassValue)"table-filter" });
         }
+        titleRow.Children.Add(Ui.IconButton("locate-foreground-window", UiIcons.AppWindow,
+            OperatingSystem.IsWindows() ? Loc.T("定位前台窗口") : Loc.T("当前系统不支持定位前台窗口。"),
+            _ => store.LocateForegroundWindow(), "btn sm ghost icon-btn", disabled: !OperatingSystem.IsWindows(), size: "12px"));
 
         Node tableBody;
         if (snap.IsEmpty)
