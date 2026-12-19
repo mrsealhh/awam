@@ -20,9 +20,25 @@ public sealed partial class RunTaskDialogView : Component
         bool busy = store.RunTaskBusy.Value;
         string command = store.RunTaskCommand.Value;
         bool admin = store.RunTaskAsAdmin.Value;
+        var identity = store.SelectedRunTaskIdentity.Value;
         _ = store.RunTaskCommand.Value;
         _ = store.RunTaskAsAdmin.Value;
+        _ = store.SelectedRunTaskIdentity.Value;
         _ = store.RunTaskBusy.Value;
+        Node IdentityChip(RunTaskIdentity value)
+        {
+            bool active = identity == value;
+            string id = value switch
+            {
+                RunTaskIdentity.Administrator => "run-task-identity-admin",
+                RunTaskIdentity.System => "run-task-identity-system",
+                RunTaskIdentity.TrustedInstaller => "run-task-identity-trustedinstaller",
+                RunTaskIdentity.OtherUser => "run-task-identity-other",
+                _ => "run-task-identity-standard",
+            };
+            return Ui.Button(id, RunTaskIdentityInfo.Label(value), _ => store.SetRunTaskIdentity(value),
+                active ? "chip is-active" : "chip", disabled: busy);
+        }
         Root?.RequestAfterLayout(_focus ??= () => _store?.RunTaskInputRef.Current?.Focus());
 
         var content = new NodeList
@@ -66,6 +82,27 @@ public sealed partial class RunTaskDialogView : Component
             },
             new Div
             {
+                Class = (ClassValue)"run-task-field",
+                Children =
+                [
+                    new Text(Loc.T("运行身份")) { Class = (ClassValue)"run-task-label" },
+                    new Div
+                    {
+                        Class = (ClassValue)"run-task-identities",
+                        Children =
+                        [
+                            IdentityChip(RunTaskIdentity.Standard),
+                            IdentityChip(RunTaskIdentity.Administrator),
+                            IdentityChip(RunTaskIdentity.System),
+                            IdentityChip(RunTaskIdentity.TrustedInstaller),
+                            IdentityChip(RunTaskIdentity.OtherUser),
+                        ],
+                    },
+                    new Text(RunTaskIdentityInfo.Description(identity)) { Class = (ClassValue)"card-sub", Style = "white-space: normal; line-height: 15px;" },
+                ],
+            },
+            new Div
+            {
                 Class = (ClassValue)"update-option",
                 Children =
                 [
@@ -82,7 +119,7 @@ public sealed partial class RunTaskDialogView : Component
                     new AwA.Arc.Switch
                     {
                         Id = "run-task-admin",
-                        Checked = admin,
+                        Checked = identity == RunTaskIdentity.Administrator,
                         CheckedChanged = _ => store.ToggleRunTaskAdmin(),
                         Rest = new AttributeDictionary { ["aria-label"] = Loc.T("以管理员身份运行（UAC）") },
                     },

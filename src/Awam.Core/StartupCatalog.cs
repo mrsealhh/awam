@@ -13,6 +13,7 @@ public enum StartupItemKind
     Run,
     StartupFolder,
     PackagedTask,
+    ScheduledTask,
 }
 
 /// <summary>
@@ -45,10 +46,11 @@ public sealed record StartupItem(
 {
     public bool IsPackaged => Kind == StartupItemKind.PackagedTask;
     public bool IsFolder => Kind == StartupItemKind.StartupFolder;
+    public bool IsScheduledTask => Kind == StartupItemKind.ScheduledTask;
     public bool HasMissingTarget => !string.IsNullOrEmpty(TargetPath) && !File.Exists(TargetPath);
 }
 
-public static class StartupCatalog
+public static partial class StartupCatalog
 {
     const string RunPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string ApprovedRoot = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved";
@@ -86,6 +88,7 @@ public static class StartupCatalog
                 @"Microsoft\Windows\Start Menu\Programs\StartUp");
             ReadFolder(commonStartup, RegistryHive.LocalMachine, RegistryView.Registry64, Localizer.T("所有用户"), items);
             ReadPackagedTasks(items);
+            ReadScheduledTasks(items);
             items.Sort(static (a, b) =>
             {
                 int c = string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase);
@@ -664,6 +667,7 @@ public static class StartupCatalog
         if (!OperatingSystem.IsWindows()) return MacCatalogs.Unsupported;
         try
         {
+            if (item.IsScheduledTask) return SetScheduledTaskEnabled(item.EntryName, enabled);
             if (item.IsPackaged) return SetPackagedEnabled(item, enabled);
             return WriteApproved(item.Hive, item.View, item.ApprovedSubKey, item.EntryName, enabled);
         }
@@ -721,6 +725,8 @@ public static class StartupCatalog
             {
                 case StartupItemKind.PackagedTask:
                     return Localizer.T("打包应用的启动任务由应用管理，无法删除。");
+                case StartupItemKind.ScheduledTask:
+                    return DeleteScheduledTask(item.EntryName);
                 case StartupItemKind.StartupFolder:
                 {
                     if (!string.IsNullOrWhiteSpace(item.FilePath) && File.Exists(item.FilePath))

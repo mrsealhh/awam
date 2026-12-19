@@ -13,6 +13,8 @@ using AwAUI.UI;
 
 namespace Awam.App;
 
+using RecoveryAction = Awam.Core.ServiceCatalog.RecoveryAction;
+
 public enum NoticeKind
 {
     Info,
@@ -40,6 +42,74 @@ public enum ServiceActionKind
 public sealed record ServiceContextMenuRequest(double X, double Y, ServiceInfo Service);
 public sealed record StartupContextMenuRequest(double X, double Y, StartupItem Item);
 public sealed record ConnectionContextMenuRequest(double X, double Y, ConnectionInfo Connection);
+
+/// <summary>Editable recovery policy fields for the services advanced recovery dialog.</summary>
+public sealed record ServiceRecoveryDraft(
+    ServiceInfo Service,
+    int[] ActionTypes,
+    string[] Delays,
+    string ResetMinutes,
+    string Command,
+    string RebootMessage,
+    bool NonCrash)
+{
+    public static ServiceRecoveryDraft FromConfig(ServiceInfo service, ServiceRecoveryConfig config)
+    {
+        int[] types = new int[3];
+        string[] delays = ["0", "0", "0"];
+        for (int i = 0; i < Math.Min(3, config.Actions.Length); i++)
+        {
+            types[i] = (int)config.Actions[i].Type;
+            delays[i] = (config.Actions[i].Delay / 1000.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+        }
+        string reset = (config.ResetPeriodSeconds / 60.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+        return new ServiceRecoveryDraft(service, types, delays, reset, config.FailureCommand, config.RebootMessage, config.NonCrashFailures);
+    }
+
+    public static ServiceRecoveryDraft FromPreset(ServiceInfo service, ServiceRecoveryPreset preset) =>
+        FromConfig(service, ServiceRecoveryConfig.FromPreset(preset));
+
+    public ServiceRecoveryConfig? TryBuildConfig(out string? error)
+    {
+        error = null;
+        var actions = new RecoveryAction[3];
+        for (int i = 0; i < 3; i++)
+        {
+            int type = ActionTypes[i];
+            if (type is < 0 or > 3)
+            {
+                error = Localizer.T("不支持的恢复操作类型。");
+                return null;
+            }
+            string delayText = (Delays[i] ?? "").Trim();
+            if (!double.TryParse(delayText, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out double seconds) ||
+                double.IsNaN(seconds) || double.IsInfinity(seconds) || seconds < 0 || seconds > 4_000_000)
+            {
+                error = Localizer.T("请输入有效的延迟秒数（0 或更大）。");
+                return null;
+            }
+            actions[i] = new RecoveryAction((uint)type, (uint)Math.Round(seconds * 1000.0));
+        }
+        string resetText = (ResetMinutes ?? "").Trim();
+        if (!double.TryParse(resetText, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out double minutes) ||
+            double.IsNaN(minutes) || double.IsInfinity(minutes) || minutes < 0 || minutes > 70_000_000)
+        {
+            error = Localizer.T("请输入有效的重置周期分钟数。");
+            return null;
+        }
+        uint resetSeconds = (uint)Math.Round(minutes * 60.0);
+        string command = (Command ?? "").Trim();
+        string message = (RebootMessage ?? "").Trim();
+        if (command.Length > 1024 || message.Length > 1024)
+        {
+            error = Localizer.T("失败命令或重启消息过长。");
+            return null;
+        }
+        return new ServiceRecoveryConfig(resetSeconds, actions, command, message, NonCrash);
+    }
+}
 
 /// <summary>On-demand handle inspection state for the selected process (never populated by periodic sampling).</summary>
 public sealed record ProcessHandlesInspection(bool Loading, ProcessHandleSnapshot? Result, string? Error)
@@ -478,9 +548,13 @@ public sealed class AwamStore : IDisposable
     public State<bool> RunTaskOpen { get; } = new(false);
     public State<string> RunTaskCommand { get; } = new(string.Empty);
     public State<bool> RunTaskAsAdmin { get; } = new(false);
+    public State<RunTaskIdentity> SelectedRunTaskIdentity { get; } = new(RunTaskIdentity.Standard);
     public State<bool> RunTaskBusy { get; } = new(false);
     public Ref<Element> RunTaskInputRef { get; } = new();
     public State<bool> ServiceRecoveryMenuOpen { get; } = new(false);
+    public State<bool> ServiceRecoveryDialogOpen { get; } = new(false);
+    public State<ServiceRecoveryDraft?> ServiceRecoveryDraftState { get; } = new((ServiceRecoveryDraft?)null);
+    public State<bool> ServiceRecoveryDialogBusy { get; } = new(false);
     public State<ProcessViewMode> ViewMode { get; } = new(ProcessViewMode.Applications);
     public State<string> Query { get; } = new(string.Empty);
     public State<ProcessSortColumn> SortColumn { get; } = new(ProcessSortColumn.Name);
@@ -582,7 +656,7 @@ public sealed class AwamStore : IDisposable
     public State<int> ServiceReloadVersion { get; } = new(0);
     public State<int> StartupReloadVersion { get; } = new(0);
     public State<string> SelectedServiceName { get; } = new(string.Empty);
-    public const string AppVersion = "0.20.4";
+    public const string AppVersion = "0.20.5";
     public State<bool> IsMaximized { get; } = new(false);
     public State<bool> IsTopmost { get; } = new(false);
 
@@ -2390,7 +2464,18 @@ public sealed class AwamStore : IDisposable
         RunTaskOpen.Value = false;
     }
 
-    public void ToggleRunTaskAdmin() => RunTaskAsAdmin.Value = !RunTaskAsAdmin.Peek();
+    public void ToggleRunTaskAdmin()
+    {
+        bool next = !RunTaskAsAdmin.Peek();
+        RunTaskAsAdmin.Value = next;
+        SelectedRunTaskIdentity.Value = next ? RunTaskIdentity.Administrator : RunTaskIdentity.Standard;
+    }
+
+    public void SetRunTaskIdentity(RunTaskIdentity identity)
+    {
+        SelectedRunTaskIdentity.Value = identity;
+        RunTaskAsAdmin.Value = identity == RunTaskIdentity.Administrator;
+    }
 
     public void RequestRunTask()
     {
@@ -2406,20 +2491,27 @@ public sealed class AwamStore : IDisposable
             Notify(Loc.T("演示数据模式不会启动新任务。"), NoticeKind.Info);
             return;
         }
-        _ = ExecuteRunTaskAsync(command, RunTaskAsAdmin.Peek());
+        _ = ExecuteRunTaskAsync(command, SelectedRunTaskIdentity.Peek());
     }
 
-    async Task ExecuteRunTaskAsync(string command, bool asAdmin)
+    async Task ExecuteRunTaskAsync(string command, RunTaskIdentity identity)
     {
         RunTaskBusy.Value = true;
-        string? error = await Task.Run(() => ProcessActions.RunNewTask(command, asAdmin)).ConfigureAwait(true);
+        string? error = await Task.Run(() => ProcessActions.RunNewTask(command, identity)).ConfigureAwait(true);
         RunTaskBusy.Value = false;
         if (error is null)
         {
             RunTaskOpen.Value = false;
             RunTaskCommand.Value = string.Empty;
             RunTaskAsAdmin.Value = false;
-            Notify(asAdmin ? Loc.F("已以管理员身份启动：{0}", command) : Loc.F("已启动：{0}", command), NoticeKind.Success);
+            SelectedRunTaskIdentity.Value = RunTaskIdentity.Standard;
+            string notice = identity switch
+            {
+                RunTaskIdentity.Standard => Loc.F("已启动：{0}", command),
+                RunTaskIdentity.Administrator => Loc.F("已以管理员身份启动：{0}", command),
+                _ => Loc.F("已以 {0} 身份启动：{1}", RunTaskIdentityInfo.Label(identity), command),
+            };
+            Notify(notice, NoticeKind.Success);
             RefreshAfterAction();
         }
         else
@@ -2458,6 +2550,7 @@ public sealed class AwamStore : IDisposable
 
         if (key.Equals("Escape", StringComparison.OrdinalIgnoreCase))
         {
+            if (ServiceRecoveryDialogOpen.Peek()) { CloseServiceRecoveryDialog(); return true; }
             if (RunTaskOpen.Peek()) { CloseRunTaskDialog(); return true; }
             if (PluginAnalysisOpen.Peek()) { ClosePluginAnalysis(); return true; }
             if (UpdateDialogOpen.Peek()) { CloseUpdateDialog(); return true; }
@@ -2471,6 +2564,7 @@ public sealed class AwamStore : IDisposable
             return false;
         }
         // Modal surfaces block page/navigation shortcuts; Escape is handled above.
+        if (ServiceRecoveryDialogOpen.Peek()) return false;
         if (RunTaskOpen.Peek()) return false;
         if (Pending.Peek() is not null) return false;
         if (UpdateDialogOpen.Peek()) return false;
@@ -3111,7 +3205,9 @@ public sealed class AwamStore : IDisposable
     {
         RequestConfirm(
             Loc.T("删除启动项"),
-            item.IsFolder
+            item.IsScheduledTask
+                ? Loc.F("将删除计划任务「{0}」。此操作不会删除程序本体，但任务将不再自动运行；修改系统任务需要管理员权限。", item.Name)
+                : item.IsFolder
                 ? Loc.F("将删除启动文件夹中的「{0}」。此操作不会删除程序本体，但程序将不再随登录自动启动。", item.Name)
                 : Loc.F("将删除启动项「{0}」的 Run 注册表值及其审批状态。此操作不会删除程序本体，但程序将不再随登录自动启动。", item.Name),
             Loc.T("删除"),
@@ -3190,6 +3286,117 @@ public sealed class AwamStore : IDisposable
                 }
                 else Notify(error, NoticeKind.Error);
             });
+    }
+
+    public void OpenServiceRecoveryDialog(ServiceInfo svc)
+    {
+        if (ServiceRecoveryDialogBusy.Peek()) return;
+        CloseServiceContextMenu();
+        var preset = svc.RecoveryPreset is ServiceRecoveryPreset.Unknown ? ServiceRecoveryPreset.None : svc.RecoveryPreset;
+        ServiceRecoveryDraftState.Value = ServiceRecoveryDraft.FromPreset(svc, preset);
+        ServiceRecoveryDialogOpen.Value = true;
+        if (!IsDemo.Peek() && OperatingSystem.IsWindows())
+            _ = LoadServiceRecoveryDraftAsync(svc);
+    }
+
+    async Task LoadServiceRecoveryDraftAsync(ServiceInfo svc)
+    {
+        var (config, error) = await Task.Run(() =>
+        {
+            var loaded = ServiceCatalog.ReadRecoveryConfig(svc.Name, out string? err);
+            return (loaded, err);
+        }).ConfigureAwait(true);
+        if (error is not null || !ServiceRecoveryDialogOpen.Peek()) return;
+        var draft = ServiceRecoveryDraftState.Peek();
+        if (draft is null || draft.Service.Name != svc.Name) return;
+        ServiceRecoveryDraftState.Value = ServiceRecoveryDraft.FromConfig(svc, config);
+    }
+
+    public void CloseServiceRecoveryDialog()
+    {
+        if (ServiceRecoveryDialogBusy.Peek()) return;
+        ServiceRecoveryDialogOpen.Value = false;
+    }
+
+    void UpdateServiceRecoveryDraft(Func<ServiceRecoveryDraft, ServiceRecoveryDraft> change)
+    {
+        var draft = ServiceRecoveryDraftState.Peek();
+        if (draft is null) return;
+        ServiceRecoveryDraftState.Value = change(draft);
+    }
+
+    public void ApplyServiceRecoveryPreset(ServiceRecoveryPreset preset) =>
+        UpdateServiceRecoveryDraft(d => ServiceRecoveryDraft.FromPreset(d.Service, preset));
+
+    public void SetServiceRecoveryActionType(int index, int type)
+    {
+        if (index is < 0 or > 2) return;
+        UpdateServiceRecoveryDraft(d =>
+        {
+            int[] types = (int[])d.ActionTypes.Clone();
+            types[index] = type;
+            return d with { ActionTypes = types };
+        });
+    }
+
+    public void SetServiceRecoveryDelay(int index, string text)
+    {
+        if (index is < 0 or > 2) return;
+        UpdateServiceRecoveryDraft(d =>
+        {
+            string[] delays = (string[])d.Delays.Clone();
+            delays[index] = text;
+            return d with { Delays = delays };
+        });
+    }
+
+    public void SetServiceRecoveryResetMinutes(string text) =>
+        UpdateServiceRecoveryDraft(d => d with { ResetMinutes = text });
+
+    public void SetServiceRecoveryCommand(string text) =>
+        UpdateServiceRecoveryDraft(d => d with { Command = text });
+
+    public void SetServiceRecoveryRebootMessage(string text) =>
+        UpdateServiceRecoveryDraft(d => d with { RebootMessage = text });
+
+    public void SetServiceRecoveryNonCrash(bool value) =>
+        UpdateServiceRecoveryDraft(d => d with { NonCrash = value });
+
+    public void RequestSaveServiceRecovery()
+    {
+        if (ServiceRecoveryDialogBusy.Peek()) return;
+        var draft = ServiceRecoveryDraftState.Peek();
+        if (draft is null) return;
+        var config = draft.TryBuildConfig(out string? validationError);
+        if (config is null)
+        {
+            Notify(validationError ?? Loc.T("恢复策略无效。"), NoticeKind.Error);
+            return;
+        }
+        if (IsDemo.Peek())
+        {
+            Notify(Loc.T("演示数据模式不会修改服务恢复策略。"), NoticeKind.Info);
+            return;
+        }
+        _ = SaveServiceRecoveryAsync(draft.Service, config);
+    }
+
+    async Task SaveServiceRecoveryAsync(ServiceInfo svc, ServiceRecoveryConfig config)
+    {
+        ServiceRecoveryDialogBusy.Value = true;
+        string? error = await Task.Run(() => ServiceCatalog.SetRecoveryConfig(svc.Name, config)).ConfigureAwait(true);
+        ServiceRecoveryDialogBusy.Value = false;
+        if (error is null)
+        {
+            ServiceRecoveryDialogOpen.Value = false;
+            ServiceRecoveryDraftState.Value = null;
+            Notify(Loc.F("已更新服务「{0}」的恢复策略。", svc.DisplayName), NoticeKind.Success);
+            RequestServiceReload();
+        }
+        else
+        {
+            Notify(error, NoticeKind.Error);
+        }
     }
 
     public void RequestServiceDelete(ServiceInfo svc)

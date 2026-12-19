@@ -153,10 +153,12 @@ public static partial class Localizer
         Add("WebView2 运行时", "WebView2 runtime", "WebView2 런타임");
         AddAppStrings();
         AddPluginStrings();
+        AddV0205Strings();
     }
 
     static partial void AddAppStrings();
     static partial void AddPluginStrings();
+    static partial void AddV0205Strings();
 
     static void Add(string zh, string en, string ko)
     {

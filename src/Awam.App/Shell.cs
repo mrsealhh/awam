@@ -95,6 +95,7 @@ public sealed partial class AwamApp : Component
         bool hasConnectionMenu = _store.ConnectionContextMenu.Value is not null;
         bool hasUpdateDialog = _store.UpdateDialogOpen.Value;
         bool hasRunTask = _store.RunTaskOpen.Value;
+        bool hasServiceRecoveryDialog = _store.ServiceRecoveryDialogOpen.Value;
         bool hasPluginAnalysis = _store.PluginAnalysisOpen.Value;
         bool hasHeaderMenu = _store.OpenMenu.Value is not null;
 
@@ -158,6 +159,8 @@ public sealed partial class AwamApp : Component
             rootChildren.Add(new Portal { Children = [new UpdateDialogView()] });
         if (hasRunTask)
             rootChildren.Add(new Portal { Children = [new RunTaskDialogView()] });
+        if (hasServiceRecoveryDialog)
+            rootChildren.Add(new Portal { Children = [new ServiceRecoveryDialogView()] });
         if (hasPluginAnalysis)
             rootChildren.Add(new Portal { Children = [new PluginAnalysisOverlay()] });
         if (hasModal)

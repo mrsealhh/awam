@@ -26,6 +26,25 @@ public enum ServiceRecoveryPreset
     Custom = 4,
 }
 
+/// <summary>Full SERVICE_CONFIG_FAILURE_ACTIONS plus the non-crash failure flag.</summary>
+public sealed record ServiceRecoveryConfig(
+    uint ResetPeriodSeconds,
+    ServiceCatalog.RecoveryAction[] Actions,
+    string FailureCommand,
+    string RebootMessage,
+    bool NonCrashFailures)
+{
+    public static ServiceRecoveryConfig Empty => new(0, [], "", "", false);
+
+    public static ServiceRecoveryConfig FromPreset(ServiceRecoveryPreset preset) => preset switch
+    {
+        ServiceRecoveryPreset.RestartFast => new(86400, [new(1, 1000), new(1, 5000), new(1, 15000)], "", "", false),
+        ServiceRecoveryPreset.RestartSlow => new(86400, [new(1, 60000), new(1, 300000), new(1, 900000)], "", "", false),
+        ServiceRecoveryPreset.None => new(0, [], "", "", false),
+        _ => Empty,
+    };
+}
+
 public sealed record ServiceInfo(
     string Name,
     string DisplayName,
@@ -78,6 +97,9 @@ public sealed record ServiceInfo(
 /// <summary>Reads and controls Win32 services through the Service Control Manager (no sc.exe process spawning).</summary>
 public static unsafe class ServiceCatalog
 {
+    /// <summary>One failure action: type 0 = none, 1 = restart service, 2 = run command, 3 = reboot.</summary>
+    public readonly record struct RecoveryAction(uint Type, uint Delay);
+
     const uint ScManagerConnect = 0x0001;
     const uint ScManagerEnumerateService = 0x0004;
     const uint ServiceQueryConfig = 0x0001;
@@ -243,32 +265,108 @@ public static unsafe class ServiceCatalog
         public uint Delay;
     }
 
-    internal readonly record struct RecoveryAction(uint Type, uint Delay);
-
     static ServiceRecoveryPreset ReadRecoveryPreset(nint service)
     {
-        uint needed = 0;
-        if (!Native.QueryServiceConfig2W(service, 2 /* SERVICE_CONFIG_FAILURE_ACTIONS */, null, 0, out needed) || needed == 0 || needed > 65536)
+        if (!TryReadFailureActions(service, out var config, out bool flagRead, out bool nonCrash, out _))
             return ServiceRecoveryPreset.Unknown;
-        byte* buffer = (byte*)NativeMemory.Alloc(needed);
+        if (config.FailureCommand.Length > 0 || config.RebootMessage.Length > 0 || (flagRead && nonCrash))
+            return ServiceRecoveryPreset.Custom;
+        return ClassifyRecovery(config.Actions);
+    }
+
+    static bool TryReadFailureActions(nint service, out ServiceRecoveryConfig config, out bool flagRead,
+        out bool nonCrashFailures, out int error)
+    {
+        config = ServiceRecoveryConfig.Empty;
+        flagRead = false;
+        nonCrashFailures = false;
+        error = 0;
+        uint needed = 0;
+        bool first = Native.QueryServiceConfig2W(service, 2 /* SERVICE_CONFIG_FAILURE_ACTIONS */, null, 0, out needed);
+        if (!first && needed == 0)
+        {
+            error = Marshal.GetLastWin32Error();
+            if (error == 124 /* ERROR_INVALID_LEVEL */ || error == 0) return true; // no config available
+            if (needed == 0 && error != 122 /* ERROR_INSUFFICIENT_BUFFER */) return false;
+        }
+        uint size = Math.Max(needed, (uint)Marshal.SizeOf<ServiceFailureActionsW>()) + 16384;
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            byte* buffer = (byte*)NativeMemory.Alloc(size);
+            try
+            {
+                if (Native.QueryServiceConfig2W(service, 2, buffer, size, out needed))
+                {
+                    var raw = (ServiceFailureActionsW*)buffer;
+                    int count = (int)Math.Min(raw->ActionsCount, 16u);
+                    var actions = new RecoveryAction[count];
+                    if (count > 0 && raw->Actions != 0)
+                    {
+                        var entries = (ServiceActionRaw*)raw->Actions;
+                        for (int i = 0; i < count; i++)
+                            actions[i] = new RecoveryAction(entries[i].Type, entries[i].Delay);
+                    }
+                    string command = raw->Command != 0 ? Marshal.PtrToStringUni(raw->Command) ?? "" : "";
+                    string message = raw->RebootMessage != 0 ? Marshal.PtrToStringUni(raw->RebootMessage) ?? "" : "";
+                    int flag = 0;
+                    flagRead = Native.QueryServiceConfig2W(service, 4 /* SERVICE_CONFIG_FAILURE_ACTIONS_FLAG */,
+                        (byte*)&flag, (uint)sizeof(int), out _);
+                    nonCrashFailures = flagRead && flag != 0;
+                    config = new ServiceRecoveryConfig(raw->ResetPeriod, actions, command, message, nonCrashFailures);
+                    return true;
+                }
+                error = Marshal.GetLastWin32Error();
+                if (needed > size)
+                {
+                    size = needed + 1024;
+                    continue;
+                }
+                if (error == 124) return true; // invalid level: treat as empty
+                return false;
+            }
+            finally
+            {
+                NativeMemory.Free(buffer);
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Reads the complete recovery policy of a service. The config is empty and error non-null on failure.</summary>
+    public static ServiceRecoveryConfig ReadRecoveryConfig(string name, out string? error)
+    {
+        error = null;
+        if (!OperatingSystem.IsWindows())
+        {
+            error = MacCatalogs.Unsupported;
+            return ServiceRecoveryConfig.Empty;
+        }
+        nint manager = Native.OpenSCManagerW(null, null, ScManagerConnect);
+        if (manager == 0)
+        {
+            error = DescribeServiceError(Marshal.GetLastWin32Error());
+            return ServiceRecoveryConfig.Empty;
+        }
         try
         {
-            if (!Native.QueryServiceConfig2W(service, 2, buffer, needed, out needed)) return ServiceRecoveryPreset.Unknown;
-            var config = (ServiceFailureActionsW*)buffer;
-            int count = (int)Math.Min(config->ActionsCount, 16u);
-            Span<RecoveryAction> actions = stackalloc RecoveryAction[16];
-            if (count > 0 && config->Actions != 0)
+            nint service = Native.OpenServiceW(manager, name, ServiceQueryConfig);
+            if (service == 0)
             {
-                var raw = (ServiceActionRaw*)config->Actions;
-                for (int i = 0; i < count; i++) actions[i] = new RecoveryAction(raw[i].Type, raw[i].Delay);
-                return ClassifyRecovery(actions[..count]);
+                error = DescribeServiceError(Marshal.GetLastWin32Error());
+                return ServiceRecoveryConfig.Empty;
             }
-            return ClassifyRecovery(ReadOnlySpan<RecoveryAction>.Empty);
+            try
+            {
+                if (!TryReadFailureActions(service, out var config, out _, out _, out int err))
+                {
+                    error = DescribeServiceError(err);
+                    return ServiceRecoveryConfig.Empty;
+                }
+                return config;
+            }
+            finally { Native.CloseServiceHandle(service); }
         }
-        finally
-        {
-            NativeMemory.Free(buffer);
-        }
+        finally { Native.CloseServiceHandle(manager); }
     }
 
     internal static ServiceRecoveryPreset ClassifyRecovery(ReadOnlySpan<RecoveryAction> actions)
@@ -411,26 +509,20 @@ public static unsafe class ServiceCatalog
     /// </summary>
     public static string? SetRecovery(string name, ServiceRecoveryPreset preset)
     {
+        if (preset == ServiceRecoveryPreset.Custom || preset == ServiceRecoveryPreset.Unknown)
+            return Localizer.T("不支持的恢复策略。");
+        return SetRecoveryConfig(name, ServiceRecoveryConfig.FromPreset(preset));
+    }
+
+    /// <summary>Writes full failure actions, optional failure command/reboot message and non-crash failure flag.</summary>
+    public static string? SetRecoveryConfig(string name, ServiceRecoveryConfig config)
+    {
         if (!OperatingSystem.IsWindows()) return MacCatalogs.Unsupported;
-        uint resetPeriod;
-        uint[] delays;
-        switch (preset)
-        {
-            case ServiceRecoveryPreset.None:
-                resetPeriod = 0;
-                delays = [];
-                break;
-            case ServiceRecoveryPreset.RestartFast:
-                resetPeriod = 86400;
-                delays = [1000, 5000, 15000];
-                break;
-            case ServiceRecoveryPreset.RestartSlow:
-                resetPeriod = 86400;
-                delays = [60000, 300000, 900000];
-                break;
-            default:
-                return Localizer.T("不支持的恢复策略。");
-        }
+        if (config.Actions.Length > 16) return Localizer.T("恢复操作最多支持 16 项。");
+        for (int i = 0; i < config.Actions.Length; i++)
+            if (config.Actions[i].Type > 3) return Localizer.T("不支持的恢复操作类型。");
+        if (config.FailureCommand.Length > 1024 || config.RebootMessage.Length > 1024)
+            return Localizer.T("失败命令或重启消息过长。");
 
         nint manager = Native.OpenSCManagerW(null, null, ScManagerConnect);
         if (manager == 0) return DescribeServiceError(Marshal.GetLastWin32Error());
@@ -441,28 +533,40 @@ public static unsafe class ServiceCatalog
             try
             {
                 ServiceActionRaw* actions = null;
+                nint command = 0, rebootMessage = 0;
                 try
                 {
-                    if (delays.Length > 0)
+                    int count = config.Actions.Length;
+                    if (count > 0)
                     {
-                        actions = (ServiceActionRaw*)NativeMemory.Alloc((nuint)delays.Length, (nuint)sizeof(ServiceActionRaw));
-                        for (int i = 0; i < delays.Length; i++)
-                            actions[i] = new ServiceActionRaw { Type = 1 /* SC_ACTION_RESTART */, Delay = delays[i] };
+                        actions = (ServiceActionRaw*)NativeMemory.Alloc((nuint)count, (nuint)sizeof(ServiceActionRaw));
+                        for (int i = 0; i < count; i++)
+                            actions[i] = new ServiceActionRaw { Type = config.Actions[i].Type, Delay = config.Actions[i].Delay };
                     }
+                    if (!string.IsNullOrEmpty(config.FailureCommand))
+                        command = Marshal.StringToHGlobalUni(config.FailureCommand);
+                    if (!string.IsNullOrEmpty(config.RebootMessage))
+                        rebootMessage = Marshal.StringToHGlobalUni(config.RebootMessage);
                     var info = new ServiceFailureActionsW
                     {
-                        ResetPeriod = resetPeriod,
-                        RebootMessage = 0,
-                        Command = 0,
-                        ActionsCount = (uint)delays.Length,
+                        ResetPeriod = config.ResetPeriodSeconds,
+                        RebootMessage = rebootMessage,
+                        Command = command,
+                        ActionsCount = (uint)count,
                         Actions = (nint)actions,
                     };
-                    if (Native.ChangeServiceConfig2W(service, 2 /* SERVICE_CONFIG_FAILURE_ACTIONS */, (nint)(&info))) return null;
-                    return DescribeServiceError(Marshal.GetLastWin32Error());
+                    if (!Native.ChangeServiceConfig2W(service, 2 /* SERVICE_CONFIG_FAILURE_ACTIONS */, (nint)(&info)))
+                        return DescribeServiceError(Marshal.GetLastWin32Error());
+                    int flag = config.NonCrashFailures ? 1 : 0;
+                    if (!Native.ChangeServiceConfig2W(service, 4 /* SERVICE_CONFIG_FAILURE_ACTIONS_FLAG */, (nint)(&flag)))
+                        return DescribeServiceError(Marshal.GetLastWin32Error());
+                    return null;
                 }
                 finally
                 {
                     if (actions != null) NativeMemory.Free(actions);
+                    if (command != 0) Marshal.FreeHGlobal(command);
+                    if (rebootMessage != 0) Marshal.FreeHGlobal(rebootMessage);
                 }
             }
             finally { Native.CloseServiceHandle(service); }

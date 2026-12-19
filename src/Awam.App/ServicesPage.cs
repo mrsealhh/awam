@@ -364,6 +364,10 @@ public sealed partial class ServiceContextMenuOverlay : Component
             recoveryOpen ? RecoveryItem("svc-menu-recovery-none", ServiceRecoveryPreset.None, Loc.T("失败时不执行操作"), svc, store) : null,
             recoveryOpen ? RecoveryItem("svc-menu-recovery-fast", ServiceRecoveryPreset.RestartFast, Loc.T("失败后重启（1 秒 / 5 秒 / 15 秒）"), svc, store) : null,
             recoveryOpen ? RecoveryItem("svc-menu-recovery-slow", ServiceRecoveryPreset.RestartSlow, Loc.T("失败后重启（1 分钟 / 5 分钟 / 15 分钟）"), svc, store) : null,
+            recoveryOpen ? MenuItem("svc-menu-recovery-advanced", Loc.T("高级恢复策略…"), UiIcons.Layout, () =>
+            {
+                store.OpenServiceRecoveryDialog(svc);
+            }, disabled: !OperatingSystem.IsWindows()) : null,
             new Div { Class = (ClassValue)"ctx-sep" },
             MenuItem("svc-menu-goto", Loc.T("转到进程"), UiIcons.Activity, () =>
             {

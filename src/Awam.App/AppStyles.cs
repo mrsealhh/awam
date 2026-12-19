@@ -497,9 +497,17 @@ public static partial class AppStyles
         .modal-title { color: var(--text); font-size: 16px; font-weight: 700; }
         .modal-message { color: var(--text-2); font-size: 12px; line-height: 20px; white-space: normal; }
         .modal-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 2px; }
-        .run-task-modal { width: 500px; }
+        .run-task-modal { width: 520px; }
         .run-task-field { display: flex; flex-direction: column; gap: 6px; }
         .run-task-label { color: var(--muted); font-size: 10.5px; }
+        .run-task-identities { display: flex; flex-wrap: wrap; gap: 6px; }
+        .service-recovery-modal { width: 620px; max-width: 100%; max-height: 88vh; overflow-y: auto; }
+        .rec-section { display: flex; flex-direction: column; gap: 6px; }
+        .rec-chip-row { display: flex; flex-wrap: wrap; gap: 5px; }
+        .rec-action-row { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+        .rec-action-label { color: var(--text-2); font-size: 11px; min-width: 68px; }
+        .rec-delay-input { width: 86px; flex-shrink: 0; }
+        .rec-field { display: flex; flex-direction: column; gap: 4px; }
         .file-result { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
 
         .ctx-backdrop { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 200; background-color: transparent; }

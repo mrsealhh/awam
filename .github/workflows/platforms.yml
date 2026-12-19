@@ -32,6 +32,30 @@ jobs:
           path: artifacts/publish-win-x64/Awam.exe
           if-no-files-found: error
 
+  windows-arm64:
+    name: Windows arm64 (NativeAOT)
+    runs-on: windows-11-arm
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Setup .NET 11 SDK + .NET 10 runtime
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            11.0.x
+            10.0.x
+      - name: Publish NativeAOT
+        shell: pwsh
+        run: dotnet publish src/Awam.App -c Release -r win-arm64 -p:AwamNativeAot=true -p:DebugType=None -o artifacts/publish-win-arm64 -v minimal
+      - name: Upload Awam.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: awam-win-arm64
+          path: artifacts/publish-win-arm64/Awam.exe
+          if-no-files-found: error
+
   linux-x64:
     name: Linux x64 (NativeAOT)
     runs-on: ubuntu-24.04

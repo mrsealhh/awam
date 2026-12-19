@@ -147,7 +147,7 @@ public static unsafe class FileLockService
 }
 
 /// <summary>Safe wrappers for process actions. PIDs 0/4 and the current process are always protected.</summary>
-public static unsafe class ProcessActions
+public static unsafe partial class ProcessActions
 {
     public static string? TryGetPath(int pid)
     {

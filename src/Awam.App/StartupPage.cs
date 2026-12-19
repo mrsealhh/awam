@@ -143,7 +143,9 @@ public sealed partial class StartupPage : Component
                 };
                 nameBox.Attributes["title"] = string.IsNullOrWhiteSpace(entry.TargetPath) ? entry.Command : entry.TargetPath;
 
-                string locationTitle = entry.IsPackaged
+                string locationTitle = entry.IsScheduledTask
+                    ? entry.EntryName
+                    : entry.IsPackaged
                     ? (entry.PackageFullName + "\\" + entry.TaskId)
                     : !string.IsNullOrWhiteSpace(entry.FilePath)
                         ? entry.FilePath
@@ -253,7 +255,7 @@ public sealed partial class StartupPage : Component
                     [
                         toolbar,
                         body,
-                        new Text(OperatingSystem.IsMacOS() ? Loc.T("显示用户和本机的 LaunchAgents 与 LaunchDaemons 配置文件。文件存在不代表已启用。") : Loc.T("勾选或取消复选框即可启用/禁用启动项，状态写入 Explorer 的 StartupApproved；删除会移除 Run 注册表值或启动文件夹中的快捷方式。修改所有用户的启动项需要管理员权限。打包应用的启动任务由应用管理，无法删除。")) { Class = (ClassValue)"history-hint" },
+                        new Text(OperatingSystem.IsMacOS() ? Loc.T("显示用户和本机的 LaunchAgents 与 LaunchDaemons 配置文件。文件存在不代表已启用。") : Loc.T("勾选或取消复选框即可启用/禁用启动项：Run 与启动文件夹写入 Explorer StartupApproved，应用包启动任务写入应用状态，非系统计划任务通过任务计划程序启用/禁用；删除会移除对应注册表值、启动文件、计划任务或标记应用任务。修改所有用户或系统项需要管理员权限。")) { Class = (ClassValue)"history-hint" },
                     ],
                 },
             ],
