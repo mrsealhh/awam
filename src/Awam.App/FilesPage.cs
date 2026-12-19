@@ -36,7 +36,7 @@ public sealed partial class FilesPage : Component
             Children =
             [
                 new Text(Loc.T("文件占用")) { Class = (ClassValue)"card-title" },
-                new Text(OperatingSystem.IsMacOS() ? Loc.T("仅显示当前账户可见的文件持有者。打开文件不一定会阻止修改。") : Loc.T("查找正在占用文件或文件夹的进程 · Windows Restart Manager")) { Class = (ClassValue)"card-sub" },
+                new Text(OperatingSystem.IsMacOS() ? Loc.T("仅显示当前账户可见的文件持有者。打开文件不一定会阻止修改。") : Loc.T("查找正在占用文件或文件夹的进程 · Restart Manager + 句柄扫描")) { Class = (ClassValue)"card-sub" },
                 new Div { Class = (ClassValue)"spacer" },
                 Ui.Button("file-pick", Loc.T("选择文件…"), _ => BeginPick(), "btn sm", disabled: busy),
                 Ui.Button("file-pick-folder", Loc.T("选择文件夹…"), _ => BeginPickFolder(), "btn sm", disabled: busy || !OperatingSystem.IsWindows()),
@@ -65,7 +65,7 @@ public sealed partial class FilesPage : Component
                     Class = (ClassValue)"file-row",
                     Children = [input],
                 },
-                new Text(OperatingSystem.IsMacOS() ? Loc.T("仅显示当前账户可见的文件持有者。打开文件不一定会阻止修改。") : Loc.T("Restart Manager 按文件登记占用：若一个文件被多个程序同时打开，本页会列出全部持有者。分析本身是只读操作；结束进程前仍需确认。可直接把文件或文件夹拖到窗口；文件夹会递归扫描（最多 512 个文件、8 层）。")) { Class = (ClassValue)"file-tip" },
+                new Text(OperatingSystem.IsMacOS() ? Loc.T("仅显示当前账户可见的文件持有者。打开文件不一定会阻止修改。") : Loc.T("合并 Restart Manager 与用户态句柄扫描：列出登记占用以及共享打开、目录当前目录句柄的进程；受保护进程或无权限句柄可能被跳过。分析只读；结束进程前仍需确认。可直接把文件或文件夹拖到窗口；文件夹递归扫描（最多 512 个文件、8 层）。")) { Class = (ClassValue)"file-tip" },
             ],
         };
 
@@ -96,6 +96,7 @@ public sealed partial class FilesPage : Component
                 new("name", Loc.T("进程名称"), 190, 120, 620, Flexible: true),
                 new("image", Loc.T("映像"), 190, 110, 620),
                 new("pid", "PID", 64, 48, 160, AlignRight: true),
+                new("source", Loc.T("来源"), 108, 76, 200),
                 new("path", Loc.T("应用程序路径"), 320, 180, 1200),
                 new("actions", Loc.T("操作"), 104, 92, 240, AlignRight: true),
             };
@@ -108,6 +109,7 @@ public sealed partial class FilesPage : Component
                     ["name"] = new Div { Class = (ClassValue)"tcell strong", Children = [new Text(h.FriendlyName)] },
                     ["image"] = new Div { Class = (ClassValue)"tcell mono", Children = [new Text(h.ImageName)] },
                     ["pid"] = new Div { Class = (ClassValue)"tcell num mono", Children = [new Text(h.Pid.ToString(CultureInfo.InvariantCulture))] },
+                    ["source"] = new Div { Class = (ClassValue)"tcell", Children = [new Text(h.Source)] },
                     ["path"] = new Div { Class = (ClassValue)"tcell mono", Children = [new Text(string.IsNullOrEmpty(h.ApplicationPath) ? Loc.T("无法读取路径") : h.ApplicationPath)] },
                     ["actions"] = new Div
                     {

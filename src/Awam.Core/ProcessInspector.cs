@@ -10,7 +10,7 @@ using System.Text;
 namespace Awam.Core;
 
 /// <summary>One open kernel handle owned by a process.</summary>
-public readonly record struct ProcessHandleEntry(ulong HandleValue, string TypeName, string Name, uint GrantedAccess);
+public readonly record struct ProcessHandleEntry(ulong HandleValue, string TypeName, string Name, uint GrantedAccess, uint ObjectTypeIndex = 0);
 
 /// <summary>Result of enumerating the handle table of a single process.</summary>
 public sealed record ProcessHandleSnapshot(bool Success, string? Error, ProcessHandleEntry[] Handles, int TotalCount, bool Truncated);
@@ -146,7 +146,7 @@ public static unsafe class ProcessHandleService
                             typeNames[entry.ObjectTypeIndex] = typeName;
                         }
                         string name = QueryObjectName(duplicated, typeName);
-                        entries[entryCount++] = new ProcessHandleEntry((ulong)(long)entry.HandleValue, typeName, name, entry.GrantedAccess);
+                        entries[entryCount++] = new ProcessHandleEntry((ulong)(long)entry.HandleValue, typeName, name, entry.GrantedAccess, entry.ObjectTypeIndex);
                     }
                     finally
                     {

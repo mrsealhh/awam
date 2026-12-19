@@ -2,7 +2,7 @@
 
 > 对标对象：[Ray-lea/Argus](https://github.com/Ray-lea/Argus)（Rust + GPUI Kit，AGPL-3.0-or-later）。
 > Awam 是独立的 C# / AwAUI 复刻验证项目（MIT），非 Argus 官方，未复制 Argus 的源码、图标或图片资源。
-> 更新时间：2026-12-19；对应 Awam v0.20.5（功能表已同步到当前版本；第 2–3 节保留 v0.10–v0.13 的历史实现与基准记录，最新验证数据以 README、Release Notes 与 `artifacts/` 为准）。
+> 更新时间：2026-12-19；对应 Awam v0.20.6（功能表已同步到当前版本；第 2–3 节保留 v0.10–v0.13 的历史实现与基准记录，最新验证数据以 README、Release Notes 与 `artifacts/` 为准）。
 
 ## 1. 逐项功能对比
 
@@ -27,7 +27,7 @@
 | 服务 | 启停、删除服务、修改启动类型 | ✅ 列表/搜索/详情，启停、重启、启动类型（含延迟自动）、删除、转到进程、打开位置与复制；**恢复策略预设与高级自定义**（无操作、1s/5s/15s、1m/5m/15m，以及失败操作×3（不操作/重启服务/运行程序/重启计算机 + 延迟）、失败命令、重启消息、重置周期、非崩溃失败标志；经 `SERVICE_CONFIG_FAILURE_ACTIONS` / `_FLAG` 读写） | 写入需要管理员权限 |
 | 启动项 | 启用/禁用/删除，含非系统计划任务、位置筛选 | ✅ Run（HKCU/HKLM/HKLM32）、当前/所有用户启动文件夹、打包应用 StartupTask 的启用/禁用/删除；**非系统计划任务**：读取 `System32\Tasks` XML，跳过 `\Microsoft\Windows` 系统树及 `\Microsoft` 下 Windows 组件，保留登录/开机触发且含 Exec 动作的任务，按当前用户/所有用户/其他用户/SYSTEM 分类，通过 `schtasks` 启停/删除；中文位置标签、真实图标/发行者/友好名称与缺失目标警告，状态写入 Explorer `StartupApproved` | 任务枚举为 XML 解析而非 COM；修改系统任务需要管理员权限 |
 | 连接与端口 | 按端口搜索、断开连接 | ✅ TCP/UDP 端点、搜索/状态筛选、IPv4 TCP 断开（需权限提示）、2.2s 刷新 | 与 Argus 权限边界一致；UDP/IPv6 系统限制已说明 |
-| 文件占用 | 拖入文件/文件夹，列出占用进程 | ✅ 文件/文件夹选择器与路径输入、**窗口任意位置拖放文件或文件夹**；文件夹递归扫描（最多 512 个文件、8 层，按 64 个文件分批 Restart Manager 会话合并去重）；进程详情含端口/打开与扫描文件页签；未做 MFT 全局枚举 | USN/MFT 全局反查未做 |
+| 文件占用 | 拖入文件/文件夹，列出占用进程 | ✅ 文件/文件夹选择器与路径输入、**窗口任意位置拖放文件或文件夹**；文件夹递归扫描（最多 512 个文件、8 层，按 64 个文件分批 Restart Manager 会话合并去重）；**新增用户态句柄扫描**：一次 `NtQuerySystemInformation(SystemExtendedHandleInformation)`，以探针文件句柄发现 File 对象类型索引过滤句柄，`PROCESS_DUP_HANDLE` 复制后用 `GetFinalPathNameByHandleW` 解析 DOS 路径，补充 Restart Manager 未报告的共享打开、目录/后代/当前目录句柄（保护进程跳过，2.5s/条目预算）；结果列出来源；进程详情含端口/打开与扫描文件页签 | USN/MFT 全局反查未做 |
 | 托盘与监控 | 托盘 CPU 图标、菜单、桌面/任务栏常驻读数 | ✅ 动态 CPU 图标/tooltip/右键性能菜单；悬停 Bento 迷你趋势卡（CPU/内存/GPU/网络 sparkline + 磁盘）；可选桌面 Bento 趋势挂件；关闭到托盘/直接退出可选 | 已提供常驻读数；Mica/强调色见窗口外观 |
 | 全局热键 | `Ctrl+Alt+Esc` 显示/隐藏窗口 | ✅ Windows 全局显示/隐藏热键（`RegisterHotKey` + `MOD_NOREPEAT`，默认 `Ctrl+Alt+Esc`，注册失败回滚并提示）与双击快速呼出（低级键盘钩子，默认 Shift 按住连按两次 Space）；设置页可编辑任意 `Modifier+Key` 组合、支持启停、标准化显示并持久化到 `preferences.txt`；窗口内快捷键完整 | 默认热键仅 Windows 全局；其他平台窗口内快捷键可用 |
 | 替换系统任务管理器 | 响应 Ctrl+Shift+Esc、替换入口 | ✅ 设置页启用/恢复 Windows 任务管理器替换（IFEO `taskmgr.exe` Debugger，需管理员，冲突检测且仅清理自身写入值）；`--task-manager` 启动直接显示主窗 | 需管理员权限 |
@@ -35,8 +35,8 @@
 | 多语言 | 11 种界面语言 | 🟡 简体中文 / English / 한국어（页面、托盘、卡片、更新弹窗、进程目录及 v0.20.5 对话框全量覆盖） | 架构按扩展列追加语言成本低；其余 8 种未做 |
 | 软件更新 | 稳定/测试通道、后台下载、更新说明 | ✅ GitHub Releases Atom 源检查（避免未认证 API 403 限流）、发布说明、下载/进度/应用重启、自动更新与预发布开关、本地偏好；**下载后 Authenticode 校验**：有效签名直接应用，无效/不受信任/无法校验拒绝，未签名需二次确认并提示状态；WinHTTP + 轻量解析 | 需官方 Authenticode 代码签名证书后发布包才能免确认；macOS 仅跳转发布页 |
 | 权限与隐私 | 标准权限查看全部进程；特权按需开启；无遥测 | ✅ 无遥测/无崩溃上传；仅本机历史日志；受保护进程拒绝操作并提示；部分数据依赖系统权限 | 与 Argus 原则一致 |
-| 硬件传感器 | PawnIO 内核驱动扩展温度/功耗/风扇/SMART | 🟡 不加载内核驱动；用户态已有 CPU 温度（PDH Thermal Zone）、GPU 温度（WDDM/NVML/ADL2/IGCL）、GPU 功率（NVML/ADL2/IGCL 及 PDH RAPL/Intel iGPU 能耗计数）、CPU 动态频率；CPU 封装功耗、风扇、SMART/健康度未做 | 深度传感器需内核驱动或厂商接口，可另行提供可选组件 |
-| AI 访问 | 本机 MCP 只读查询（默认关闭） | ❌ 无 MCP 只读服务；仅有桌宠 AI 阈值分析（用户自配 OpenAI 兼容端点） | 需权限开关的本地只读服务未做 |
+| 硬件传感器 | PawnIO 内核驱动扩展温度/功耗/风扇/SMART | 🟡 不加载内核驱动；用户态已有 CPU 温度（PDH Thermal Zone）、GPU 温度/功耗（WDDM/NVML/ADL2/IGCL 与 PDH）、CPU 动态频率与核显能耗计数；**新增磁盘健康只读探测**：NVMe SMART/Health log（`IOCTL_STORAGE_QUERY_PROPERTY`）与 ATA SMART READ DATA（`IOCTL_ATA_PASS_THROUGH` / `SMART_RCV_DRIVE_DATA` 回退），带后台线程 + 180ms 取消超时（`CancelSynchronousIo`），在硬件面板显示健康度/温度/通电小时/累计写入（控制器不支持时静默省略）；CPU 封装功耗、风扇未做 | 完整 SMART 需部分控制器/驱动支持；CPU 封装功耗与风扇需内核驱动或厂商接口 |
+| AI 访问 | 本机 MCP 只读查询（默认关闭） | ✅ **显式 `--mcp` 启动 stdio JSON-RPC 只读 MCP 服务**（默认关闭，不监听端口、不读取 UI 偏好、无修改工具）：`initialize`/`tools/list`/`tools/call`，工具 `list_processes`、`get_process`、`system_summary`、`get_hardware`、`list_services`、`list_startup`、`list_connections`、`find_file_holders`；按需实时采样/读取，设置页与 About 有说明 | 仅 stdio 显式启用，无网络监听、无写操作；桌宠 AI 阈值分析仍保留 |
 | 安装与分发 | 安装版/便携版、签名、ARM64 | 🟡 win-x64 NativeAOT 单文件约 18 MiB；Linux x64 tar.gz；macOS arm64/x64 `.app`（CI 构建）；`platforms` 新增 Windows ARM64（`windows-11-arm`）预览构建作业并作为 `Awam-win-arm64.exe` 随发布包提供；`scripts/install.ps1` 提供每用户安装/卸载、开始菜单快捷方式与卸载登记，`scripts/sign-release.ps1` 提供 signtool 签名/校验钩子；更新包签名校验已内建，但发布包仍需 Authenticode 证书 | 无 MSI/EXE 安装器、未配置代码签名证书、macOS Developer ID 签名与公证未做 |
 | 性能测量 | 页面切换 28–52ms、冷启动 739ms（官方数据） | ✅ 自带 `scripts/verify.ps1` / `perf-gate.ps1`：Release 构建、全量测试、分配预算门禁（PDH ≤ 512 B、原生采样 ≤ 200 B/进程）、50 张无头截图、NativeAOT 实测；最新数据见 README 与 `artifacts/` | 不直接比较不同机器的绝对耗时；Awam 以分配预算与可重复探针为门禁 |
 | UI 技术路线 | Rust + windows-rs + GPUI Kit | ✅ 纯 C# AwAUI 0.2.22 code-first + AwA.Arc Primitives 0.1.9 + NativeAOT | 自研轻量表格/曲线避免引入大型 UI 包 |

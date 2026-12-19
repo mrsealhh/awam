@@ -8,9 +8,9 @@ using System.Threading;
 
 namespace Awam.Core;
 
-public sealed record FileHolder(int Pid, string FriendlyName, string ImageName, string ApplicationPath);
+public sealed record FileHolder(int Pid, string FriendlyName, string ImageName, string ApplicationPath, string Source = "Restart Manager");
 
-public sealed record FileLockResult(bool Success, string? Error, FileHolder[] Holders, int ScannedFiles = 0, bool Truncated = false, bool Recursive = false);
+public sealed record FileLockResult(bool Success, string? Error, FileHolder[] Holders, int ScannedFiles = 0, bool Truncated = false, bool Recursive = false, bool HandleScanTruncated = false);
 
 /// <summary>Uses the Windows Restart Manager to find which processes currently hold a file or a folder tree.</summary>
 public static unsafe class FileLockService
@@ -54,7 +54,7 @@ public static unsafe class FileLockService
             }
             if (files.Count == 0)
                 return new FileLockResult(false, Localizer.T("文件夹中没有可分析的文件。"), [], 0, truncated, true);
-            return ScanWindowsFiles(files, recursive: true, truncated);
+            return ScanWindowsFiles(files, recursive: true, truncated, fullPath);
         }
         if (!File.Exists(fullPath)) return new FileLockResult(false, Localizer.F("文件不存在：{0}", fullPath), []);
 
@@ -64,10 +64,10 @@ public static unsafe class FileLockService
             return macResult with { ScannedFiles = 1 };
         }
         if (!OperatingSystem.IsWindows()) return new FileLockResult(false, MacCatalogs.Unsupported, []);
-        return ScanWindowsFiles([fullPath], recursive: false, truncated: false);
+        return ScanWindowsFiles([fullPath], recursive: false, truncated: false, fullPath);
     }
 
-    static FileLockResult ScanWindowsFiles(List<string> files, bool recursive, bool truncated)
+    static FileLockResult ScanWindowsFiles(List<string> files, bool recursive, bool truncated, string targetPath)
     {
         var holders = new List<FileHolder>(16);
         var seen = new HashSet<int>();
@@ -78,7 +78,16 @@ public static unsafe class FileLockService
             if (error is not null)
                 return new FileLockResult(false, error, [], files.Count, truncated, recursive);
         }
-        return new FileLockResult(true, null, holders.ToArray(), files.Count, truncated, recursive);
+        bool handleScanTruncated = false;
+        try
+        {
+            handleScanTruncated = WindowsFileHandleScanner.ScanInto(targetPath, files, recursive, holders, seen);
+        }
+        catch
+        {
+            // The handle scan is a best-effort supplement to Restart Manager and never fails the query.
+        }
+        return new FileLockResult(true, null, holders.ToArray(), files.Count, truncated, recursive, handleScanTruncated);
     }
 
     static string? ScanWindowsBatch(List<string> files, int offset, int count, List<FileHolder> holders, HashSet<int> seen)
@@ -130,7 +139,7 @@ public static unsafe class FileLockService
                     string friendly;
                     try { friendly = ProcessCatalog.Get(imageName).FriendlyName; }
                     catch { friendly = imageName; }
-                    holders.Add(new FileHolder(pid, friendly, Formatting.ExeLabel(imageName), appPath));
+                    holders.Add(new FileHolder(pid, friendly, Formatting.ExeLabel(imageName), appPath, "Restart Manager"));
                 }
                 return null;
             }

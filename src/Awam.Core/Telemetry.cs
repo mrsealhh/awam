@@ -117,7 +117,7 @@ internal static class HardwareInfoCollector
                 PhysicalDiskDetails details = default;
                 if (diskIndex >= 0) diskDetails.TryGetValue(diskIndex, out details);
                 string model = !string.IsNullOrWhiteSpace(details.Model) ? details.Model : Localizer.T("固定磁盘");
-                disks.Add(new DiskHardwareInfo(model, label, fs, size, drive, details.Model ?? "", details.MediaKind ?? "", details.BusKind ?? "", diskIndex));
+                disks.Add(new DiskHardwareInfo(model, label, fs, size, drive, details.Model ?? "", details.MediaKind ?? "", details.BusKind ?? "", diskIndex, details.Health));
             }
         }
         catch { }
@@ -196,7 +196,7 @@ internal static class HardwareInfoCollector
     }
 
     readonly record struct SmbiosMemoryInfo(string TypeName, int SpeedMTs, string FormFactor, int SlotsUsed, int SlotsTotal);
-    readonly record struct PhysicalDiskDetails(string Model, string MediaKind, string BusKind);
+    readonly record struct PhysicalDiskDetails(string Model, string MediaKind, string BusKind, StorageHealthInfo? Health = null);
 
     static unsafe SmbiosMemoryInfo ReadSmbiosMemoryInfo()
     {
@@ -350,8 +350,9 @@ internal static class HardwareInfoCollector
                     if (Native.DeviceIoControl(handle, 0x002D1400, seekQuery, 12, seekBuffer, 12, out seekBytes, 0) && seekBytes >= 9)
                         mediaKind = seekBuffer[8] == 0 ? "SSD" : "HDD";
                     else if (bus == 17) mediaKind = "SSD";
-                    if (model.Length > 0 || mediaKind.Length > 0 || busKind.Length > 0)
-                        result[index] = new PhysicalDiskDetails(model, mediaKind, busKind);
+                    var health = StorageHealthProbe.TryProbeDisk(index, busKind == "NVMe");
+                    if (model.Length > 0 || mediaKind.Length > 0 || busKind.Length > 0 || health is not null)
+                        result[index] = new PhysicalDiskDetails(model, mediaKind, busKind, health);
                 }
             }
             finally { Native.CloseHandle(handle); }

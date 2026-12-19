@@ -193,7 +193,8 @@ public sealed record DiskHardwareInfo(
     string Model = "",
     string MediaKind = "",
     string BusKind = "",
-    int PhysicalDiskIndex = -1);
+    int PhysicalDiskIndex = -1,
+    StorageHealthInfo? Health = null);
 
 public sealed record NetworkAdapterInfo(string Name, string Description, long LinkSpeedBps, string Addresses);
 
@@ -205,6 +206,15 @@ public sealed record GpuHardwareInfo(
     ulong Luid = 0,
     uint VendorId = 0,
     uint DeviceId = 0);
+
+/// <summary>Optional read-only drive health details from NVMe SMART/Health log or ATA SMART data.</summary>
+public sealed record StorageHealthInfo(
+    double? HealthPercent,
+    double? TemperatureC,
+    long? PowerOnHours,
+    long? DataWrittenBytes,
+    bool Warning,
+    string Source);
 
 /// <summary>One physical disk sample. Id is stable for a running session; Name/Detail are display-ready.</summary>
 public sealed record DiskDeviceSample(

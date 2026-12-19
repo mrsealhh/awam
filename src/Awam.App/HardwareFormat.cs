@@ -54,11 +54,32 @@ public static class HardwareFormat
 
     public static string DiskDetail(DiskHardwareInfo disk)
     {
-        var parts = new List<string>(4);
+        var parts = new List<string>(7);
         if (!string.IsNullOrWhiteSpace(disk.Label)) parts.Add(disk.Label);
         if (!string.IsNullOrWhiteSpace(disk.FileSystem)) parts.Add(disk.FileSystem);
         string storage = StorageTypeLabel(disk);
         if (storage.Length > 0) parts.Add(storage);
+        if (disk.Health is { } health)
+        {
+            if (health.HealthPercent is { } percent)
+                parts.Add(Loc.F("健康 {0:0}%", percent));
+            else if (health.Warning)
+                parts.Add(Loc.T("健康警告"));
+            if (health.TemperatureC is { } temp)
+                parts.Add(temp.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "°C");
+        }
+        return string.Join(" · ", parts);
+    }
+
+    public static string DiskHealthHint(DiskHardwareInfo disk)
+    {
+        if (disk.Health is not { } health) return "";
+        var parts = new List<string>(5);
+        if (health.HealthPercent is { } percent) parts.Add(Loc.F("健康度 {0:0}%", percent));
+        if (health.TemperatureC is { } temp) parts.Add(temp.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "°C");
+        if (health.PowerOnHours is { } hours) parts.Add(Loc.F("通电 {0} 小时", hours));
+        if (health.DataWrittenBytes is { } written) parts.Add(Loc.F("累计写入 {0}", Formatting.Bytes(written)));
+        parts.Add(Loc.F("来源：{0}", health.Source));
         return string.Join(" · ", parts);
     }
 

@@ -154,11 +154,13 @@ public static partial class Localizer
         AddAppStrings();
         AddPluginStrings();
         AddV0205Strings();
+        AddV0206Strings();
     }
 
     static partial void AddAppStrings();
     static partial void AddPluginStrings();
     static partial void AddV0205Strings();
+    static partial void AddV0206Strings();
 
     static void Add(string zh, string en, string ko)
     {

@@ -618,6 +618,18 @@ public sealed partial class SettingsPage : Component
 
         rightColumn.Children.Add(SectionLabel(Loc.T("维护与扩展")));
 
+        var mcpCard = Card(
+            Loc.T("本机只读 MCP（默认关闭）"),
+            Loc.T("仅在命令行显式传入 --mcp 时启动 stdio JSON-RPC（MCP）只读服务，不监听网络端口；提供进程、系统摘要、硬件、服务、启动项、连接与文件占用查询，不包含任何修改类工具。默认启动界面时不会运行该服务。"),
+            UiIcons.Terminal,
+            [
+                new Text("Awam.exe --mcp") { Class = (ClassValue)"about-list mono" },
+                new Text(Loc.T("适合接入支持 stdio MCP 的本地 AI 客户端；每个请求按需采样或读取，输出单行 JSON，错误写入标准错误。")) { Class = (ClassValue)"settings-desc" },
+            ],
+            "span-6");
+        mcpCard.Id = "settings-mcp-card";
+        rightColumn.Children.Add(mcpCard);
+
         rightColumn.Children.Add(Card(
             Loc.T("配件模式"),
             Loc.T("实验性路线探索：个人任务看板娘桌宠与 AI 性能分析通知、自定义主题背景透明度。启用配件模式可能存在额外性能损耗，可在配件页单独开关每个配件。"),

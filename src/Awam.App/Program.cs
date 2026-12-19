@@ -22,6 +22,9 @@ public static class Program
 {
     public static int Main(string[] args)
     {
+        // Explicit opt-in local read-only MCP stdio server: never starts the UI or a network listener.
+        if (Array.IndexOf(args, "--mcp") >= 0)
+            return McpServer.RunStandardIo(AwamStore.AppVersion);
         // Apple Silicon uses Metal for animated charts. Keep ClearType and the low-memory
         // software backend on Windows; an explicit --software wins on every platform.
         bool appleSilicon = OperatingSystem.IsMacOS() &&
