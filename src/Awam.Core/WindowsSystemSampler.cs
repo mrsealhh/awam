@@ -88,6 +88,8 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
     public bool IsDemo => false;
     public HardwareInfo Hardware => _hardware;
     public bool PdhAvailable => _pdh.IsAvailable;
+    public bool VendorGpuTelemetryEnabled => _gpuTelemetry?.VendorSensorsEnabled == true;
+    public void SetVendorGpuTelemetry(bool enabled) => _gpuTelemetry?.SetVendorSensorsEnabled(enabled);
     public MonitorSnapshot? LastSnapshot { get; private set; }
     public SampleProfile LastProfile { get; private set; }
 

@@ -130,7 +130,9 @@ public static class Program
             }
         };
 
-        return builder.RunApplication(new AwamDesktopApplication(store, probeStartHidden: perfProbe is not null && !perfProbeVisible, probeVisible: perfProbe is not null && perfProbeVisible), args);
+        bool startHidden = (perfProbe is not null && !perfProbeVisible) ||
+            (store.StartHidden.Peek() && !taskManagerLaunch);
+        return builder.RunApplication(new AwamDesktopApplication(store, probeStartHidden: perfProbe is not null && !perfProbeVisible, probeVisible: perfProbe is not null && perfProbeVisible, startHidden: startHidden), args);
     }
 
     static void RegisterProcessErrorHandlers()
@@ -569,17 +571,19 @@ public sealed class AwamDesktopApplication : Application
     readonly bool _autoStart;
     readonly bool _probeStartHidden;
     readonly bool _probeVisible;
+    readonly bool _startHidden;
     TrayCardHost? _cardHost;
     TrayMenuHost? _trayMenuHost;
     DesktopWidgetHost? _desktopWidgetHost;
     PluginPetHost? _pluginPetHost;
 
-    public AwamDesktopApplication(AwamStore store, bool autoStart = true, bool probeStartHidden = false, bool probeVisible = false)
+    public AwamDesktopApplication(AwamStore store, bool autoStart = true, bool probeStartHidden = false, bool probeVisible = false, bool startHidden = false)
     {
         _store = store;
         _autoStart = autoStart;
         _probeStartHidden = probeStartHidden;
         _probeVisible = probeVisible;
+        _startHidden = startHidden;
     }
 
     public override void OnFrameworkInitializationCompleted()
@@ -603,10 +607,17 @@ public sealed class AwamDesktopApplication : Application
                     TextAntialiasing = TextAntialiasingMode.Auto,
                 });
                 _store.HostWindow = window;
-                if (_probeStartHidden)
-                    window.Opened += w => { try { w.Hide(); } catch { } };
-                else if (_probeVisible)
-                    window.Opened += w => { try { w.Topmost = true; w.Activate(); w.BringToFront(); } catch { } };
+                window.Opened += w =>
+                {
+                    if (_probeStartHidden)
+                    {
+                        try { w.Hide(); } catch { }
+                    }
+                    else if (_probeVisible)
+                    {
+                        try { w.Topmost = true; w.Activate(); w.BringToFront(); } catch { }
+                    }
+                };
                 window.Topmost = _store.IsTopmost.Peek();
                 _cardHost = new TrayCardHost(_store);
                 _store.AttachTrayCardHost(_cardHost);
@@ -654,7 +665,26 @@ public sealed class AwamDesktopApplication : Application
                     if (Lifetime is DesktopApplicationLifetime desktopLifetime)
                         desktopLifetime.Shutdown(0);
                 };
-                window.Content = new AwamApp(_store, autoStart: _autoStart);
+                if (_autoStart) _store.Start();
+                var contentHost = new MainWindowContentHost(_store, active: !_startHidden, autoStart: false);
+                _store.PrepareMainWindowContent = () => contentHost.SetActive(true);
+                _store.OnMainWindowHidden = () =>
+                {
+                    if (!contentHost.IsActive) return;
+                    contentHost.SetActive(false);
+                    var host = window.Host;
+                    if (host is null) return;
+                    void Release()
+                    {
+                        try { host.RunFrame(); } catch { }
+                        try { host.TrimMemory(true); } catch { }
+                        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+                        GC.WaitForPendingFinalizers();
+                    }
+                    if (host.Dispatcher is { } dispatcher) dispatcher.Post(Release);
+                    else Release();
+                };
+                window.Content = contentHost;
                 desktop.MainWindow = window;
                 break;
             case SingleViewApplicationLifetime singleView:
@@ -665,6 +695,8 @@ public sealed class AwamDesktopApplication : Application
 
     public override void OnExit(int exitCode)
     {
+        _store.PrepareMainWindowContent = null;
+        _store.OnMainWindowHidden = null;
         if (_cardHost is not null)
         {
             _store.DetachTrayCardHost(_cardHost);

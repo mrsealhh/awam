@@ -86,6 +86,7 @@ public sealed class UserPreferences
         var prefs = new UserPreferences(path) { IsFirstRun = !fileExists };
         bool themeExplicit = false;
         bool onboardingExplicit = false;
+        int widgetPlacementVersion = 0;
         int malformedLines = 0;
         try
         {
@@ -132,6 +133,9 @@ public sealed class UserPreferences
                             break;
                         case "widgetY" when double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var widgetY) && double.IsFinite(widgetY):
                             prefs.DesktopWidgetY = widgetY;
+                            break;
+                        case "widgetPlacement" when int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var widgetPlacement):
+                            widgetPlacementVersion = widgetPlacement;
                             break;
                         case "pluginMode" when bool.TryParse(value, out var pluginMode): prefs.PluginModeEnabled = pluginMode; break;
                         case "pluginPet" when bool.TryParse(value, out var pluginPet): prefs.PluginPetEnabled = pluginPet; break;
@@ -201,6 +205,14 @@ public sealed class UserPreferences
             // Corrupt/unreadable preferences fall back to defaults, but leave a trace for diagnostics.
             RecordPreferencesError("读取偏好设置失败：" + path + "：" + ex.Message, ex);
         }
+        // One-time migration: legacy builds could persist an unintended dragged card position (often near the
+        // top-left while trying to click the old drag-anywhere card). Revision 2 adds explicit open/reset controls
+        // and restores the top-right default once; later user drags persist normally.
+        if (fileExists && widgetPlacementVersion < 2)
+        {
+            prefs.DesktopWidgetX = double.NaN;
+            prefs.DesktopWidgetY = double.NaN;
+        }
         // Existing preference files without the key belong to upgraded users: treat onboarding as already seen.
         if (fileExists && !onboardingExplicit) prefs.OnboardingSeen = true;
         if (!themeExplicit)
@@ -229,6 +241,7 @@ public sealed class UserPreferences
                 "showDesktopWidget=" + (ShowDesktopWidget ? "true" : "false"),
                 "widgetX=" + (double.IsFinite(DesktopWidgetX) ? DesktopWidgetX.ToString("0.###", CultureInfo.InvariantCulture) : ""),
                 "widgetY=" + (double.IsFinite(DesktopWidgetY) ? DesktopWidgetY.ToString("0.###", CultureInfo.InvariantCulture) : ""),
+                "widgetPlacement=2",
                 "pluginMode=" + (PluginModeEnabled ? "true" : "false"),
                 "pluginPet=" + (PluginPetEnabled ? "true" : "false"),
                 "pluginThemeTransparency=" + (PluginThemeTransparencyEnabled ? "true" : "false"),

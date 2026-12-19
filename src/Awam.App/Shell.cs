@@ -12,6 +12,7 @@ public sealed partial class AwamApp : Component
 {
     readonly AwamStore _store;
     readonly bool _autoStart;
+    readonly bool _disposeStoreOnUnmount;
     readonly Ref<Element> _rootRef = new();
 
     public AwamApp() : this(AwamStore.CreateDefault(false), autoStart: true)
@@ -19,9 +20,15 @@ public sealed partial class AwamApp : Component
     }
 
     public AwamApp(AwamStore store, bool autoStart = true)
+        : this(store, autoStart, disposeStoreOnUnmount: true)
+    {
+    }
+
+    public AwamApp(AwamStore store, bool autoStart, bool disposeStoreOnUnmount)
     {
         _store = store;
         _autoStart = autoStart;
+        _disposeStoreOnUnmount = disposeStoreOnUnmount;
     }
 
     public AwamStore Store => _store;
@@ -37,7 +44,7 @@ public sealed partial class AwamApp : Component
 
     protected override void OnUnmount()
     {
-        _store.Dispose();
+        if (_disposeStoreOnUnmount) _store.Dispose();
     }
 
     void OnRootKeyDown(KeyEvent e)

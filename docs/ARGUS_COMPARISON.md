@@ -2,7 +2,7 @@
 
 > 对标对象：[Ray-lea/Argus](https://github.com/Ray-lea/Argus)（Rust + GPUI Kit，AGPL-3.0-or-later）。
 > Awam 是独立的 C# / AwAUI 复刻验证项目（MIT），非 Argus 官方，未复制 Argus 的源码、图标或图片资源。
-> 更新时间：2026-12-20；对应 Awam v0.23.2
+> 更新时间：2026-12-20；对应 Awam v0.23.3（功能表已同步到当前版本；第 2–3 节保留 v0.10–v0.13 的历史实现与基准记录，最新验证数据以 README、Release Notes 与 `artifacts/` 为准）。
 
 ## 1. 逐项功能对比
 
@@ -227,3 +227,16 @@
 - **实测结果**：同一台机器（399 进程）修复后 `Category.Application` 30 个；应用视图：Explorer 簇 **2 成员**（explorer + RtkNGUI64 helper，修复前 34），Everything 独立 1 成员，Weixin 独立 14 成员（WeChatAppEx depth 1/2），远程助手独立 1 成员，ego 独立 8 成员（ego helper depth 1），uTools 独立 5 成员，QQ 独立 5 成员；独立应用与 Explorer 同级，只有真实父子 helper 缩进。
 - **测试**：新增 `V0232AppWindowTests` 19 项（7 正例隐藏/托盘/owned/可见窗口，11 反例 helper/消息/系统窗口，1 分组同级/真实父子缩进回归），总测试 **426**。
 - **验证**：新增 `V0232AppWindowTests` 19 项，总测试 **426**；Debug 定向 `V0232AppWindowTests` + `ViewLogicTests` **35 / 35 通过**（0 警告 0 错误）；Release `scripts/verify.ps1` **exit 0**、**426 / 426 通过**（1m50s），0 警告 0 错误，`perf-gate.ps1` PASSED（PDH **2.52 ms / 0 B 每样本**，原生 **10.73 ms / 288 B 每样本，424 进程 → 0.7 B/进程**，引擎 **0.000 ms / 0 B**、设备历史 **0.001 ms / 0 B**），50 张无头截图全部 `warnings=0 errors=0`；本地 NativeAOT `Awam.exe` **19,245,056 B**（较 v0.23.1 19,239,936 B +5,120 B / +0.03%），FileVersion `0.23.2.0`，SHA-256 `27C8C4815BDC6682B7B7D45A73FF7B575F85BB098F29700D1C81CE6CD65B7B94`，`--mcp` 冒烟退出码 0。
+
+### 3.19 v0.23.3 常驻卡片交互/定位修复与常驻内存优化
+
+- **常驻卡片定位与入口**：
+  - 默认定位验证正常（2560×1440@125% 逻辑工作区下新卡片窗口矩形 `(1684,56,2032,380)` 右上角）；旧 `widgetX=596.8/widgetY=33.6` 为旧版整卡拖动持久化的位置，且卡片无可点击入口导致误拖。
+  - `TrayCardView` 桌面常驻卡片底部新增「回到屏幕右上角」（`desktop-card-reset-position`）和「打开主页面」（`desktop-card-open-main`）两个紧凑按钮，`OnPointerDown` 阻止冒泡避免整卡拖动误触；「打开主页面」调用 `AwamStore.ShowMainWindow()`；新增 7 语言 `打开主页面` 文案（`Localization.V0233Main.cs`）。
+  - `Updates.cs` 增加 `widgetPlacement=2` 一次性迁移：加载旧偏好（缺少该键且保存过 `widgetX/Y`）时清空旧坐标恢复右上角默认；之后拖拽位置继续持久化。
+- **常驻内存优化**：
+  - **根因**：真实采样首个周期 `GpuTelemetryCollector.Query` 在 Intel 核显上加载 IGCL `ControlLib.dll`（连带 `IntelControlLib/ze_loader/ze_intel_gpu64/igdgmm64/igc-default64`），独占约 **46.3 MB** Private；隐藏启动仍挂载完整 `AwamApp` 主界面树并在关闭到托盘后仅 `Hide()` 保留树。
+  - `GpuTelemetryCollector` 新增默认关闭的 `VendorSensorsEnabled` 开关，构造不再预加载 NVML/ADL/IGCL；`AwamStore` 仅在 `Performance` 页选择 GPU 设备时通过 `DeferredSystemSampler.SetVendorGpuTelemetry` 按需启用厂商传感器；隐藏/进程页/极限模式不再加载 46MB 厂商库。
+  - 新增 `MainWindowContentHost`：`startHidden` 时只挂载轻量占位节点，不挂载 `AwamApp`；`ShowMainWindow` 先激活内容再前置窗口；关闭到托盘 `OnMainWindowHidden` 卸载 `AwamApp` 子树（`disposeStoreOnUnmount:false` 保留 `AwamStore`）、隐藏宿主强制 `RunFrame` 替换为占位、`TrimMemory(true)` 后执行阻塞压缩 GC + `WaitForPendingFinalizers` 归还内存。
+  - **AOT 实测（PerfProbe，同机）**：隐藏真实模式 20s：v0.23.2 Private 中位 103.6 MB / 末次 105.2 MB、WS 中位 126.6 / 末次 127.9 MB → v0.23.3 Private 中位 **43.9 MB** / 末次 **45.0 MB**、WS 中位 **70.0 MB** / 末次 **70.9 MB**；生命周期：隐藏 52.1/79.6 → 唤出主页面 72.4/108.2 → 关闭到托盘 50.3/86.2 MB（Private/WS）；可见进程页 Private 中位 ~78.8 MB、末次 ~80.5 MB（此前运行中 v0.23.2 实例 Private 150.5 / WS 184.0 MB）。
+- **测试与验证**：新增 `V0233MainTests` 4 项（延迟挂载/卸载不销毁 store、卡片两按钮、旧位置迁移与新位置持久化、GPU 厂商遥测默认关闭且可开启），总测试 **430**；Debug 定向 10/10 通过，Release `scripts/verify.ps1` **exit 0**、**430 / 430 通过**（2m24s），0 警告 0 错误，`perf-gate.ps1` PASSED（PDH **2.98 ms / 0 B 每样本**，原生 **10.64 ms / 288 B 每样本，460 进程 → 0.6 B/进程**，引擎 **0.000 ms / 0 B**、设备历史 **0.001 ms / 0 B**），50 张截图 `warnings=0 errors=0`；本地 NativeAOT `Awam.exe` **19,253,248 B**（较 v0.23.2 +8,192 B），FileVersion `0.23.3.0`，SHA-256 `1FDB8D5FA0624F7AB60621841EE55AACC5FD090A5B505FAC646B010A11D89AAE`，`--mcp` 冒烟通过。

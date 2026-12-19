@@ -98,6 +98,15 @@ public static class TrayCardStyles
         }
         .tray-card-foot-text { white-space: nowrap; }
         .tray-card-foot-hint { color: var(--tc-muted); white-space: nowrap; }
+        .tray-card-foot-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+        .tray-card-action {
+            height: 18px; padding: 0 6px; border-radius: 6px; border: 1px solid var(--tc-border);
+            background-color: var(--tc-card); color: var(--tc-text2); cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 9.5px; line-height: 16px; white-space: nowrap;
+        }
+        .tray-card-action:hover { color: var(--tc-text); border-color: var(--tc-accent); }
+        .tray-card-action.primary { color: var(--tc-accent); }
         """;
 }
 
@@ -230,13 +239,39 @@ public sealed partial class TrayCardView : Component
             ],
         };
 
+        Node footRight = _alwaysVisible
+            ? new Div
+            {
+                Class = (ClassValue)"tray-card-foot-actions",
+                Children =
+                [
+                    new Div
+                    {
+                        Id = "desktop-card-reset-position",
+                        Class = (ClassValue)"tray-card-action",
+                        OnPointerDown = e => e.StopPropagation(),
+                        OnClick = _ => store.ResetDesktopWidgetPosition(),
+                        Children = [new Text(Loc.T("回到屏幕右上角"))],
+                    },
+                    new Div
+                    {
+                        Id = "desktop-card-open-main",
+                        Class = (ClassValue)"tray-card-action primary",
+                        OnPointerDown = e => e.StopPropagation(),
+                        OnClick = _ => store.ShowMainWindow(),
+                        Children = [new Text(Loc.T("打开主页面"))],
+                    },
+                ],
+            }
+            : new Text(OperatingSystem.IsMacOS() ? Loc.T("点击收起") : Loc.T("右键查看更多")) { Class = (ClassValue)"tray-card-foot-hint" };
+
         var foot = new Div
         {
             Class = (ClassValue)"tray-card-foot",
             Children =
             [
                 new Text(empty ? Loc.T("正在等待采样数据…") : Loc.F("磁盘 ↓ {0} · ↑ {1}", Formatting.Rate(s.DiskReadBytesPerSec), Formatting.Rate(s.DiskWriteBytesPerSec))) { Class = (ClassValue)"tray-card-foot-text" },
-                new Text(_alwaysVisible ? Loc.T("按住卡片拖动位置") : OperatingSystem.IsMacOS() ? Loc.T("点击收起") : Loc.T("右键查看更多")) { Class = (ClassValue)"tray-card-foot-hint" },
+                footRight,
             ],
         };
 

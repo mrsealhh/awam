@@ -9,8 +9,8 @@
     <OutputType>WinExe</OutputType>
     <RootNamespace>Awam.App</RootNamespace>
     <AssemblyName>Awam</AssemblyName>
-    <Version>0.23.2</Version>
-    <InformationalVersion>0.23.2</InformationalVersion>
+    <Version>0.23.3</Version>
+    <InformationalVersion>0.23.3</InformationalVersion>
     <AwAUIUseMarkup>false</AwAUIUseMarkup>
     <AwAUIUseFallbackFont>true</AwAUIUseFallbackFont>
     <IsAotCompatible>true</IsAotCompatible>

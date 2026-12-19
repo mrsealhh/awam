@@ -422,6 +422,7 @@ public sealed class AwamStore : IDisposable
             _pendingShowWindow = true;
             return;
         }
+        PrepareMainWindowContent?.Invoke();
         if (TrayCardVisible.Peek()) HideTrayCard();
         if (TrayMenuOpen.Peek()) HideTrayMenu();
         ShowWindowRequests++;
@@ -431,6 +432,7 @@ public sealed class AwamStore : IDisposable
             {
                 MacDock.SetMenuBarOnly(false);
                 window.BringToFront();
+                window.Host?.RequestFrame();
                 SetMainWindowBackground(false);
             }
             ChartMotionTicker.WakeAll();
@@ -584,11 +586,33 @@ public sealed class AwamStore : IDisposable
     public State<string?> PerformanceSubDevice { get; } = new((string?)null);
     public DeviceHistoryStore DeviceHistory { get; } = new();
 
-    public void SelectPerformanceDevice(int device, string? subKey = null) => Reactive.Batch(() =>
+    bool _vendorGpuTelemetryRequested;
+
+    void EnableVendorGpuTelemetryIfNeeded()
     {
-        PerformanceDevice.Value = Math.Clamp(device, 1, 5);
-        PerformanceSubDevice.Value = subKey;
-    });
+        if (_vendorGpuTelemetryRequested || IsDemo.Peek()) return;
+        if (Page.Peek() != AwamPage.Performance || PerformanceDevice.Peek() != 5) return;
+        _vendorGpuTelemetryRequested = true;
+        ApplyVendorGpuTelemetryToEngine();
+    }
+
+    void ApplyVendorGpuTelemetryToEngine()
+    {
+        if (!_vendorGpuTelemetryRequested || IsDemo.Peek()) return;
+        var sampler = Engine.Sampler;
+        if (sampler is DeferredSystemSampler deferred) deferred.SetVendorGpuTelemetry(true);
+        else if (sampler is WindowsSystemSampler windows) windows.SetVendorGpuTelemetry(true);
+    }
+
+    public void SelectPerformanceDevice(int device, string? subKey = null)
+    {
+        Reactive.Batch(() =>
+        {
+            PerformanceDevice.Value = Math.Clamp(device, 1, 5);
+            PerformanceSubDevice.Value = subKey;
+        });
+        EnableVendorGpuTelemetryIfNeeded();
+    }
     /// <summary>CPU device page: per-core small multiples (true) or the single total-utilisation chart (false).</summary>
     public State<bool> PerformanceShowCores { get; } = new(true);
     public State<bool> ShowHardwarePanel { get; } = new(true);
@@ -658,7 +682,7 @@ public sealed class AwamStore : IDisposable
     public State<int> ServiceReloadVersion { get; } = new(0);
     public State<int> StartupReloadVersion { get; } = new(0);
     public State<string> SelectedServiceName { get; } = new(string.Empty);
-    public const string AppVersion = "0.23.2";
+    public const string AppVersion = "0.23.3";
     public State<bool> IsMaximized { get; } = new(false);
     public State<bool> IsTopmost { get; } = new(false);
 
@@ -1132,6 +1156,7 @@ public sealed class AwamStore : IDisposable
         if (_tray is not null) MacDock.SetMenuBarOnly(true);
         SetMainWindowBackground(true);
         TrimRenderMemory?.Invoke(true);
+        OnMainWindowHidden?.Invoke();
     }
 
     public void SetCloseToTray(bool enabled)
@@ -1350,6 +1375,7 @@ public sealed class AwamStore : IDisposable
                     _journal.Load(liveEngine.History, DateTimeOffset.Now);
                 restoredSamples = liveEngine.History.Count;
                 Engine = liveEngine;
+                ApplyVendorGpuTelemetryToEngine();
                 Volatile.Write(ref _hardware, SystemSamplerFactory.CreatePlaceholderHardware());
                 HardwareReady = false;
                 BeginHardwareLoad(hardwareTask);
@@ -2439,6 +2465,7 @@ public sealed class AwamStore : IDisposable
         // Leaving a chart-heavy page releases its retained layers / cached textures (AwAUI perf guide §8).
         if (previous != page && previous is AwamPage.Performance or AwamPage.History)
             TrimRenderMemory?.Invoke(false);
+        EnableVendorGpuTelemetryIfNeeded();
     }
 
     /// <summary>Opens the Files page for the first dropped file/folder and requests a Restart Manager scan.</summary>
@@ -2539,6 +2566,12 @@ public sealed class AwamStore : IDisposable
 
     /// <summary>Host render-cache trim hook (UIHost.TrimMemory), wired by Program. aggressive=true when hidden.</summary>
     public Action<bool>? TrimRenderMemory { get; set; }
+
+    /// <summary>Called on the UI thread by ShowMainWindow so the desktop host can mount its content lazily.</summary>
+    public Action? PrepareMainWindowContent { get; set; }
+
+    /// <summary>Called on the UI thread after the main window is hidden to the tray so its view tree can be released.</summary>
+    public Action? OnMainWindowHidden { get; set; }
 
     public void CyclePage(int delta)
     {

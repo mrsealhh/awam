@@ -97,6 +97,12 @@ internal sealed unsafe class GpuTelemetryCollector : IDisposable
     IgclTelemetry? _igcl;
     bool _igclAttempted;
     bool _disposed;
+    volatile bool _vendorEnabled;
+
+    /// <summary>Vendor libraries (IGCL/ADL/NVML) are loaded only when GPU thermal/power readings are actually requested.</summary>
+    public bool VendorSensorsEnabled => _vendorEnabled;
+
+    public void SetVendorSensorsEnabled(bool enabled) => _vendorEnabled = enabled;
 
     GpuTelemetryCollector(HardwareInfo? hardware)
     {
@@ -106,7 +112,6 @@ internal sealed unsafe class GpuTelemetryCollector : IDisposable
             try { gpus = HardwareInfoCollector.EnumerateGpuAdapters(); } catch { gpus = []; }
         }
         _hardwareAdapters = gpus;
-        bool anyNvidia = false;
         foreach (var gpu in gpus)
         {
             bool nvidia = gpu.VendorId == 0x10DE || gpu.Name.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) ||
@@ -114,7 +119,6 @@ internal sealed unsafe class GpuTelemetryCollector : IDisposable
             bool amd = gpu.VendorId == 0x1002 || gpu.Name.Contains("AMD", StringComparison.OrdinalIgnoreCase) ||
                 gpu.Name.Contains("Radeon", StringComparison.OrdinalIgnoreCase);
             bool intel = gpu.VendorId == 0x8086 || gpu.Name.Contains("Intel", StringComparison.OrdinalIgnoreCase) && !nvidia && !amd;
-            if (nvidia) anyNvidia = true;
             _adapters.Add(new AdapterState
             {
                 Luid = gpu.Luid,
@@ -124,13 +128,7 @@ internal sealed unsafe class GpuTelemetryCollector : IDisposable
                 IsIntel = intel,
             });
         }
-        if (_adapters.Count == 0 && hardware is not null)
-        {
-            // No DXGI metadata: still initialize NVIDIA support by conventional GPU name.
-            if (hardware.GpuName.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase)) anyNvidia = true;
-        }
-        // NVML initialization wakes NVIDIA adapters, so only load it when such an adapter exists.
-        if (anyNvidia) EnsureNvml();
+        // Vendor libraries (NVML/ADL/IGCL) stay unloaded until GPU thermal/power detail is requested.
     }
 
     public static GpuTelemetryCollector? TryCreate(HardwareInfo? hardware)
@@ -245,54 +243,66 @@ internal sealed unsafe class GpuTelemetryCollector : IDisposable
 
         if (isNvidia)
         {
-            EnsureNvml();
-            if (_nvml is not null)
+            if (_vendorEnabled)
             {
-                _nvml.QueryPower(state?.HasPci == true, state?.Bus ?? 0, state?.Device ?? 0, state?.Function ?? 0, name, true,
-                    out double? nvmlPower);
-                if (nvmlPower is not null) powerWatts = nvmlPower;
-                if (temperatureC is null)
+                EnsureNvml();
+                if (_nvml is not null)
                 {
-                    _nvml.QueryTemperature(state?.HasPci == true, state?.Bus ?? 0, state?.Device ?? 0, state?.Function ?? 0, name, true,
-                        out double? nvmlTemp);
-                    if (nvmlTemp is not null) temperatureC = nvmlTemp;
+                    _nvml.QueryPower(state?.HasPci == true, state?.Bus ?? 0, state?.Device ?? 0, state?.Function ?? 0, name, true,
+                        out double? nvmlPower);
+                    if (nvmlPower is not null) powerWatts = nvmlPower;
+                    if (temperatureC is null)
+                    {
+                        _nvml.QueryTemperature(state?.HasPci == true, state?.Bus ?? 0, state?.Device ?? 0, state?.Function ?? 0, name, true,
+                            out double? nvmlTemp);
+                        if (nvmlTemp is not null) temperatureC = nvmlTemp;
+                    }
                 }
             }
         }
         else if (isAmd)
         {
-            EnsureAdl();
-            if (_adl is not null)
+            if (_vendorEnabled)
             {
-                _adl.Query(state?.HasPci == true, state?.Bus ?? 0, state?.Device ?? 0, state?.Function ?? 0, name,
-                    out double? adlTemp, out double? adlPower);
-                if (adlPower is not null) powerWatts = adlPower;
-                if (temperatureC is null && adlTemp is not null) temperatureC = adlTemp;
+                EnsureAdl();
+                if (_adl is not null)
+                {
+                    _adl.Query(state?.HasPci == true, state?.Bus ?? 0, state?.Device ?? 0, state?.Function ?? 0, name,
+                        out double? adlTemp, out double? adlPower);
+                    if (adlPower is not null) powerWatts = adlPower;
+                    if (temperatureC is null && adlTemp is not null) temperatureC = adlTemp;
+                }
             }
         }
         else if (isIntel)
         {
-            EnsureIgcl();
-            if (_igcl is not null)
+            if (_vendorEnabled)
             {
-                _igcl.Query(state?.HasPci == true, state?.Bus ?? 0, state?.Device ?? 0, state?.Function ?? 0, name,
-                    out double? igclTemp, out double? igclPower);
-                if (igclPower is not null) powerWatts = igclPower;
-                if (temperatureC is null && igclTemp is not null) temperatureC = igclTemp;
+                EnsureIgcl();
+                if (_igcl is not null)
+                {
+                    _igcl.Query(state?.HasPci == true, state?.Bus ?? 0, state?.Device ?? 0, state?.Function ?? 0, name,
+                        out double? igclTemp, out double? igclPower);
+                    if (igclPower is not null) powerWatts = igclPower;
+                    if (temperatureC is null && igclTemp is not null) temperatureC = igclTemp;
+                }
             }
         }
         else if (state is null)
         {
             // Fallback path when no adapter metadata is available: try NVML by name.
-            EnsureNvml();
-            if (_nvml is not null)
+            if (_vendorEnabled)
             {
-                _nvml.QueryPower(false, 0, 0, 0, name, false, out double? nvmlPower);
-                if (nvmlPower is not null) powerWatts = nvmlPower;
-                if (temperatureC is null)
+                EnsureNvml();
+                if (_nvml is not null)
                 {
-                    _nvml.QueryTemperature(false, 0, 0, 0, name, false, out double? nvmlTemp);
-                    if (nvmlTemp is not null) temperatureC = nvmlTemp;
+                    _nvml.QueryPower(false, 0, 0, 0, name, false, out double? nvmlPower);
+                    if (nvmlPower is not null) powerWatts = nvmlPower;
+                    if (temperatureC is null)
+                    {
+                        _nvml.QueryTemperature(false, 0, 0, 0, name, false, out double? nvmlTemp);
+                        if (nvmlTemp is not null) temperatureC = nvmlTemp;
+                    }
                 }
             }
         }
@@ -308,7 +318,7 @@ internal sealed unsafe class GpuTelemetryCollector : IDisposable
         if (_disposed) return false;
         bool nvidia = gpuName.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase) ||
             gpuName.Contains("GeForce", StringComparison.OrdinalIgnoreCase) || gpuName.Contains("Quadro", StringComparison.OrdinalIgnoreCase);
-        if (!nvidia) return false;
+        if (!nvidia || !_vendorEnabled) return false;
         EnsureNvml();
         if (_nvml is null) return false;
         _nvml.QueryPower(false, 0, 0, 0, gpuName, true, out powerWatts);

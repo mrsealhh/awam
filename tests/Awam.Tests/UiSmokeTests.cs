@@ -271,6 +271,50 @@ internal sealed class HeadlessSession : IDisposable
         return new HeadlessSession(platform, window, renderer, clock, lifetime, session, errors);
     }
 
+    public static HeadlessSession StartRoot(AwamStore store, Node root, int frames = 4, int width = 1600, int height = 1000)
+    {
+        var platform = new HeadlessPlatform { DefaultScale = 1.0 };
+        var window = (HeadlessWindow)platform.CreateWindow(new WindowOptions { Title = "Awam test root", Size = new Size(width, height) });
+        var renderer = new SoftwareRenderBackend();
+        var clock = new ManualUIClock();
+        var errors = new ErrorCounter();
+        var lifetime = new SingleViewApplicationLifetime(window, platform, renderer, CreateTextEngine())
+        {
+            HostConfiguring = host =>
+            {
+                host.Root.Clock = clock;
+                host.Root.Diagnostic += d =>
+                {
+                    if (d.Severity == DiagnosticSeverity.Error)
+                    {
+                        Interlocked.Increment(ref errors.Value);
+                        Console.Error.WriteLine(d.ToString());
+                    }
+                };
+                host.UseFluentTheme();
+                ArcDesign.Attach(host.Root, store);
+            },
+        };
+        var session = lifetime.Attach(new FixedRootApplication(root), []);
+        for (int i = 0; i < frames; i++)
+        {
+            clock.Advance(platform.FrameInterval);
+            platform.RunFrame();
+        }
+        return new HeadlessSession(platform, window, renderer, clock, lifetime, session, errors);
+    }
+
+    sealed class FixedRootApplication : Application
+    {
+        readonly Node _root;
+        public FixedRootApplication(Node root) => _root = root;
+        public override void OnFrameworkInitializationCompleted()
+        {
+            if (Lifetime is SingleViewApplicationLifetime single)
+                single.MainView = _root;
+        }
+    }
+
     public void Tick()
     {
         _clock.Advance(_platform.FrameInterval);

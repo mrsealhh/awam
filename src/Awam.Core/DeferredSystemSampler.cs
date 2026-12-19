@@ -15,6 +15,20 @@ public sealed class DeferredSystemSampler : IMonitorSampler
     readonly object _gate = new();
     IMonitorSampler? _inner;
     bool _disposed;
+    volatile bool _vendorGpuTelemetry;
+
+    public void SetVendorGpuTelemetry(bool enabled)
+    {
+        _vendorGpuTelemetry = enabled;
+        if (enabled && Volatile.Read(ref _inner) is WindowsSystemSampler windows)
+            windows.SetVendorGpuTelemetry(true);
+    }
+
+    void ApplyVendorGpuTelemetry(IMonitorSampler sampler)
+    {
+        if (_vendorGpuTelemetry && sampler is WindowsSystemSampler windows)
+            windows.SetVendorGpuTelemetry(true);
+    }
 
     public DeferredSystemSampler(Func<IMonitorSampler> factory)
     {
@@ -49,6 +63,7 @@ public sealed class DeferredSystemSampler : IMonitorSampler
                         return;
                     }
                     Volatile.Write(ref _inner, sampler);
+                    ApplyVendorGpuTelemetry(sampler);
                 }
                 catch
                 {
@@ -69,6 +84,7 @@ public sealed class DeferredSystemSampler : IMonitorSampler
             {
                 sampler = _factory();
                 Volatile.Write(ref _inner, sampler);
+                ApplyVendorGpuTelemetry(sampler);
             }
             // Hold the gate across sampling so Dispose cannot free native buffers while a sample is in flight.
             return sampler.Sample(timestamp);
