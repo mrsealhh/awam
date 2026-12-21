@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using Awam.Core;
@@ -151,6 +152,7 @@ public sealed class TrayStatus : IDisposable
         double mem = empty ? 0 : Math.Clamp(s.MemoryPercent, 0, 100);
         string gpu = !empty && s.GpuAvailable ? Formatting.PercentWhole(s.GpuPercent) : "—";
         string pauseTag = _paused ? Loc.T("（已暂停）") : "";
+        List<AppMemorySummary> topApps = empty ? [] : ProcessViewLogic.TopApplicationsByMemory(s, 3);
 
         string toolTip;
         var items = new List<TrayMenuItemModel>(11)
@@ -180,10 +182,26 @@ public sealed class TrayStatus : IDisposable
                 Formatting.Rate(s.DiskWriteBytesPerSec),
                 Formatting.Rate(s.NetRecvBytesPerSec),
                 Formatting.Rate(s.NetSendBytesPerSec));
+            if (topApps.Count > 0)
+                toolTip += "\n" + Loc.F("内存前三：{0}", string.Join(" · ", topApps.Select(FormatTopMemoryLabel)));
             items.Add(new(Loc.F("CPU {0}  ·  GPU {1}", Formatting.PercentWhole(cpu), gpu), false, Icon: "cpu"));
             items.Add(new(Loc.F("内存 {0} ({1} / {2})", Formatting.PercentWhole(mem), Formatting.Bytes(s.MemoryUsedBytes), Formatting.Bytes(s.MemoryTotalBytes)), false, Icon: "memory"));
             items.Add(new(Loc.F("磁盘  读取 {0} · 写入 {1}", Formatting.Rate(s.DiskReadBytesPerSec), Formatting.Rate(s.DiskWriteBytesPerSec)), false, Icon: "disk"));
             items.Add(new(Loc.F("网络  ↓ {0} · ↑ {1}", Formatting.Rate(s.NetRecvBytesPerSec), Formatting.Rate(s.NetSendBytesPerSec)), false, Icon: "network"));
+            if (topApps.Count > 0)
+            {
+                string section = Loc.T("内存占用前 3");
+                for (int i = 0; i < topApps.Count; i++)
+                {
+                    var app = topApps[i];
+                    items.Add(new TrayMenuItemModel(
+                        $"{i + 1}. {app.Name} · {Formatting.Bytes(app.MemoryBytes)}",
+                        false,
+                        Icon: "memory",
+                        Section: section,
+                        Compact: true));
+                }
+            }
         }
         items.Add(new("", false, true));
         items.Add(new(_paused ? Loc.T("继续采样") : Loc.T("暂停采样"), true, false, () => _store.SetPaused(!_store.Paused.Peek()), Icon: _paused ? "play" : "pause"));
@@ -214,6 +232,8 @@ public sealed class TrayStatus : IDisposable
             _surface.SetIcon(TrayIconRenderer.Render(TrayIconRenderer.SystemSmallIconSize(), _recent, _paused));
         }
     }
+
+    static string FormatTopMemoryLabel(AppMemorySummary app) => $"{app.Name} {Formatting.Bytes(app.MemoryBytes)}";
 
     static int MenuSignature(List<TrayMenuItemModel> items)
     {

@@ -9,14 +9,14 @@
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D4)
 
-![기본 밝은 테마의 Awam 프로세스 페이지](https://github.com/mrsealhh/awam/releases/download/v0.23.4/processes-light.png)
+![기본 밝은 테마의 Awam 프로세스 페이지](https://github.com/mrsealhh/awam/releases/download/v0.23.5/processes-light.png)
 
 ## 왜 Awam일까요
 
 - **네이티브 경량**: C# 15 + 순수 code-first AwAUI 인터페이스, NativeAOT 단일 실행 파일 / 앱 번들로 오프라인에서도 바로 실행됩니다.
 - **전문가용 프로세스 관리**: 13개 선택 열, 앱 그룹화, 실제 exe 아이콘, 드래그 순서 변경·너비 조절(레이아웃 저장), 다중 선택 일괄 종료/우선순위/효율 모드/선택 항목 복사, 시작 규칙과 탐색기 다시 시작; 로컬 하드웨어 패널에서 CPU 코어/스레드, 메모리 속도/슬롯/규격, 디스크 브랜드·모델과 SSD/HDD + SATA/NVMe 유형, 모든 GPU와 VRAM을 확인할 수 있습니다.
 - **성능과 기록**: CPU / 메모리 / GPU / 디스크 / 네트워크 실시간 모니터링, 동적 CPU 주파수, 주 외장 GPU 자동 선택, Argus와 동일한 GPU 온도(WDDM D3DKMT)·NVIDIA 보드 전력(NVML + PCI 매칭), GPU별 보기; NVMe / ATA 디스크 건강도·온도·전원 켜짐 시간·누적 쓰기를 사용 가능할 때 표시; 기록 페이지 실시간 갱신과 CPU/실행 시간 순위, 30일 로컬 기록과 CSV 내보내기.
-- **데스크톱 경험**: 기본 가로 스크롤바 없는 화면 맞춤 열 너비, 부드러운 캡슐형 상단 탭, Bento 트레이 호버 카드, 데스크톱 위젯, 6가지 프로스트 글래스 테마, 라이트/다크 테마, 7개 UI 언어(简体中文 / 繁體中文 / English / 日本語 / 한국어 / Deutsch / Español), 85%–130% UI 글꼴 크기 설정; 사용자 지정 전역 표시/숨김 및 두 번 누르기 빠른 열기 단축키, Windows 개인 설정 강조 색 따르기, 선택적 Windows 11 Mica 배경; Ctrl+Alt+Esc, Shift+Space 및 창 내 단축키가 작업 관리자 교체 없이 동작합니다.
+- **데스크톱 경험**: 기본 가로 스크롤바 없는 화면 맞춤 열 너비, 부드러운 캡슐형 상단 탭, 메모리 상위 3개 앱을 표시하는 Bento 트레이 호버 카드, 데스크톱 위젯, 6가지 프로스트 글래스 테마, 라이트/다크 테마, 7개 UI 언어(简体中文 / 繁體中文 / English / 日本語 / 한국어 / Deutsch / Español), 85%–130% UI 글꼴 크기 설정; 사용자 지정 전역 표시/숨김 및 두 번 누르기 빠른 열기 단축키, Windows 개인 설정 강조 색 따르기, 선택적 Windows 11 Mica 배경; Ctrl+Alt+Esc, Shift+Space 및 창 내 단축키가 작업 관리자 교체 없이 동작합니다.
 - **시스템 진단**: 새 작업 실행(표준 권한 / UAC 관리자 / SYSTEM / TrustedInstaller / 다른 사용자 자격 증명 프롬프트), Argus 스타일 서비스 우클릭 메뉴(시작/중지/다시 시작, 시작 유형, 복구 정책 프리셋과 고급 사용자 지정, 프로세스로 이동, 파일 위치 열기, 복사, 삭제)와 상세 패널, 체크박스 시작 항목과 우클릭 메뉴(비시스템 예약 작업 XML 열거, 사용/사용 안 함, 삭제 포함), 연결 우클릭 메뉴(프로세스로 이동, 프로세스 종료, 연결 끊기, 주소 복사), 프로세스 상세의 포트/파일 탭, 파일/폴더 재귀 검색(창 아무 곳에나 끌어다 놓기, 최대 512개 파일 / 8단계), **Restart Manager + 사용자 모드 핸들 검사**(공유 열기 및 디렉터리 핸들), 핸들·파일 지문, 메모리 누수 힌트, Windows 작업 관리자 교체 옵션, 업데이트 패키지 Authenticode 서명 검증(잘못된/신뢰할 수 없는 서명 거부, 서명되지 않은 패키지는 2차 확인 필요), 그리고 `--mcp`를 명시적으로 전달할 때만 시작되는 로컬 읽기 전용 MCP 서버(stdio JSON-RPC, 읽기 전용 도구 13개, 기본 꺼짐, 수신 포트 없음, 수정 작업 없음).
 - **액세서리 모드**: 검은 테두리 없는 고해상도 투명 프레임 데스크톱 펫, 다중 모니터 자유 이동과 화면 밖으로 나가지 않는 드래그, 사용자 지정 이미지 가져오기와 AI 프롬프트, AI 임계값 백그라운드 분석; 설정과 액세서리 페이지를 카드형 워크벤치로 통일했습니다.
 
@@ -39,17 +39,17 @@
 
 | 성능 모니터링 | 프로세스 페이지(다크 테마) |
 | --- | --- |
-| ![성능 모니터링](https://github.com/mrsealhh/awam/releases/download/v0.23.4/performance-cpu.png) | ![다크 테마](https://github.com/mrsealhh/awam/releases/download/v0.23.4/processes-dark.png) |
+| ![성능 모니터링](https://github.com/mrsealhh/awam/releases/download/v0.23.5/performance-cpu.png) | ![다크 테마](https://github.com/mrsealhh/awam/releases/download/v0.23.5/processes-dark.png) |
 
-| 액세서리 센터(v0.23.4) | 설정 페이지(v0.23.4 카드형 새 디자인) |
+| 액세서리 센터(v0.23.5) | 설정 페이지(v0.23.5 카드형 새 디자인) |
 | --- | --- |
-| ![액세서리 센터](https://github.com/mrsealhh/awam/releases/download/v0.23.4/plugins.png) | ![설정 페이지](https://github.com/mrsealhh/awam/releases/download/v0.23.4/settings.png) |
+| ![액세서리 센터](https://github.com/mrsealhh/awam/releases/download/v0.23.5/plugins.png) | ![설정 페이지](https://github.com/mrsealhh/awam/releases/download/v0.23.5/settings.png) |
 
 | 투명 애니메이션 데스크톱 펫 | Bento 트레이 호버 카드 |
 | --- | --- |
-| ![데스크톱 펫](https://github.com/mrsealhh/awam/releases/download/v0.23.4/plugin-pet.png) | ![트레이 카드](https://github.com/mrsealhh/awam/releases/download/v0.23.4/tray-card.png) |
+| ![데스크톱 펫](https://github.com/mrsealhh/awam/releases/download/v0.23.5/plugin-pet.png) | ![트레이 카드](https://github.com/mrsealhh/awam/releases/download/v0.23.5/tray-card.png) |
 
-스크린샷 50장은 [v0.23.4 Release](https://github.com/mrsealhh/awam/releases/tag/v0.23.4)에서 모두 확인할 수 있습니다.
+스크린샷 50장은 [v0.23.5 Release](https://github.com/mrsealhh/awam/releases/tag/v0.23.5)에서 모두 확인할 수 있습니다.
 
 ## 빠른 시작
 
@@ -83,7 +83,7 @@ dotnet publish src/Awam.App/Awam.App.csproj -c Release -r win-x64 -p:PublishAot=
 
 - macOS 패키징: `./scripts/package-macos.sh`
 - Linux 게시: `dotnet publish src/Awam.App -c Release -r linux-x64 -p:PublishAot=true`
-- 현재 품질 기준: Release / Debug **432 / 432 테스트 통과**, 경고 0 오류 0; `scripts/verify.ps1`이 할당 예산 게이트와 **무헤드 스크린샷 50장**(모두 경고 0 오류 0)을 함께 검증합니다.
+- 현재 품질 기준: Release / Debug **442 / 442 테스트 통과**, 경고 0 오류 0; `scripts/verify.ps1`이 할당 예산 게이트와 **무헤드 스크린샷 50장**(모두 경고 0 오류 0)을 함께 검증합니다.
 
 ## 기술 스택과 프로젝트 구조
 

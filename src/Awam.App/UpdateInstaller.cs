@@ -246,7 +246,12 @@ try {
     while ($true) {
         $proc = Get-Process -Id $waitPid -ErrorAction SilentlyContinue
         if (-not $proc) { break }
-        if ((Get-Date) -ge $exitDeadline) { throw "等待旧进程退出超时（PID $waitPid）。" }
+        if ((Get-Date) -ge $exitDeadline) {
+            # The update was explicitly confirmed: never leave a stuck old instance blocking replacement.
+            try { $proc.Kill() } catch { }
+            if (-not $proc.WaitForExit(5000)) { throw "旧进程未退出且无法结束（PID $waitPid）。" }
+            break
+        }
         Start-Sleep -Milliseconds 200
     }
 
@@ -298,9 +303,20 @@ try {
         throw
     }
 
-    # Start the new version with the full 7-language code preserved.
+    # Start the new version with the full 7-language code preserved and confirm it stays alive.
     $argLine = '--lang ' + $lang
-    Start-Process -FilePath $target -ArgumentList $argLine
+    $launchAttempts = 0
+    while ($true) {
+        $launchAttempts++
+        $newProc = Start-Process -FilePath $target -ArgumentList $argLine -PassThru
+        Start-Sleep -Milliseconds 900
+        if ($newProc -and -not $newProc.HasExited) { break }
+        if ($launchAttempts -ge 2) {
+            $exitCode = if ($newProc) { $newProc.ExitCode } else { -1 }
+            throw "新版本启动后立即退出（退出代码 $exitCode）。"
+        }
+        Start-Sleep -Milliseconds 300
+    }
     $started = $true
     try {
         $statusDir = Split-Path -Parent $statusPath
@@ -310,14 +326,28 @@ try {
 }
 catch {
     $message = $_.Exception.Message
+    $restoredOld = $false
     if (-not $started -and $backedUp -and (Test-Path -LiteralPath $backup)) {
         try {
             if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Force }
             [System.IO.File]::Move($backup, $target)
             $backedUp = $false
+            $restoredOld = $true
             $message = $message + '（已恢复旧版本）'
         } catch {
             $message = $message + '（恢复旧版本失败：' + $_.Exception.Message + '）'
+        }
+    }
+    if (-not $started -and (Test-Path -LiteralPath $target) -and ($restoredOld -or -not $backedUp)) {
+        # A failed update must not leave the user without Awam (and therefore without the Task Manager
+        # replacement). Relaunch the restored/current file when the old process is gone or was restored.
+        if ($restoredOld -or -not (Get-Process -Id $waitPid -ErrorAction SilentlyContinue)) {
+            try {
+                Start-Process -FilePath $target -ArgumentList ('--lang ' + $lang) | Out-Null
+                $message = $message + '（已重新启动现有版本）'
+            } catch {
+                $message = $message + '（重新启动失败：' + $_.Exception.Message + '）'
+            }
         }
     }
     Write-UpdateError $message

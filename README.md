@@ -9,14 +9,14 @@
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D4)
 
-![Awam 进程页（默认浅色主题）](https://github.com/mrsealhh/awam/releases/download/v0.23.4/processes-light.png)
+![Awam 进程页（默认浅色主题）](https://github.com/mrsealhh/awam/releases/download/v0.23.5/processes-light.png)
 
 ## 为什么选择 Awam
 
 - **原生轻量**：C# 15 + AwAUI 纯 code-first 界面，NativeAOT 发布为单文件 / 应用包，离线开箱即用。
 - **专业进程管理**：13 个可选列、应用分组、真实 exe 图标、拖拽换位与调宽（列顺序/宽度/显隐持久化）、多选批量结束/优先级/效率模式/复制所选、启动规则与重启资源管理器；本机硬件面板完整显示 CPU 核心/线程、内存频率/插槽/规格、磁盘品牌型号与 SSD/HDD + SATA/NVMe 类型、多显卡与显存。
 - **性能与历史**：CPU / 内存 / GPU / 磁盘 / 网络实时监控，CPU 动态频率、主力独显自动识别、与 Argus 一致的 GPU 温度（WDDM D3DKMT）与 NVIDIA 板卡功率（NVML + PCI 匹配）、按 GPU 分项视图；NVMe / ATA 磁盘健康度、温度、通电小时与累计写入在可用时显示；历史页实时动态刷新，支持 CPU 排行 / 耗时排行、30 天本地历史与 CSV 导出。
-- **桌面级体验**：默认自适应列宽不出现横向滚动条、柔和胶囊顶部标签、Bento 托盘悬停卡片、桌面挂件、6 款玻璃主题、深浅主题、7 种界面语言（简体中文 / 繁體中文 / English / 日本語 / 한국어 / Deutsch / Español）与 85%–130% 界面字体大小设置；可自定义全局显示/隐藏与双击快速呼出热键、跟随 Windows 个性化强调色、可选 Windows 11 Mica 背景材质；Ctrl+Alt+Esc、Shift+Space 与窗口内快捷键无需替换任务管理器即可使用。
+- **桌面级体验**：默认自适应列宽不出现横向滚动条、柔和胶囊顶部标签、Bento 托盘悬停卡片（含内存占用前 3 应用）、桌面挂件、6 款玻璃主题、深浅主题、7 种界面语言（简体中文 / 繁體中文 / English / 日本語 / 한국어 / Deutsch / Español）与 85%–130% 界面字体大小设置；可自定义全局显示/隐藏与双击快速呼出热键、跟随 Windows 个性化强调色、可选 Windows 11 Mica 背景材质；Ctrl+Alt+Esc、Shift+Space 与窗口内快捷键无需替换任务管理器即可使用。
 - **系统诊断**：运行新任务（标准权限 / UAC 管理员 / SYSTEM / TrustedInstaller / 其他用户凭据提示）、服务描述与右键菜单（启停、重启、启动类型、恢复策略预设与高级自定义、转到进程、打开位置、复制、删除）及详情，启动项复选框与右键菜单（含非系统计划任务 XML 枚举、启停与删除），连接右键菜单（转到进程、结束进程、断开、复制端点），进程详情端口/文件占用页签，文件/文件夹递归扫描（窗口拖放、最多 512 文件/8 层）、**Restart Manager + 用户态句柄扫描**（共享打开与目录句柄）、句柄与文件指纹、疑似内存泄漏提示，Windows 任务管理器替换，更新包 Authenticode 签名校验（无效/不受信任签名拒绝，未签名包需二次确认），以及显式 `--mcp` 启动的本机只读 MCP 服务（stdio JSON-RPC，13 个只读工具，默认关闭、不监听端口、无修改操作）。
 - **配件模式**：高清透明帧动画桌宠（边缘无黑边）、支持多显示器漫游与拖拽防出屏、自定义形象导入与 AI 提示词、AI 阈值后台分析；设置页与配件页统一为卡片化工作台。
 
@@ -39,17 +39,17 @@
 
 | 性能监控 | 进程页（深色主题） |
 | --- | --- |
-| ![性能监控](https://github.com/mrsealhh/awam/releases/download/v0.23.4/performance-cpu.png) | ![深色主题](https://github.com/mrsealhh/awam/releases/download/v0.23.4/processes-dark.png) |
+| ![性能监控](https://github.com/mrsealhh/awam/releases/download/v0.23.5/performance-cpu.png) | ![深色主题](https://github.com/mrsealhh/awam/releases/download/v0.23.5/processes-dark.png) |
 
-| 配件中心（v0.23.4） | 设置页（v0.23.4 卡片化刷新） |
+| 配件中心（v0.23.5） | 设置页（v0.23.5 卡片化刷新） |
 | --- | --- |
-| ![配件中心](https://github.com/mrsealhh/awam/releases/download/v0.23.4/plugins.png) | ![设置页](https://github.com/mrsealhh/awam/releases/download/v0.23.4/settings.png) |
+| ![配件中心](https://github.com/mrsealhh/awam/releases/download/v0.23.5/plugins.png) | ![设置页](https://github.com/mrsealhh/awam/releases/download/v0.23.5/settings.png) |
 
 | 透明帧动画桌宠 | Bento 托盘悬停卡片 |
 | --- | --- |
-| ![桌宠](https://github.com/mrsealhh/awam/releases/download/v0.23.4/plugin-pet.png) | ![托盘卡片](https://github.com/mrsealhh/awam/releases/download/v0.23.4/tray-card.png) |
+| ![桌宠](https://github.com/mrsealhh/awam/releases/download/v0.23.5/plugin-pet.png) | ![托盘卡片](https://github.com/mrsealhh/awam/releases/download/v0.23.5/tray-card.png) |
 
-更多截图（50 张）见 [v0.23.4 Release](https://github.com/mrsealhh/awam/releases/tag/v0.23.4)。
+更多截图（50 张）见 [v0.23.5 Release](https://github.com/mrsealhh/awam/releases/tag/v0.23.5)。
 
 ## 快速开始
 
@@ -83,7 +83,7 @@ dotnet publish src/Awam.App/Awam.App.csproj -c Release -r win-x64 -p:PublishAot=
 
 - macOS 打包：`./scripts/package-macos.sh`
 - Linux 发布：`dotnet publish src/Awam.App -c Release -r linux-x64 -p:PublishAot=true`
-- 当前质量门槛：Release / Debug **432 / 432 测试通过**，0 警告 0 错误；`scripts/verify.ps1` 同时校验性能分配门禁与 **50 张无头截图**（全部 0 警告 0 错误）。
+- 当前质量门槛：Release / Debug **442 / 442 测试通过**，0 警告 0 错误；`scripts/verify.ps1` 同时校验性能分配门禁与 **50 张无头截图**（全部 0 警告 0 错误）。
 
 ## 技术栈与项目结构
 

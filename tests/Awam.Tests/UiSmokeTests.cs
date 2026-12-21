@@ -238,7 +238,7 @@ internal sealed class HeadlessSession : IDisposable
                     ? new AwamTrayMenuPreviewApplication(store)
                     : new AwamDesktopApplication(store, autoStart: false);
         var platform = new HeadlessPlatform { DefaultScale = 1.0 };
-        var size = pluginPet ? new Size(320, 360) : trayCard ? new Size(448, 384) : trayMenu ? new Size(460, 640) : new Size(width, height);
+        var size = pluginPet ? new Size(320, 360) : trayCard ? new Size(448, 440) : trayMenu ? new Size(460, 720) : new Size(width, height);
         var window = (HeadlessWindow)platform.CreateWindow(new WindowOptions { Title = "Awam · Awa Task Manager", Size = size });
         var renderer = new SoftwareRenderBackend();
         var clock = new ManualUIClock();

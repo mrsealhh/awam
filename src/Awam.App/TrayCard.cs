@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
@@ -60,7 +61,7 @@ public static class TrayCardStyles
             background-color: #0f1115;
         }
         .tray-card-stage.theme-light { background-color: #edf0f4; }
-        .tray-card-preview-frame { width: 348px; height: 324px; }
+        .tray-card-preview-frame { width: 348px; height: 390px; }
         .tray-card {
             width: 100%; height: 100%; box-sizing: border-box; padding: 12px 13px 10px 13px; gap: 9px;
             display: flex; flex-direction: column; background-color: var(--tc-bg); color: var(--tc-text);
@@ -92,6 +93,17 @@ public static class TrayCardStyles
         .tray-tile-unit { font-size: 10.5px; font-weight: 500; color: var(--tc-text2); line-height: 14px; white-space: nowrap; }
         .tray-tile-sub { height: 13px; flex-shrink: 0; font-size: 9.5px; line-height: 13px; color: var(--tc-muted); white-space: nowrap; }
         .tray-tile-spark { width: 100%; height: 36px; flex-shrink: 0; margin-top: 1px; }
+        .tray-card-mem { flex-shrink: 0; display: flex; flex-direction: column; gap: 5px; }
+        .tray-card-mem-title { height: 13px; font-size: 9.5px; line-height: 13px; font-weight: 600; letter-spacing: 0.2px; color: var(--tc-muted); }
+        .tray-mem-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+        .tray-mem-item {
+            min-width: 0; height: 36px; box-sizing: border-box; padding: 4px 7px; border-radius: 8px;
+            display: flex; flex-direction: column; justify-content: center; gap: 1px; overflow: hidden;
+            background-color: var(--tc-card); border: 1px solid var(--tc-hairline);
+        }
+        .tray-mem-name { font-size: 9.5px; line-height: 12px; color: var(--tc-text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .tray-mem-size { font-size: 11px; line-height: 14px; font-weight: 600; color: var(--tc-text); white-space: nowrap; }
+        .tray-mem-empty { grid-column: 1 / -1; height: 36px; display: flex; align-items: center; color: var(--tc-muted); font-size: 9.5px; }
         .tray-card-foot {
             height: 20px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px;
             font-size: 9.5px; line-height: 14px; color: var(--tc-text2);
@@ -175,6 +187,7 @@ public sealed partial class TrayCardView : Component
         bool empty = s.IsEmpty;
         var frame = store.History.LiveMinute();
         bool gpuAvailable = !empty && s.GpuAvailable;
+        List<AppMemorySummary> topApps = empty ? [] : ProcessViewLogic.TopApplicationsByMemory(s, 3);
         var ticker = _ticker ??= new ChartMotionTicker(() => _alwaysVisible ? store.ShowDesktopWidget.Peek() : store.TrayCardVisible.Peek());
         bool visible = _preview || _alwaysVisible || store.TrayCardVisible.Peek();
         ticker.Active = visible && !paused && !empty && !store.ReduceMotion.Value;
@@ -239,6 +252,39 @@ public sealed partial class TrayCardView : Component
             ],
         };
 
+        var topMemChildren = new NodeList();
+        if (topApps.Count == 0)
+        {
+            topMemChildren.Add(new Text(Loc.T("正在等待采样数据…")) { Class = (ClassValue)"tray-mem-empty" });
+        }
+        else
+        {
+            for (int i = 0; i < topApps.Count; i++)
+            {
+                var app = topApps[i];
+                topMemChildren.Add(new Div
+                {
+                    Id = "tray-card-mem-" + (i + 1).ToString(CultureInfo.InvariantCulture),
+                    Class = (ClassValue)"tray-mem-item",
+                    Children =
+                    [
+                        new Text(app.Name) { Class = (ClassValue)"tray-mem-name" },
+                        new Text(Formatting.Bytes(app.MemoryBytes)) { Class = (ClassValue)"tray-mem-size" },
+                    ],
+                });
+            }
+        }
+        var topMem = new Div
+        {
+            Id = "tray-card-mem",
+            Class = (ClassValue)"tray-card-mem",
+            Children =
+            [
+                new Text(Loc.T("内存占用前 3")) { Class = (ClassValue)"tray-card-mem-title" },
+                new Div { Class = (ClassValue)"tray-mem-list", Children = topMemChildren },
+            ],
+        };
+
         Node footRight = _alwaysVisible
             ? new Div
             {
@@ -278,7 +324,7 @@ public sealed partial class TrayCardView : Component
         return new Div
         {
             Class = (ClassValue)(light ? "tray-card theme-light" : "tray-card"),
-            Children = [head, tiles, foot],
+            Children = [head, tiles, topMem, foot],
         };
     }
 
@@ -417,7 +463,7 @@ sealed class AwAuiTrayCardWindow : ITrayCardWindow
 public sealed class TrayCardHost : ITrayCardHost
 {
     public const double CardWidth = 348;
-    public const double CardHeight = 324;
+    public const double CardHeight = 390;
     const uint SpiGetWorkArea = 0x0030;
     const int SmCxScreen = 0;
     const int SmCyScreen = 1;

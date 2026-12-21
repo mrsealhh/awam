@@ -39,12 +39,16 @@ public static class Program
         bool perfProbeVisible = Array.IndexOf(args, "--perf-probe-visible") >= 0;
         bool demo = perfProbePipe is null ? Array.IndexOf(args, "--demo") >= 0 : perfProbeDemo;
         bool noHistory = Array.IndexOf(args, "--no-history") >= 0 || perfProbePipe is not null;
-        using var singleInstance = new SingleInstanceGuard(perfProbeId is null ? "Awam.SingleInstance.v1" : "Awam.SingleInstance.PerfProbe." + perfProbeId);        if (!singleInstance.IsOwner) return 0;
+        bool taskManagerLaunch = Array.IndexOf(args, TaskManagerReplacement.LaunchArgument) >= 0;
+        using var singleInstance = perfProbeId is null
+            ? SingleInstanceGuard.Acquire("Awam.SingleInstance.v1", taskManagerLaunch ? 1800 : 3000)
+            : new SingleInstanceGuard("Awam.SingleInstance.PerfProbe." + perfProbeId);
+        if (!singleInstance.IsOwner) return 0;
+        bool forceVisibleLaunch = taskManagerLaunch || singleInstance.StaleOwnerRecovered || singleInstance.IsRecoveryInstance;
         string? profilePath = perfProbePipe is null ? null : OptionValue(args, "--perf-probe-profile");
         var preferences = UserPreferences.Load(profilePath is null ? null : Path.Combine(profilePath, "preferences.txt"));
-        // Launched through the optional taskmgr.exe IFEO replacement: show the main window for this
-        // launch without mutating the persisted "start hidden" preference.
-        bool taskManagerLaunch = Array.IndexOf(args, TaskManagerReplacement.LaunchArgument) >= 0;
+        // Launched through the optional taskmgr.exe IFEO replacement (or recovered from a stale owner): show the
+        // main window for this launch without mutating the persisted "start hidden" preference.
         if (perfProbePipe is not null && !perfProbeVisible) preferences.StartHidden = true;
         if (OptionValue(args, "--lang") is { } langText && Localizer.TryParseLanguage(langText, out var language))
         {
@@ -73,7 +77,7 @@ public static class Program
         using var perfProbe = perfProbePipe is null ? null : AwamPerfProbeBridge.Start(perfProbePipe, perfProbeId ?? "awam");
         perfProbe?.Attach(store);
         if (perfProbe is not null) store.Start();
-        singleInstance.StartListening(() => store.ShowMainWindow());
+        singleInstance.StartListening(ack => store.ShowMainWindow(ack));
 
         var builder = AwAppBuilder.Create().UsePlatformDetect();
         if (preferGpu) builder.UseGpuRenderer(true); else builder.UseSoftwareRenderer();
@@ -111,7 +115,7 @@ public static class Program
                 if (host.TopLevel is { } window && window == store.HostWindow)
                 {
                     mainRenderer = ctx.Renderer;
-                    if (store.StartHidden.Peek() && !taskManagerLaunch) ctx.Platform.Dispatcher.Post(store.ApplyStartupVisibility);
+                    if (store.StartHidden.Peek() && !forceVisibleLaunch) ctx.Platform.Dispatcher.Post(store.ApplyStartupVisibility);
                 }
             });
         store.TrimRenderMemory = aggressive =>
@@ -131,7 +135,7 @@ public static class Program
         };
 
         bool startHidden = (perfProbe is not null && !perfProbeVisible) ||
-            (store.StartHidden.Peek() && !taskManagerLaunch);
+            (store.StartHidden.Peek() && !forceVisibleLaunch);
         return builder.RunApplication(new AwamDesktopApplication(store, probeStartHidden: perfProbe is not null && !perfProbeVisible, probeVisible: perfProbe is not null && perfProbeVisible, startHidden: startHidden), args);
     }
 

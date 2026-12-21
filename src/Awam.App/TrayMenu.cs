@@ -34,6 +34,7 @@ public static class TrayMenuLayout
     const double SectionTitleHeight = 14;
     const double SectionTitleGap = 6;
     const double MetricHeight = 40;
+    const double CompactMetricHeight = 26;
     const double ActionHeight = 40;
     const double TileGap = 6;
 
@@ -42,20 +43,32 @@ public static class TrayMenuLayout
         var sections = new List<TrayMenuSection>();
         var metrics = new List<TrayMenuEntry>();
         var actions = new List<TrayMenuEntry>();
+        string? metricTitle = null;
 
-        void Flush()
+        void FlushMetrics()
         {
             if (metrics.Count > 0)
             {
-                sections.Add(new TrayMenuSection(true, Loc.T("实时状态"), metrics.ToArray()));
+                sections.Add(new TrayMenuSection(true, metricTitle ?? Loc.T("实时状态"), metrics.ToArray()));
                 metrics.Clear();
             }
+            metricTitle = null;
+        }
+
+        void FlushActions()
+        {
             if (actions.Count > 0)
             {
                 bool onlyDanger = actions.Count == 1 && actions[0].Item.IsDanger;
                 sections.Add(new TrayMenuSection(false, onlyDanger ? Loc.T("会话") : Loc.T("快捷操作"), actions.ToArray()));
                 actions.Clear();
             }
+        }
+
+        void Flush()
+        {
+            FlushMetrics();
+            FlushActions();
         }
 
         for (int i = 0; i < items.Count; i++)
@@ -67,8 +80,18 @@ public static class TrayMenuLayout
                 continue;
             }
             bool info = !item.IsEnabled && item.Action is null;
-            if (info) metrics.Add(new TrayMenuEntry(i, item));
-            else actions.Add(new TrayMenuEntry(i, item));
+            if (info)
+            {
+                string title = string.IsNullOrWhiteSpace(item.Section) ? Loc.T("实时状态") : item.Section!;
+                if (metrics.Count > 0 && metricTitle != title) FlushMetrics();
+                metricTitle ??= title;
+                metrics.Add(new TrayMenuEntry(i, item));
+            }
+            else
+            {
+                if (metrics.Count > 0) FlushMetrics();
+                actions.Add(new TrayMenuEntry(i, item));
+            }
         }
         Flush();
         return sections;
@@ -84,7 +107,10 @@ public static class TrayMenuLayout
             if (section.IsMetrics)
             {
                 int rows = section.Entries.Count;
-                height += rows * MetricHeight + Math.Max(0, rows - 1) * TileGap;
+                double rowsHeight = 0;
+                for (int i = 0; i < rows; i++)
+                    rowsHeight += section.Entries[i].Item.Compact ? CompactMetricHeight : MetricHeight;
+                height += rowsHeight + Math.Max(0, rows - 1) * TileGap;
             }
             else
             {
@@ -192,6 +218,8 @@ public static class TrayMenuStyles
             height: 40px; box-sizing: border-box; min-width: 0; padding: 5px 9px; display: flex; align-items: center; gap: 8px;
             border: 1px solid var(--tm-hairline); border-radius: 9px; background-color: var(--tm-inner);
         }
+        .tray-menu-metric.compact { height: 26px; padding: 2px 8px; gap: 6px; border-radius: 7px; }
+        .tray-menu-metric.compact .tray-menu-metric-text { font-size: 10px; line-height: 13px; }
         .tray-menu-metric-icon { width: 15px; height: 15px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: var(--tm-accent); }
         .tray-menu-metric-text { flex: 1; min-width: 0; color: var(--tm-text2); font-size: 10.5px; line-height: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .tray-menu-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
@@ -261,10 +289,10 @@ public sealed partial class TrayMenuView : Component
                     content.Children.Add(new Div
                     {
                         Id = "tray-menu-info-" + entry.Index,
-                        Class = (ClassValue)"tray-menu-metric",
+                        Class = (ClassValue)("tray-menu-metric" + (item.Compact ? " compact" : "")),
                         Children =
                         [
-                            new Div { Class = (ClassValue)"tray-menu-metric-icon", Children = [new Icon(ResolveIcon(item.Icon, "info")) { Size = "15px" }] },
+                            new Div { Class = (ClassValue)"tray-menu-metric-icon", Children = [new Icon(ResolveIcon(item.Icon, "info")) { Size = item.Compact ? "12px" : "15px" }] },
                             new Text(item.Text) { Class = (ClassValue)"tray-menu-metric-text" },
                         ],
                     });

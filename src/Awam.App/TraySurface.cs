@@ -6,7 +6,7 @@ using AwAUI.Platform;
 namespace Awam.App;
 
 /// <summary>One entry in the tray right-click menu; separators ignore Text/IsEnabled/Action.</summary>
-public sealed record TrayMenuItemModel(string Text, bool IsEnabled = true, bool IsSeparator = false, Action? Action = null, bool IsDanger = false, string? Icon = null);
+public sealed record TrayMenuItemModel(string Text, bool IsEnabled = true, bool IsSeparator = false, Action? Action = null, bool IsDanger = false, string? Icon = null, string? Section = null, bool Compact = false);
 
 /// <summary>Physical-pixel screen rectangle of the tray icon, used to place the hover card beside it.</summary>
 public readonly record struct TrayAnchor(int Left, int Top, int Right, int Bottom);

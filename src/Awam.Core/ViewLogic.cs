@@ -9,6 +9,8 @@ public enum ProcessRowKind
     Process,
 }
 
+public readonly record struct AppMemorySummary(string Name, long MemoryBytes, int ProcessCount);
+
 public readonly record struct ProcessAggregate(
     int Count,
     double CpuPercent,
@@ -149,6 +151,47 @@ public static class ProcessViewLogic
             handles += p.Handles;
         }
         return new ProcessAggregate(count, cpu, gpu, privateWs, commit, workingSet, read, write, threads, handles, other, netRecv, netSend);
+    }
+
+    /// <summary>
+    /// Top application clusters by aggregated private working set (the same memory column value used by the
+    /// process page), with one entry per Application root. Used by the tray hover card and right-click menu.
+    /// </summary>
+    public static List<AppMemorySummary> TopApplicationsByMemory(MonitorSnapshot snapshot, int limit = 3)
+    {
+        var result = new List<AppMemorySummary>(Math.Min(Math.Max(limit, 0), 8));
+        var processes = snapshot.Processes;
+        if (processes.Length == 0 || limit <= 0) return result;
+        var byPid = Index(processes);
+        var parentOf = BuildParentIndex(processes, byPid);
+        var clusterOf = ComputeClusterKeys(processes, byPid, parentOf);
+        var totals = new Dictionary<int, (long Bytes, int Count)>(16);
+        for (int i = 0; i < processes.Length; i++)
+        {
+            int key = clusterOf[i];
+            if (key <= 0) continue;
+            long bytes = Math.Max(0, processes[i].EffectivePrivateWorkingSetBytes);
+            if (totals.TryGetValue(key, out var current))
+                totals[key] = (current.Bytes + bytes, current.Count + 1);
+            else
+                totals[key] = (bytes, 1);
+        }
+        foreach (var pair in totals)
+        {
+            if (!byPid.TryGetValue(pair.Key, out int rootIndex)) continue;
+            var root = processes[rootIndex];
+            if (root.Category != ProcessCategory.Application) continue;
+            result.Add(new AppMemorySummary(root.FriendlyName, pair.Value.Bytes, pair.Value.Count));
+        }
+        result.Sort(static (a, b) =>
+        {
+            int c = b.MemoryBytes.CompareTo(a.MemoryBytes);
+            if (c != 0) return c;
+            c = b.ProcessCount.CompareTo(a.ProcessCount);
+            return c != 0 ? c : string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase);
+        });
+        if (result.Count > limit) result.RemoveRange(limit, result.Count - limit);
+        return result;
     }
 
     /// <summary>Builds rows for the current view mode. Pure logic, unit-tested without the UI.</summary>

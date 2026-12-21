@@ -104,7 +104,7 @@ public sealed partial class AwamApp : Component
         bool hasRunTask = _store.RunTaskOpen.Value;
         bool hasServiceRecoveryDialog = _store.ServiceRecoveryDialogOpen.Value;
         bool hasPluginAnalysis = _store.PluginAnalysisOpen.Value;
-        bool hasHeaderMenu = _store.OpenMenu.Value is not null;
+        bool hasHeaderMenu = _store.OpenMenu.Value is AwamStore.MoreMenuId or AwamStore.ColumnsMenuId;
         bool hasOnboarding = _store.OnboardingOpen.Value;
         bool hasShortcutHelp = _store.ShortcutHelpOpen.Value;
 
@@ -431,7 +431,7 @@ public sealed partial class HeaderMenuOverlay : Component
     {
         var store = Use<AwamStore>();
         string? menu = store.OpenMenu.Value;
-        if (menu is null) return new Div();
+        if (menu != AwamStore.MoreMenuId && menu != AwamStore.ColumnsMenuId) return new Div();
         var items = new NodeList();
         string style;
 

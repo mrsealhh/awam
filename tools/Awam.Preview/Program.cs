@@ -45,7 +45,7 @@ public static class Program
         bool pluginPet = Has("--plugin-pet");
         bool pluginDemo = Has("--plugin-demo");
         int width = Option("--width") is null && pluginPet ? 300 : Option("--width") is null && trayCard ? 448 : Option("--width") is null && trayMenu ? 460 : Dimension("--width", 1600);
-        int height = Option("--height") is null && pluginPet ? 340 : Option("--height") is null && trayCard ? 384 : Option("--height") is null && trayMenu ? 600 : Dimension("--height", 1000);
+        int height = Option("--height") is null && pluginPet ? 340 : Option("--height") is null && trayCard ? 440 : Option("--height") is null && trayMenu ? 720 : Dimension("--height", 1000);
         double scale = 1.0;
         int frames = Dimension("--frames", 6);
 

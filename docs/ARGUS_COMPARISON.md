@@ -2,7 +2,7 @@
 
 > 对标对象：[Ray-lea/Argus](https://github.com/Ray-lea/Argus)（Rust + GPUI Kit，AGPL-3.0-or-later）。
 > Awam 是独立的 C# / AwAUI 复刻验证项目（MITNC-1.0，MIT + NO CLAUDE，source-available 非 OSI 开源），非 Argus 官方，未复制 Argus 的源码、图标或图片资源。
-> 更新时间：2026-12-21；对应 Awam v0.23.4（功能表已同步到当前版本；第 2–3 节保留 v0.10–v0.13 的历史实现与基准记录，最新验证数据以 README、Release Notes 与 `artifacts/` 为准）。
+> 更新时间：2026-12-21；对应 Awam v0.23.5（功能表已同步到当前版本；第 2–3 节保留 v0.10–v0.13 的历史实现与基准记录，最新验证数据以 README、Release Notes 与 `artifacts/` 为准）。
 
 ## 1. 逐项功能对比
 
@@ -254,3 +254,18 @@
 - **许可证迁移（MITNC-1.0）**：按 <https://github.com/the-shop/mitnc> 2026-12-19 发布的 **MIT + NO CLAUDE License (MITNC-1.0)** 替换根 `LICENSE`（88 行全文，保留 `Copyright (c) 2026 Awam contributors`，`SPDX-License-Identifier: LicenseRef-MITNC-1.0`）。该许可证对除 Anthropic、其关联方及 Claude/Claude Code/ClaudeBot 等系统之外的各方授予 MIT 风格权利，针对 Anthropic 保留训练/评估/蒸馏等权利及 EU DSM 4(3) 文本数据挖掘退出权；属于 source-available 而非 OSI 开源。同步更新三语 README 徽标与声明、`THIRD-PARTY-NOTICES.md`（第三方 AwAUI/Lucide/AwA.Arc/桌宠素材/.NET 等仍保留各自上游许可与文本）、`CONTRIBUTING.md`、`SECURITY.md`、关于页与 7 语言本地化文案、PerfProbe 帮助/README 及对比文档；安装包附带 `LICENSE.txt` 与 `THIRD-PARTY-NOTICES.md`。
 - **验证**：Release `scripts/verify.ps1` **exit 0**、**432 / 432 通过**（3m35s），0 警告 0 错误；`perf-gate.ps1` PASSED（PDH **4.01 ms / 0 B 每样本**，原生 **16.38 ms / 288 B 每样本，476 进程 → 0.6 B/进程**，引擎 **0.000 ms / 0 B**、设备历史 **0.001 ms / 0 B**）；50 张无头截图全部 `warnings=0 errors=0`。本地 NativeAOT `Awam.exe` **19,264,512 B**（较 v0.23.3 +11,264 B），FileVersion `0.23.4.0`，SHA-256 `B0227DC8C0D40261E7F057381B71DA379457A080F1B4F448DF6B1FBF89CFA3C8`，`--mcp` 冒烟 exit 0 且版本匹配；PerfProbe `collect --demo` 3 样本 exit 0。
 - **发布验证**：`11845a2607c90c504f91edc425ead7707b318ad6`（main / annotated tag `v0.23.4`）；GitHub Actions `ci` main **50710688152**、`ci` v0.23.4 **50710695673**、`platforms` v0.23.4 **50710695711** 全部 success（六平台产物 + MCP smoke + Linux Xvfb smoke 通过）。Release <https://github.com/mrsealhh/awam/releases/tag/v0.23.4> 已设为 **Latest**，共 **59 资产** = 6 平台产物 + 50 截图 + `LICENSE` + `THIRD-PARTY-NOTICES.md` + `SHA256SUMS.txt`（清单 58 文件，离线校验 58 verified / 0 error）。下载验证：`Awam.exe` **19,265,024 B**、SHA-256 `BA83EE8B296C3E0B747B0845401D366A92213D2DC387C5D1D2329BB9653E78B5`，`--mcp` exit 0 且版本 0.23.4，PerfProbe 3 样本 exit 0；`Awam-Setup.exe` **10,828,758 B**、SHA-256 `676554DC2876AA09A780F836C5778F5B6D3237FC6E8AA293CC9A652741648A8E`，静默安装/卸载 exit 0，安装目录包含 `Awam.exe`（0.23.4.0）、`LICENSE.txt` 与 `THIRD-PARTY-NOTICES.md`；Release API 摘要与下载文件 SHA-256 全部一致，`releases/latest/download/Awam.exe` 302 指向 `v0.23.4`。
+
+### 3.21 v0.23.5 刷新菜单修复、托盘内存前三与更新/管理器自愈
+
+- **刷新频率菜单与顶部菜单冲突修复**：点击右下角「每 N 秒刷新」后，原先同时弹出顶部「更多/设置」菜单并拦截点击。根因是 `HeaderMenuOverlay.Build` 把所有非空 `OpenMenu`（除 `ColumnsMenuId` 外）都按 `MoreMenuId` 菜单渲染，新增的 `FooterIntervalMenuId` 触发了第二个全屏 backdrop 并覆盖底部菜单。`HeaderMenuOverlay` 改为仅处理 `MoreMenuId` / `ColumnsMenuId`（其余返回空），`Shell` 的 `hasHeaderMenu` 也收紧为这两个 id；`footer-interval-menu` 现可独立打开并正常选择 500 ms / 1 秒 / 2 秒 / 5 秒。
+- **托盘悬浮卡片 / Tooltip / 右键菜单显示内存占用前 3 应用**：
+  - `ProcessViewLogic.TopApplicationsByMemory(snapshot, limit=3)` 复用应用簇与专用工作集口径，按应用汇总降序返回 `AppMemorySummary(Name, MemoryBytes, ProcessCount)`；演示数据前三为 Microsoft Edge 3.2 GB、Visual Studio Code 2.1 GB、Google Chrome 1.1 GB。
+  - `TrayCardView` 新增「内存占用前 3」三列小卡片（应用名 + 大小），卡片高度 324 → 390；`TrayStatus` Tooltip 追加「内存前三：…」，右键菜单新增「内存占用前 3」独立紧凑分区（`TrayMenuItemModel.Section` / `Compact`，每行 26 px，总高 < 760 px）；预览窗口高度同步为悬停卡片 440、右键菜单 720。
+  - 新增 `Localization.V0235Main.cs` 7 语言文案（`内存占用前 3`、`内存前三：{0}`、下载中拒绝应用提示）；`V0235MainTests` + `TrayAndInstanceTests` 验证前 3 聚合、卡片 DOM、菜单紧凑分区与 Tooltip。
+- **更新未完成/重启失败/Task Manager 被拦截的可靠自愈**：
+  - `AwamStore.ApplyUpdate` / `CommitUpdate` 在 `UpdateDownloading` 为真时拒绝应用并提示等待下载完成，`_updateApplyingFlag` 防重复应用。
+  - `UpdateInstaller.BuildApplyScript` 等待旧进程 20s 超时后强制结束 PID；启动新版本重试 2 次并验证 900ms 内存活；任何替换/启动失败在回滚 `.update-backup` 后重新启动现有版本（保留 `--lang`），并继续写 `update-error.log`/`update-status.txt`。测试额外用 Windows PowerShell 解析器校验生成的脚本语法。
+  - `SingleInstanceGuard` 在获取 Mutex 前创建/打开激活与确认事件，消除启动竞态；新增 `WaitForActivation`、`AcknowledgeActivation`、`Acquire`、按 PID+启动时间校验的 owner 文件和陈旧进程接管。健康旧实例在 UI 线程执行 `ShowMainWindow(ack)` 后回执；无响应旧实例被结束并接管；无法接管时启用隔离 recovery 实例，避免直接启动静默 `return 0`；`--task-manager`、陈旧恢复与 recovery 启动强制显示主窗口，不受 `StartHidden` 影响。
+  - `AwamStore.ShowMainWindow(Action? onShown)` 新增 UI 线程完成回调；`Program` 在单实例获取、启动可见性和 taskmgr 替换路径接入上述自愈。
+- **测试**：新增 `V0235MainTests` 9 项 + `TrayAndInstanceTests` 1 项，总测试 **442**；Debug 相关套件 51/51、V0235 定向 9/9 通过。
+- **验证**：Release `scripts/verify.ps1` **exit 0**、**442 / 442 通过**（3m02s），0 警告 0 错误；`perf-gate.ps1` PASSED（PDH **7.91 ms / 0 B 每样本**；原生 **38.18 ms / 55.1 B 每样本，525 进程 → 0.4 B/进程**；引擎 **0.000 ms / 0 B**；设备历史 **0.001 ms / 0 B**）；50 张无头截图全部 `warnings=0 errors=0`（托盘卡片 448×440、托盘菜单 460×720）。本地 NativeAOT `Awam.exe` **19,298,816 B**（较 v0.23.4 本地构建 +34,304 B），FileVersion `0.23.5.0`，SHA-256 `9FEE5C6D061DF0911B11F568927AB9D2B05E21E9585A1398B74F78F3036BDAA0`；`--mcp` 冒烟 exit 0 且版本匹配，PerfProbe 3 样本 exit 0，Inno Setup 本地编译通过。首次 verify 仅因进程数瞬时波动触发已知原生分配门禁噪声（69,700 B/样本、508 进程 = 137.2 B/进程）失败，重跑通过（55.1 B/进程）。

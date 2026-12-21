@@ -212,6 +212,46 @@ public class TrayAndInstanceTests
     }
 
     [Fact]
+    public void TrayStatus_ShowsTopThreeMemoryApps_InTooltipAndRightClickMenu()
+    {
+        var previousLanguage = Loc.Current;
+        try
+        {
+            Loc.Set(AppLanguage.ZhHans);
+            using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
+            var surface = new FakeTraySurface();
+            store.AttachTraySurface(surface);
+            var status = store.Tray;
+            Assert.NotNull(status);
+            var top = ProcessViewLogic.TopApplicationsByMemory(store.Snapshot.Peek(), 3);
+            Assert.Equal(3, top.Count);
+            Assert.Contains("内存前三：", surface.LastToolTip);
+            Assert.Contains(top[0].Name, surface.LastToolTip);
+            Assert.Contains(Formatting.Bytes(top[0].MemoryBytes), surface.LastToolTip);
+
+            var menu = surface.LastMenu!;
+            var sections = TrayMenuLayout.Build(menu);
+            var topSection = sections.Single(s => s.IsMetrics && s.Title == Loc.T("内存占用前 3"));
+            Assert.Equal(3, topSection.Entries.Count);
+            Assert.All(topSection.Entries, e => Assert.True(e.Item.Compact));
+            for (int i = 0; i < 3; i++)
+            {
+                var text = topSection.Entries[i].Item.Text;
+                Assert.Contains(top[i].Name, text);
+                Assert.Contains(Formatting.Bytes(top[i].MemoryBytes), text);
+            }
+            // Compact rows keep the popup height bounded.
+            var size = TrayMenuLayout.Measure(menu);
+            Assert.True(size.Height < 760, $"menu too tall: {size.Height}");
+            store.Dispose();
+        }
+        finally
+        {
+            Loc.Set(previousLanguage);
+        }
+    }
+
+    [Fact]
     public void TrayIconRenderer_DrawsOpaqueRoundedTileAtRequestedSize()
     {
         using var bitmap = TrayIconRenderer.Render(32, [0.1, 0.3, 0.5, 0.8, 0.95], paused: false);

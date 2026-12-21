@@ -409,37 +409,49 @@ public sealed class AwamStore : IDisposable
     }
 
     /// <summary>Restores, activates and brings the main window to the foreground (tray click / second launch).</summary>
-    public void ShowMainWindow()
+    public void ShowMainWindow(Action? onShown = null)
     {
-        if (_disposed) return;
+        if (_disposed)
+        {
+            onShown?.Invoke();
+            return;
+        }
         if (_dispatcher is not null && !_dispatcher.CheckAccess())
         {
-            _dispatcher.Post(ShowMainWindow);
+            _dispatcher.Post(() => ShowMainWindow(onShown));
             return;
         }
         if (_dispatcher is null && HostWindow is not null)
         {
             _pendingShowWindow = true;
+            onShown?.Invoke();
             return;
         }
-        PrepareMainWindowContent?.Invoke();
-        if (TrayCardVisible.Peek()) HideTrayCard();
-        if (TrayMenuOpen.Peek()) HideTrayMenu();
-        ShowWindowRequests++;
         try
         {
-            if (HostWindow is { IsClosed: false } window)
+            PrepareMainWindowContent?.Invoke();
+            if (TrayCardVisible.Peek()) HideTrayCard();
+            if (TrayMenuOpen.Peek()) HideTrayMenu();
+            ShowWindowRequests++;
+            try
             {
-                MacDock.SetMenuBarOnly(false);
-                window.BringToFront();
-                window.Host?.RequestFrame();
-                SetMainWindowBackground(false);
+                if (HostWindow is { IsClosed: false } window)
+                {
+                    MacDock.SetMenuBarOnly(false);
+                    window.BringToFront();
+                    window.Host?.RequestFrame();
+                    SetMainWindowBackground(false);
+                }
+                ChartMotionTicker.WakeAll();
             }
-            ChartMotionTicker.WakeAll();
+            catch
+            {
+                // Window may be in the middle of closing.
+            }
         }
-        catch
+        finally
         {
-            // Window may be in the middle of closing.
+            onShown?.Invoke();
         }
     }
 
@@ -682,7 +694,7 @@ public sealed class AwamStore : IDisposable
     public State<int> ServiceReloadVersion { get; } = new(0);
     public State<int> StartupReloadVersion { get; } = new(0);
     public State<string> SelectedServiceName { get; } = new(string.Empty);
-    public const string AppVersion = "0.23.4";
+    public const string AppVersion = "0.23.5";
     public State<bool> IsMaximized { get; } = new(false);
     public State<bool> IsTopmost { get; } = new(false);
 
@@ -760,6 +772,7 @@ public sealed class AwamStore : IDisposable
     string? _preferencesSaveError;
     int _updateCheckingFlag;
     int _updateDownloadingFlag;
+    int _updateApplyingFlag;
 
     ProcessSortColumn? _headerDragColumn;
     double _headerDragStartX;
@@ -1711,7 +1724,7 @@ public sealed class AwamStore : IDisposable
                 _globalShortcut = new GlobalKeyboardShortcut(() =>
                 {
                     var dispatcher = _dispatcher;
-                    if (dispatcher is not null && !dispatcher.CheckAccess()) dispatcher.Post(ShowMainWindow);
+                    if (dispatcher is not null && !dispatcher.CheckAccess()) dispatcher.Post(() => ShowMainWindow());
                     else ShowMainWindow();
                 }, quick.Modifiers, quick.VirtualKey);
                 if (!_globalShortcut.IsInstalled) ok = false;
@@ -4476,6 +4489,13 @@ public sealed class AwamStore : IDisposable
     public void ApplyUpdate()
     {
         if (!OperatingSystem.IsWindows()) return;
+        if (UpdateDownloading.Peek())
+        {
+            string waiting = Loc.T("更新仍在下载中，请等待下载完成后再应用。");
+            UpdateError.Value = waiting;
+            Notify(waiting, NoticeKind.Info);
+            return;
+        }
         if (UpdateDownloadPath.Peek() is not { Length: > 0 } path) return;
         var inspection = UpdateInstaller.InspectPackage(path);
         UpdateSecurityNote.Value = inspection.Status;
@@ -4500,8 +4520,21 @@ public sealed class AwamStore : IDisposable
 
     void CommitUpdate(string path)
     {
+        if (Interlocked.Exchange(ref _updateApplyingFlag, 1) == 1) return;
+        if (UpdateDownloading.Peek())
+        {
+            Interlocked.Exchange(ref _updateApplyingFlag, 0);
+            string waiting = Loc.T("更新仍在下载中，请等待下载完成后再应用。");
+            UpdateError.Value = waiting;
+            Notify(waiting, NoticeKind.Info);
+            return;
+        }
         string? error = UpdateInstaller.ApplyAndRestart(path, AvailableUpdate.Peek());
-        if (error is not null) Notify(Loc.F("应用更新失败：{0}", error), NoticeKind.Error);
+        if (error is not null)
+        {
+            Interlocked.Exchange(ref _updateApplyingFlag, 0);
+            Notify(Loc.F("应用更新失败：{0}", error), NoticeKind.Error);
+        }
         else Notify(Loc.T("正在重启应用以完成更新…"), NoticeKind.Info);
     }
 
