@@ -47,7 +47,7 @@ public sealed partial class AboutPage : Component
                     Loc.T("• 进程：按应用聚合（父行显示所有子进程的专用工作集/提交内存合计并按真实应用大小排序，可折叠）、进程树、平铺列表；搜索、13 列可选与排序（含 GPU）、表头拖拽换位、右缘调宽且布局持久化；真实应用图标与自绘矢量图标；逐进程 GPU；多选批量结束/优先级/效率模式/复制所选；右键菜单（结束全部、优先级、效率模式、启动规则、复制、打开文件位置、重启资源管理器）；EcoQoS 效率模式。"),
                     Loc.T("• 进程表列：默认 8 列按视口等比自适应且不出现横向滚动条；可在列菜单显示提交内存/GPU/线程/句柄/优先级；列顺序、宽度与显隐保存到本机 preferences.txt。"),
                     Loc.T("• 内存口径：内存列按专用工作集（可跨进程合计，不重复计共享页）；详情同时标注提交内存（Private Commit）与完整工作集（含共享页）。"),
-                    Loc.T("• 泄漏提示：提交内存/句柄每 30 秒记录，至少观察 10 分钟后按五段低值与线性趋势判定疑似泄漏并在行内标记；演示模式提供明确的模拟示例。"),
+                    Loc.T("• 泄漏提示：提交内存/句柄每 30 秒记录，至少观察 10 分钟后按五段低值与线性趋势判定疑似泄漏并在行内标记；句柄数达到 100,000 时立即标记为“句柄数异常”；演示模式提供明确的模拟示例。"),
                     Loc.T("• 性能：CPU 总览与每逻辑处理器曲线、动态频率与温度、内存组成、逐物理磁盘、逐网络适配器收发双曲线、GPU 利用率/温度/功耗、可用时的磁盘健康度（NVMe/ATA SMART）；概览卡与 5 个设备页。"),
                     Loc.T("• 系统：Windows 服务启停/重启/启动类型/删除/详情与恢复策略（无操作/快速/慢速预设及高级自定义：失败操作、失败命令、重启消息、重置周期、非崩溃失败标志）；Run、启动文件夹、应用包启动项与非系统计划任务（XML 解析 + schtasks 启停/删除）的启用/禁用/删除；TCP/UDP 连接与 IPv4 TCP 断开；Restart Manager 文件占用分析与文件/文件夹递归扫描（窗口拖放、最多 512 个文件、8 层）；支持替换 Windows 系统任务管理器（IFEO）。"),
                     Loc.T("• 运行新任务：顶部进程页终端图标或“更多”菜单打开运行对话框，支持标准权限、UAC 管理员、SYSTEM（winlogon 令牌）、TrustedInstaller（按需启动服务并校验 SID）与其他用户（Windows 凭据提示），支持带引号的完整路径与参数。"),
@@ -74,7 +74,7 @@ public sealed partial class AboutPage : Component
                     Loc.T("• 当前未覆盖：MFT/USN 全局文件枚举，以及需要内核驱动或厂商接口的 CPU 封装功耗、风扇与 SMART 健康度；Windows ARM64 提供 CI 预览构建，安装提供 scripts/install.ps1 与 Inno Setup 安装包 Awam-Setup.exe；这些主要是后续迭代或需真实用户反馈优化的项。"),
                 ]),
                 InfoCard(Loc.T("独立实现与致谢"), [
-                    Loc.T("• Awam（Awa Task Manager）是独立的 C# / AwAUI 桌面任务管理器，以 MIT 许可证发布；仅参考 Argus 公开的产品形态与交互布局进行独立实现，不包含复制其源代码或图片资源。"),
+                    Loc.T("• Awam（Awa Task Manager）是独立的 C# / AwAUI 桌面任务管理器，以 MITNC-1.0（MIT + NO CLAUDE，source-available，非 OSI 开源）许可证发布；仅参考 Argus 公开的产品形态与交互布局进行独立实现，不包含复制其源代码或图片资源。"),
                     Loc.T("• Argus 是 Ray-lea 使用 Rust 与 GPUI Kit 开发的现代 Windows 任务管理器（AGPL-3.0-or-later）：https://github.com/Ray-lea/Argus"),
                     Loc.T("• Awam 不是 Argus 官方项目；“Argus”名称与链接仅用于说明设计参考与致谢。"),
                 ]),

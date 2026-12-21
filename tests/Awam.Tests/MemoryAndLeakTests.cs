@@ -85,6 +85,13 @@ public class MemoryAndLeakTests
         Assert.NotNull(finding);
         Assert.Equal(LeakKind.Handles, finding!.Kind);
         Assert.Equal(150_000, finding.Current);
+        Assert.Equal(LeakTrigger.ExtremeHandles, finding.Trigger);
+        Assert.Equal(finding.Current, finding.Baseline);
+        Assert.Equal(0, finding.Growth);
+        string tip = ProcessPage.LeakTooltip(finding);
+        Assert.Contains("句柄数异常偏高", tip);
+        Assert.DoesNotContain("持续上升", tip);
+        Assert.DoesNotContain("+0", tip);
     }
 
     [Fact]

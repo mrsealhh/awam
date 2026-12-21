@@ -678,13 +678,40 @@ public sealed partial class OverviewStrip : Component
 
 public sealed partial class FooterView : Component
 {
+    AwamStore? _store;
+    InputManager? _footerInput;
+
+    protected override void OnMount()
+    {
+        _footerInput = Root?.Input;
+        if (_footerInput is not null) _footerInput.PreviewKeyDown += OnFooterPreviewKey;
+    }
+
+    protected override void OnUnmount()
+    {
+        if (_footerInput is not null) _footerInput.PreviewKeyDown -= OnFooterPreviewKey;
+        _footerInput = null;
+        base.OnUnmount();
+    }
+
+    void OnFooterPreviewKey(KeyEvent e)
+    {
+        if (!e.Key.Equals("Escape", StringComparison.OrdinalIgnoreCase)) return;
+        if (_store is not { } store || store.OpenMenu.Peek() != AwamStore.FooterIntervalMenuId) return;
+        store.CloseMenu();
+        e.PreventDefault();
+        e.StopPropagation();
+    }
+
     protected override Node Build()
     {
         var store = Use<AwamStore>();
+        _store = store;
         _ = store.HardwareVersion.Value;
         var snap = store.Snapshot.Value;
         bool paused = store.Paused.Value;
         bool demo = store.IsDemo.Value;
+        bool intervalMenuOpen = store.OpenMenu.Value == AwamStore.FooterIntervalMenuId;
         string interval = AwamStore.FormatInterval(store.IntervalMs.Value);
 
         static Node Stat(string label, string value) => new Div
@@ -702,23 +729,105 @@ public sealed partial class FooterView : Component
         };
         if (demo) children.Add(new Div { Class = (AwAUI.UI.ClassValue)"pill warn", Children = [new Text(Loc.T("演示数据"))] });
         children.Add(new Div { Class = (AwAUI.UI.ClassValue)"spacer" });
-        var live = new ButtonNode
+
+        var intervalButton = new ButtonNode
         {
-            Id = "toggle-pause",
-            Class = (AwAUI.UI.ClassValue)(paused ? "pill live paused" : "pill live"),
-            OnClick = _ => store.SetPaused(!store.Paused.Peek()),
+            Id = "footer-interval",
+            Key = "footer-interval",
+            Class = (AwAUI.UI.ClassValue)"footer-live-interval",
+            OnClick = _ => store.ToggleMenu(AwamStore.FooterIntervalMenuId),
             Children =
             [
                 new Div { Class = (AwAUI.UI.ClassValue)(paused ? "footer-dot paused" : "footer-dot") },
                 new Text(paused ? Loc.T("已暂停刷新") : Loc.F("每 {0} 刷新", interval)),
-                new Icon(paused ? UiIcons.Play : UiIcons.Pause) { Size = "11px" },
+                new Icon(UiIcons.ChevronDown) { Size = "10px" },
             ],
         };
-        live.Attributes["title"] = paused ? Loc.T("继续采样 (Ctrl+P)") : Loc.T("暂停采样 (Ctrl+P)");
+        intervalButton.Attributes["title"] = Loc.T("点击切换刷新频率");
+        intervalButton.Attributes["aria-label"] = Loc.T("采样间隔");
+
+        var pauseButton = new ButtonNode
+        {
+            Id = "toggle-pause",
+            Key = "toggle-pause",
+            Class = (AwAUI.UI.ClassValue)"footer-pause-btn",
+            OnClick = _ => store.SetPaused(!store.Paused.Peek()),
+            Children = [new Icon(paused ? UiIcons.Play : UiIcons.Pause) { Size = "11px" }],
+        };
+        pauseButton.Attributes["title"] = paused ? Loc.T("继续采样 (Ctrl+P)") : Loc.T("暂停采样 (Ctrl+P)");
+        pauseButton.Attributes["aria-label"] = pauseButton.Attributes["title"];
+
+        var live = new Div
+        {
+            Class = (AwAUI.UI.ClassValue)(paused ? "pill live footer-live paused" : "pill live footer-live"),
+            Children = [intervalButton, pauseButton],
+        };
         children.Add(live);
         if (store.Hardware.IsAdministrator)
             children.Add(new Div { Class = (AwAUI.UI.ClassValue)"pill", Children = [new Text(Loc.T("管理员"))] });
-        return new Div { Class = (AwAUI.UI.ClassValue)"footer", Children = children };
+
+        var footer = new Div { Class = (AwAUI.UI.ClassValue)"footer", Children = children };
+        if (!intervalMenuOpen) return footer;
+
+        var options = new NodeList
+        {
+            new Text(Loc.T("采样间隔")) { Class = (AwAUI.UI.ClassValue)"ctx-section" },
+        };
+        foreach (int ms in AwamStore.IntervalOptions)
+        {
+            int option = ms;
+            bool active = store.IntervalMs.Value == option;
+            options.Add(new Div
+            {
+                Id = "footer-interval-option-" + option.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                Class = (AwAUI.UI.ClassValue)(active ? "ctx-item is-active" : "ctx-item"),
+                OnPointerDown = e => e.StopPropagation(),
+                OnClick = _ =>
+                {
+                    store.CloseMenu();
+                    store.SetInterval(option);
+                },
+                Children =
+                [
+                    active ? new Icon(UiIcons.Check) { Size = "12px", Class = (ClassValue)"ctx-icon" } : new Div { Class = (ClassValue)"ctx-icon" },
+                    new Text(Loc.F("每 {0} 刷新", AwamStore.FormatInterval(option))) { Class = (AwAUI.UI.ClassValue)"ctx-label" },
+                    active ? new Text(Loc.T("当前")) { Class = (AwAUI.UI.ClassValue)"ctx-hint" } : null,
+                ],
+            });
+        }
+
+        var menu = new Portal
+        {
+            Children =
+            [
+                new Div
+                {
+                    Class = (ClassValue)ThemeRuntime.ScopeClass(store, "ctx-backdrop app-scope"),
+                    Style = ThemeRuntime.RootStyle(store),
+                    OnPointerDown = e =>
+                    {
+                        if (e.Button == PointerButtons.Left)
+                        {
+                            e.PreventDefault();
+                            store.CloseMenu();
+                        }
+                    },
+                    Children =
+                    [
+                        new Div
+                        {
+                            Id = "footer-interval-menu",
+                            Class = (ClassValue)ArcDesign.Enter("ctx-menu footer-interval-menu"),
+                            Style = "right:12px;bottom:42px;width:178px;",
+                            OnPointerDown = e => e.StopPropagation(),
+                            OnClick = e => e.StopPropagation(),
+                            Children = options,
+                        },
+                    ],
+                },
+            ],
+        };
+        return new Fragment([footer, menu]);
     }
 }
 

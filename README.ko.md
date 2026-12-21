@@ -6,10 +6,10 @@
 
 [![Release](https://img.shields.io/github/v/release/mrsealhh/awam?display_name=tag&color=2ea44f)](https://github.com/mrsealhh/awam/releases)
 [![CI](https://github.com/mrsealhh/awam/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mrsealhh/awam/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D4)
 
-![기본 밝은 테마의 Awam 프로세스 페이지](https://github.com/mrsealhh/awam/releases/download/v0.23.3/processes-light.png)
+![기본 밝은 테마의 Awam 프로세스 페이지](https://github.com/mrsealhh/awam/releases/download/v0.23.4/processes-light.png)
 
 ## 왜 Awam일까요
 
@@ -39,17 +39,17 @@
 
 | 성능 모니터링 | 프로세스 페이지(다크 테마) |
 | --- | --- |
-| ![성능 모니터링](https://github.com/mrsealhh/awam/releases/download/v0.23.3/performance-cpu.png) | ![다크 테마](https://github.com/mrsealhh/awam/releases/download/v0.23.3/processes-dark.png) |
+| ![성능 모니터링](https://github.com/mrsealhh/awam/releases/download/v0.23.4/performance-cpu.png) | ![다크 테마](https://github.com/mrsealhh/awam/releases/download/v0.23.4/processes-dark.png) |
 
-| 액세서리 센터(v0.23.3) | 설정 페이지(v0.23.3 카드형 새 디자인) |
+| 액세서리 센터(v0.23.4) | 설정 페이지(v0.23.4 카드형 새 디자인) |
 | --- | --- |
-| ![액세서리 센터](https://github.com/mrsealhh/awam/releases/download/v0.23.3/plugins.png) | ![설정 페이지](https://github.com/mrsealhh/awam/releases/download/v0.23.3/settings.png) |
+| ![액세서리 센터](https://github.com/mrsealhh/awam/releases/download/v0.23.4/plugins.png) | ![설정 페이지](https://github.com/mrsealhh/awam/releases/download/v0.23.4/settings.png) |
 
 | 투명 애니메이션 데스크톱 펫 | Bento 트레이 호버 카드 |
 | --- | --- |
-| ![데스크톱 펫](https://github.com/mrsealhh/awam/releases/download/v0.23.3/plugin-pet.png) | ![트레이 카드](https://github.com/mrsealhh/awam/releases/download/v0.23.3/tray-card.png) |
+| ![데스크톱 펫](https://github.com/mrsealhh/awam/releases/download/v0.23.4/plugin-pet.png) | ![트레이 카드](https://github.com/mrsealhh/awam/releases/download/v0.23.4/tray-card.png) |
 
-스크린샷 50장은 [v0.23.3 Release](https://github.com/mrsealhh/awam/releases/tag/v0.23.3)에서 모두 확인할 수 있습니다.
+스크린샷 50장은 [v0.23.4 Release](https://github.com/mrsealhh/awam/releases/tag/v0.23.4)에서 모두 확인할 수 있습니다.
 
 ## 빠른 시작
 
@@ -83,7 +83,7 @@ dotnet publish src/Awam.App/Awam.App.csproj -c Release -r win-x64 -p:PublishAot=
 
 - macOS 패키징: `./scripts/package-macos.sh`
 - Linux 게시: `dotnet publish src/Awam.App -c Release -r linux-x64 -p:PublishAot=true`
-- 현재 품질 기준: Release / Debug **430 / 430 테스트 통과**, 경고 0 오류 0; `scripts/verify.ps1`이 할당 예산 게이트와 **무헤드 스크린샷 50장**(모두 경고 0 오류 0)을 함께 검증합니다.
+- 현재 품질 기준: Release / Debug **432 / 432 테스트 통과**, 경고 0 오류 0; `scripts/verify.ps1`이 할당 예산 게이트와 **무헤드 스크린샷 50장**(모두 경고 0 오류 0)을 함께 검증합니다.
 
 ## 기술 스택과 프로젝트 구조
 
@@ -101,7 +101,7 @@ scripts/              verify / 스크린샷 / 성능 게이트 / macOS 패키징
 
 ## 고지 및 감사
 
-Awam은 [Argus](https://github.com/Ray-lea/Argus)의 공개된 제품 형태와 상호작용을 참고해 독립적으로 구현한 C# / AwAUI 프로젝트이며 Argus 또는 AwAUI 팀과 제휴 관계가 없습니다. Argus의 Rust 소스, 아이콘, 이미지 리소스는 포함하지 않았습니다. Argus는 AGPL-3.0-or-later, Awam은 [MIT](LICENSE) 라이선스를 따릅니다.
+Awam은 [Argus](https://github.com/Ray-lea/Argus)의 공개된 제품 형태와 상호작용을 참고해 독립적으로 구현한 C# / AwAUI 프로젝트이며 Argus 또는 AwAUI 팀과 제휴 관계가 없습니다. Argus의 Rust 소스, 아이콘, 이미지 리소스는 포함하지 않았습니다. Argus는 AGPL-3.0-or-later를 따르며, Awam은 [MITNC-1.0(MIT + NO CLAUDE) 라이선스](LICENSE)를 따릅니다. MIT 스타일 권한이지만 Anthropic 및 계열사와 Claude 관련 시스템을 제외합니다(source-available, OSI 오픈 소스 아님).
 
 - UI 프레임워크: [AwAUI](https://awaui.com/) · [AwA.Arc](https://awaui.com/arc/llms.txt) · 아이콘: Lucide 및 프로젝트 자체 제작 SVG
 - 펫 애니메이션 에셋: MIT 라이선스, [`LICENSE.txt`](src/Awam.App/Assets/Pet/Anims/LICENSE.txt) 및 [`NOTICE.txt`](src/Awam.App/Assets/Pet/Anims/NOTICE.txt) 참고

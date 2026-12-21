@@ -27,13 +27,13 @@ public static partial class Localizer
             "独立実装と謝辞",
             "Unabhängige Implementierung & Danksagung",
             "Implementación independiente y agradecimientos");
-        Seven("• Awam（Awa Task Manager）是独立的 C# / AwAUI 桌面任务管理器，以 MIT 许可证发布；仅参考 Argus 公开的产品形态与交互布局进行独立实现，不包含复制其源代码或图片资源。",
-            "• Awam (Awa Task Manager) is an independent C# / AwAUI desktop task manager released under the MIT License; it is an independent implementation that only references Argus's public product form and interaction layout and does not copy its source code or image assets.",
-            "• Awam(Awa Task Manager)은 MIT 라이선스로 배포되는 독립적인 C# / AwAUI 데스크톱 작업 관리자입니다. Argus의 공개된 제품 형태와 상호 작용 레이아웃만 참고하여 독립적으로 구현했으며, 소스 코드나 이미지 리소스를 복사하지 않았습니다.",
-            "• Awam（Awa Task Manager）是獨立的 C# / AwAUI 桌面工作管理員，以 MIT 授權條款發布；僅參考 Argus 公開的產品形態與互動版面進行獨立實作，不包含複製其原始碼或圖片資源。",
-            "• Awam（Awa Task Manager）は MIT ライセンスで公開される独立した C# / AwAUI デスクトップ タスク マネージャーです。Argus の公開された製品形態と操作レイアウトのみを参考に独自に実装しており、そのソースコードや画像リソースは複製していません。",
-            "• Awam (Awa Task Manager) ist ein unabhängiger C#-/AwAUI-Desktop-Task-Manager unter der MIT-Lizenz; die Implementierung orientiert sich lediglich an der öffentlichen Produktform und dem Interaktionslayout von Argus und kopiert weder Quellcode noch Bildressourcen.",
-            "• Awam (Awa Task Manager) es un administrador de tareas de escritorio independiente en C# / AwAUI, publicado bajo la licencia MIT; es una implementación independiente que solo toma como referencia la forma de producto y el diseño de interacción públicos de Argus, sin copiar su código fuente ni sus recursos gráficos.");
+        Seven("• Awam（Awa Task Manager）是独立的 C# / AwAUI 桌面任务管理器，以 MITNC-1.0（MIT + NO CLAUDE，source-available，非 OSI 开源）许可证发布；仅参考 Argus 公开的产品形态与交互布局进行独立实现，不包含复制其源代码或图片资源。",
+            "• Awam (Awa Task Manager) is an independent C# / AwAUI desktop task manager released under the MITNC-1.0 (MIT + NO CLAUDE; source-available, not OSI open source) License; it is an independent implementation that only references Argus's public product form and interaction layout and does not copy its source code or image assets.",
+            "• Awam(Awa Task Manager)은 MITNC-1.0(MIT + NO CLAUDE, source-available, OSI 오픈 소스 아님) 라이선스로 배포되는 독립적인 C# / AwAUI 데스크톱 작업 관리자입니다. Argus의 공개된 제품 형태와 상호 작용 레이아웃만 참고하여 독립적으로 구현했으며, 소스 코드나 이미지 리소스를 복사하지 않았습니다.",
+            "• Awam（Awa Task Manager）是獨立的 C# / AwAUI 桌面工作管理員，以 MITNC-1.0（MIT + NO CLAUDE，source-available，非 OSI 開源）授權條款發布；僅參考 Argus 公開的產品形態與互動版面進行獨立實作，不包含複製其原始碼或圖片資源。",
+            "• Awam（Awa Task Manager）は MITNC-1.0（MIT + NO CLAUDE、source-available、OSI オープンソースではない）ライセンスで公開される独立した C# / AwAUI デスクトップ タスク マネージャーです。Argus の公開された製品形態と操作レイアウトのみを参考に独自に実装しており、そのソースコードや画像リソースは複製していません。",
+            "• Awam (Awa Task Manager) ist ein unabhängiger C#-/AwAUI-Desktop-Task-Manager unter der MITNC-1.0-Lizenz (MIT + NO CLAUDE; source-available, kein OSI-Open-Source); die Implementierung orientiert sich lediglich an der öffentlichen Produktform und dem Interaktionslayout von Argus und kopiert weder Quellcode noch Bildressourcen.",
+            "• Awam (Awa Task Manager) es un administrador de tareas de escritorio independiente en C# / AwAUI, publicado bajo la licencia MITNC-1.0 (MIT + NO CLAUDE; source-available, no es código abierto OSI); es una implementación independiente que solo toma como referencia la forma de producto y el diseño de interacción públicos de Argus, sin copiar su código fuente ni sus recursos gráficos.");
         Seven("• Argus 是 Ray-lea 使用 Rust 与 GPUI Kit 开发的现代 Windows 任务管理器（AGPL-3.0-or-later）：https://github.com/Ray-lea/Argus",
             "• Argus is a modern Windows task manager by Ray-lea built with Rust and GPUI Kit (AGPL-3.0-or-later): https://github.com/Ray-lea/Argus",
             "• Argus는 Ray-lea가 Rust와 GPUI Kit로 개발한 현대적인 Windows 작업 관리자입니다(AGPL-3.0-or-later): https://github.com/Ray-lea/Argus",

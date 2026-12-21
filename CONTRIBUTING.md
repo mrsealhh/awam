@@ -54,4 +54,4 @@ dotnet test tests/Awam.Tests/Awam.Tests.csproj -c Release
 3. 用户可见变更请更新对应 README（`README.md` / `README.en.md` / `README.ko.md` 保持同步）、相关文档与 Release Notes 草稿；平台能力/限制变化请更新 `docs/PLATFORM_MATRIX.md`。
 4. PR 描述中说明：问题与方案、影响的平台、测试/门禁结果（含 perf gate 与截图 warning/error 计数）、是否影响本地化/更新/签名/MCP；UI 变更附前后截图或渲染命令。
 5. 涉及 CI/发布流程变更时，确保不扩大 `permissions`（保持 `contents: read`）、不依赖未固定的外部动作或联网校验脚本。
-6. 不要求上传敏感信息；日志/诊断导出请脱敏。贡献即表示同意按仓库 [MIT](LICENSE) 许可证发布你的贡献。
+6. 不要求上传敏感信息；日志/诊断导出请脱敏。贡献即表示同意按仓库 [MITNC-1.0（MIT + NO CLAUDE）](LICENSE) 许可证发布你的贡献。

@@ -1,8 +1,8 @@
 ; Inno Setup script for Awam (Awa Task Manager).
-; Build: ISCC.exe installer\Awam.iss /DAwamExe=artifacts\publish-win-x64\Awam.exe /DAwamVersion=0.23.3
+; Build: ISCC.exe installer\Awam.iss /DAwamExe=artifacts\publish-win-x64\Awam.exe /DAwamVersion=0.23.4
 
 #ifndef AwamVersion
-#define AwamVersion "0.23.3"
+#define AwamVersion "0.23.4"
 #endif
 #ifndef AwamExe
 #define AwamExe "..\artifacts\publish-v0207-aot\Awam.exe"
@@ -47,6 +47,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#AwamExe}"; DestDir: "{app}"; DestName: "Awam.exe"; Flags: ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "..\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; DestName: "THIRD-PARTY-NOTICES.md"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\Awam"; Filename: "{app}\Awam.exe"; WorkingDir: "{app}"; IconFilename: "{app}\Awam.exe"

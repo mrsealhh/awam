@@ -63,7 +63,7 @@ public sealed partial class HardwarePanel : Component
                 var disk = hw.Disks[i];
                 string title = string.IsNullOrWhiteSpace(disk.Name) ? Loc.T("固定磁盘") : Hw(disk.Name);
                 string detail = HardwareFormat.DiskDetail(disk);
-                var diskRow = Ui.HwRow("disk", "SSD", title, string.IsNullOrWhiteSpace(detail) ? Hw(disk.FileSystem) : detail, $"{Formatting.Bytes(disk.TotalBytes)} · {disk.DriveLetter}");
+                var diskRow = Ui.HwRow("disk", HardwareFormat.DiskBadge(disk), title, string.IsNullOrWhiteSpace(detail) ? Hw(disk.FileSystem) : detail, $"{Formatting.Bytes(disk.TotalBytes)} · {disk.DriveLetter}");
                 string healthHint = HardwareFormat.DiskHealthHint(disk);
                 if (healthHint.Length > 0) diskRow.Attributes["title"] = healthHint;
                 hardware.Children.Add(diskRow);

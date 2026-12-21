@@ -860,13 +860,16 @@ public sealed partial class ProcessPage : Component
 
     static Div BuildLeakTag(LeakFinding leak)
     {
+        string label = leak.Trigger == LeakTrigger.ExtremeHandles
+            ? Loc.T("句柄数异常")
+            : leak.Kind == LeakKind.Memory ? Loc.T("疑似内存泄漏") : Loc.T("句柄泄漏");
         var tag = new Div
         {
             Class = (AwAUI.UI.ClassValue)"leak-tag",
             Children =
             [
                 new Icon(UiIcons.Alert) { Size = "10px" },
-                new Text(leak.Kind == LeakKind.Memory ? Loc.T("疑似内存泄漏") : Loc.T("句柄泄漏")),
+                new Text(label),
             ],
         };
         tag.Attributes["title"] = LeakTooltip(leak);
@@ -876,6 +879,13 @@ public sealed partial class ProcessPage : Component
     internal static string LeakTooltip(LeakFinding leak)
     {
         string prefix = leak.Simulated ? Loc.T("演示数据模拟：") : "";
+        if (leak.Trigger == LeakTrigger.ExtremeHandles)
+        {
+            string current = leak.Current.ToString("N0", CultureInfo.InvariantCulture);
+            string threshold = LeakTracker.ExtremeHandles.ToString("N0", CultureInfo.InvariantCulture);
+            string observed = leak.ObservedMinutes.ToString("0", CultureInfo.InvariantCulture);
+            return Loc.F("{0}句柄数异常偏高：{1}（安全阈值 {2}；已观察 {3} 分钟）", prefix, current, threshold, observed);
+        }
         string span = Loc.F("{0} 分钟", leak.ObservedMinutes.ToString("0", CultureInfo.InvariantCulture));
         return leak.Kind == LeakKind.Memory
             ? Loc.F("{0}提交内存从 {1} 持续上升到 {2}（+{3} / 观察 {4}）", prefix, Formatting.Bytes(leak.Baseline), Formatting.Bytes(leak.Current), Formatting.Bytes(leak.Growth), span)

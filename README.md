@@ -6,10 +6,10 @@
 
 [![Release](https://img.shields.io/github/v/release/mrsealhh/awam?display_name=tag&color=2ea44f)](https://github.com/mrsealhh/awam/releases)
 [![CI](https://github.com/mrsealhh/awam/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mrsealhh/awam/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D4)
 
-![Awam 进程页（默认浅色主题）](https://github.com/mrsealhh/awam/releases/download/v0.23.3/processes-light.png)
+![Awam 进程页（默认浅色主题）](https://github.com/mrsealhh/awam/releases/download/v0.23.4/processes-light.png)
 
 ## 为什么选择 Awam
 
@@ -39,17 +39,17 @@
 
 | 性能监控 | 进程页（深色主题） |
 | --- | --- |
-| ![性能监控](https://github.com/mrsealhh/awam/releases/download/v0.23.3/performance-cpu.png) | ![深色主题](https://github.com/mrsealhh/awam/releases/download/v0.23.3/processes-dark.png) |
+| ![性能监控](https://github.com/mrsealhh/awam/releases/download/v0.23.4/performance-cpu.png) | ![深色主题](https://github.com/mrsealhh/awam/releases/download/v0.23.4/processes-dark.png) |
 
-| 配件中心（v0.23.3） | 设置页（v0.23.3 卡片化刷新） |
+| 配件中心（v0.23.4） | 设置页（v0.23.4 卡片化刷新） |
 | --- | --- |
-| ![配件中心](https://github.com/mrsealhh/awam/releases/download/v0.23.3/plugins.png) | ![设置页](https://github.com/mrsealhh/awam/releases/download/v0.23.3/settings.png) |
+| ![配件中心](https://github.com/mrsealhh/awam/releases/download/v0.23.4/plugins.png) | ![设置页](https://github.com/mrsealhh/awam/releases/download/v0.23.4/settings.png) |
 
 | 透明帧动画桌宠 | Bento 托盘悬停卡片 |
 | --- | --- |
-| ![桌宠](https://github.com/mrsealhh/awam/releases/download/v0.23.3/plugin-pet.png) | ![托盘卡片](https://github.com/mrsealhh/awam/releases/download/v0.23.3/tray-card.png) |
+| ![桌宠](https://github.com/mrsealhh/awam/releases/download/v0.23.4/plugin-pet.png) | ![托盘卡片](https://github.com/mrsealhh/awam/releases/download/v0.23.4/tray-card.png) |
 
-更多截图（50 张）见 [v0.23.3 Release](https://github.com/mrsealhh/awam/releases/tag/v0.23.3)。
+更多截图（50 张）见 [v0.23.4 Release](https://github.com/mrsealhh/awam/releases/tag/v0.23.4)。
 
 ## 快速开始
 
@@ -83,7 +83,7 @@ dotnet publish src/Awam.App/Awam.App.csproj -c Release -r win-x64 -p:PublishAot=
 
 - macOS 打包：`./scripts/package-macos.sh`
 - Linux 发布：`dotnet publish src/Awam.App -c Release -r linux-x64 -p:PublishAot=true`
-- 当前质量门槛：Release / Debug **430 / 430 测试通过**，0 警告 0 错误；`scripts/verify.ps1` 同时校验性能分配门禁与 **50 张无头截图**（全部 0 警告 0 错误）。
+- 当前质量门槛：Release / Debug **432 / 432 测试通过**，0 警告 0 错误；`scripts/verify.ps1` 同时校验性能分配门禁与 **50 张无头截图**（全部 0 警告 0 错误）。
 
 ## 技术栈与项目结构
 
@@ -101,7 +101,7 @@ scripts/              verify / 截图 / 性能门禁 / macOS 打包
 
 ## 声明与致谢
 
-Awam 是独立的 C# / AwAUI 项目，参考 [Argus](https://github.com/Ray-lea/Argus) 的公开产品形态与交互进行实现，与 Argus 及 AwAUI 团队无隶属关系；不包含 Argus 的 Rust 源码、图标或图片资源。Argus 遵循 AGPL-3.0-or-later，本项目采用 [MIT](LICENSE) 许可证。
+Awam 是独立的 C# / AwAUI 项目，参考 [Argus](https://github.com/Ray-lea/Argus) 的公开产品形态与交互进行实现，与 Argus 及 AwAUI 团队无隶属关系；不包含 Argus 的 Rust 源码、图标或图片资源。Argus 遵循 AGPL-3.0-or-later，本项目采用 [MITNC-1.0（MIT + NO CLAUDE）](LICENSE) 许可证：MIT 风格授权但排除 Anthropic 及其关联方与 Claude 等系统（source-available，非 OSI 开源）。
 
 - 界面框架：[AwAUI](https://awaui.com/) · [AwA.Arc](https://awaui.com/arc/llms.txt) · 图标：Lucide 与项目自绘
 - 桌宠动画素材：MIT 许可，详见 [`LICENSE.txt`](src/Awam.App/Assets/Pet/Anims/LICENSE.txt) 与 [`NOTICE.txt`](src/Awam.App/Assets/Pet/Anims/NOTICE.txt)

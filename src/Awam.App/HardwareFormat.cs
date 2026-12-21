@@ -52,6 +52,10 @@ public static class HardwareFormat
         return $"{media} ({bus})";
     }
 
+    /// <summary>Short badge shown in the hardware panel tile: SSD/HDD must follow the detected media kind, not a constant.</summary>
+    public static string DiskBadge(DiskHardwareInfo disk) =>
+        disk.MediaKind is "SSD" or "HDD" ? disk.MediaKind : Loc.T("磁盘");
+
     public static string DiskDetail(DiskHardwareInfo disk)
     {
         var parts = new List<string>(7);

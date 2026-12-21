@@ -17,8 +17,11 @@ internal static unsafe class WindowsFileHandleScanner
     const int SystemExtendedHandleInformation = 64;
     const uint ProcessDupHandle = 0x0040;
     const uint DuplicateSameAccess = 0x00000002;
-    const int MaxEntries = 2_000_000;
+    // Extremely leaky third-party hosts can push the system handle table past 2M entries; keep enough
+    // headroom to inspect later PIDs while still bounding the transient snapshot buffer (~160 MB at 4M).
+    const int MaxEntries = 4_000_000;
     const int TimeBudgetMs = 2500;
+    const int HeavyProcessFileHandles = 512;
     const int FileIdInfoClass = 18; // FILE_INFORMATION_CLASS.FileIdInfo
     const int MaxFinalPathChars = 32768;
     const int ErrorAccessDenied = 5;
@@ -155,6 +158,26 @@ internal static unsafe class WindowsFileHandleScanner
                 uint? fileTypeIndex = DiscoverFileTypeIndex(first, count, stride, probeHandle);
                 if (fileTypeIndex is null) return default;
 
+                // Count file handles per PID so a pathologically leaky host (millions of handles)
+                // cannot consume the scan budget before normal processes are inspected.
+                var fileCounts = new Dictionary<int, int>(64);
+                for (int i = 0; i < count; i++)
+                {
+                    byte* countedEntry = first + i * stride;
+                    if (*(ushort*)(countedEntry + 30) != (ushort)fileTypeIndex.Value) continue;
+                    int countedPid = (int)*(nint*)(countedEntry + 8);
+                    if (countedPid <= 4) continue;
+                    fileCounts.TryGetValue(countedPid, out int seenCount);
+                    if (seenCount < int.MaxValue) fileCounts[countedPid] = seenCount + 1;
+                }
+                HashSet<int>? heavyPids = null;
+                foreach (var pair in fileCounts)
+                {
+                    if (pair.Value <= HeavyProcessFileHandles) continue;
+                    (heavyPids ??= []).Add(pair.Key);
+                }
+                int phases = heavyPids is null ? 1 : 2;
+
                 char* pathBuffer = stackalloc char[1024];
                 var processes = new Dictionary<int, nint>(64);
                 long started = Stopwatch.GetTimestamp();
@@ -163,18 +186,24 @@ internal static unsafe class WindowsFileHandleScanner
                 int denied = 0;
                 try
                 {
+                    for (int phase = 0; phase < phases; phase++)
                     for (int i = 0; i < count; i++)
                     {
                         if ((i & 0xFFF) == 0 && Stopwatch.GetElapsedTime(started).TotalMilliseconds > TimeBudgetMs)
                         {
                             truncated = true;
-                            break;
+                            goto ScanDone;
                         }
                         byte* entry = first + i * stride;
                         ushort typeIndex = *(ushort*)(entry + 30);
                         if (typeIndex != (ushort)fileTypeIndex.Value) continue;
                         int pid = (int)*(nint*)(entry + 8);
                         if (pid <= 4) continue;
+                        if (heavyPids is not null)
+                        {
+                            bool heavy = heavyPids.Contains(pid);
+                            if ((phase == 0 && heavy) || (phase == 1 && !heavy)) continue;
+                        }
                         nint handleValue = *(nint*)(entry + 16);
                         if (handleValue == 0) continue;
 
@@ -231,6 +260,8 @@ internal static unsafe class WindowsFileHandleScanner
                             CloseHandle(duplicate);
                         }
                     }
+                ScanDone:
+                    ;
                 }
                 finally
                 {

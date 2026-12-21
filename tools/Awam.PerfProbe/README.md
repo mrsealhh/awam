@@ -1,6 +1,6 @@
 # Awam.PerfProbe
 
-Open-source Windows performance probe for AWAM and arbitrary visible Windows programs (MIT, same license as the main project). It does not contain or copy Argus source code.
+Source-available Windows performance probe for AWAM and arbitrary visible Windows programs (MITNC-1.0, MIT + NO CLAUDE, same license as the main project; MIT-style terms excluding Anthropic/Claude). It does not contain or copy Argus source code.
 
 ## What it measures (v0.3.0)
 
@@ -63,4 +63,4 @@ dotnet run --project tools\Awam.PerfProbe -c Release -- ab --base artifacts\base
 
 ## License
 
-MIT. See the repository root `LICENSE` file. Argus is a separate AGPL-3.0-or-later project; none of its source, icons or images are copied here. `external` launches a user-supplied executable without linking or copying its code.
+MITNC-1.0 (MIT + NO CLAUDE, `LicenseRef-MITNC-1.0`, source-available; see the repository root `LICENSE` file). Argus is a separate AGPL-3.0-or-later project; none of its source, icons or images are copied here. `external` launches a user-supplied executable without linking or copying its code.

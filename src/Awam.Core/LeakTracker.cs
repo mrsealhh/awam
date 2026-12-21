@@ -9,6 +9,13 @@ public enum LeakKind
     Handles,
 }
 
+/// <summary>Why a finding was raised. Extreme handle counts are flagged immediately as an absolute condition, not as a trend.</summary>
+public enum LeakTrigger
+{
+    Trend,
+    ExtremeHandles,
+}
+
 /// <summary>
 /// A suspected resource leak found by <see cref="LeakTracker"/>. The detector intentionally requires a long
 /// observation window and a rising low-point floor, so transient spikes (opening many windows, a cache growing
@@ -23,7 +30,8 @@ public sealed record LeakFinding(
     long Current,
     long Growth,
     long SpanMs,
-    bool Simulated = false)
+    bool Simulated = false,
+    LeakTrigger Trigger = LeakTrigger.Trend)
 {
     public double ObservedMinutes => Math.Max(0, SpanMs / 60000.0);
 
@@ -211,7 +219,7 @@ public sealed class LeakTracker
         // Handle count far beyond normal operation is reported immediately (System pid 4 excluded).
         if (process.Pid != 4 && process.Handles >= ExtremeHandles)
             return new LeakFinding(LeakKind.Handles, process.Pid, process.CreateTime100ns, instance.Name,
-                process.Handles, process.Handles, 0, span);
+                process.Handles, process.Handles, 0, span, Trigger: LeakTrigger.ExtremeHandles);
 
         if (samples.Count < 2) return null;
 

@@ -1,6 +1,6 @@
 # AWAM 性能探针与压测评审 v0.3（补齐外部 WGC 与 Argus 同场景配对，2026-12-17）
 
-> 范围：开源探针 `tools/Awam.PerfProbe` v0.3.0（MIT，不复制 Argus 源码）+ AWAM NativeAOT 目标 `artifacts/perf-probe-target/Awam.exe` + 外部 Argus 0.8.0+1879.g083380e（`F:\gitlab\argus-benchmark\target\native-validation\argus-source-final\argus.exe`，AGPL 独立程序，仅通过命令行启动做黑盒对照）。  
+> 范围：源代码公开探针 `tools/Awam.PerfProbe` v0.3.0（MITNC-1.0，不复制 Argus 源码）+ AWAM NativeAOT 目标 `artifacts/perf-probe-target/Awam.exe` + 外部 Argus 0.8.0+1879.g083380e（`F:\gitlab\argus-benchmark\target\native-validation\argus-source-final\argus.exe`，AGPL 独立程序，仅通过命令行启动做黑盒对照）。
 > 环境：Windows 10.0.19045 / x64 / 16 逻辑处理器 / 约 31.7 GiB 物理内存（`GlobalMemoryStatusEx` = 34,088,599,552 B）/ Intel UHD Graphics 730（D3D11 硬件加速）+ 虚拟显示适配器 / DWM 控制台会话，125% DPI。共享主机后台有负载，未做 CPU 绑核/电源隔离。  
 > AWAM 目标 SHA-256：`D3F3FF38969EFAA39D926053CA1FBC525C88239DDA15E65C8641C3C335D248BD`，13,502,976 B。验证：`scripts\verify.ps1 -SkipPreview` 在独立 worktree 通过（Release 0 warning / 0 error；145/145 tests；perf gate 通过）。
 
@@ -86,5 +86,5 @@ tools\Awam.PerfProbe\bin\Release\net10.0-windows\Awam.PerfProbe.exe external --e
 
 ## 7. 许可证与结论边界
 
-- 探针与 AWAM 为 MIT；Argus 为独立 AGPL-3.0-or-later 程序，本项目未复制其源码、图标或图片资源，仅以进程隔离方式启动其可执行文件并用公开操作系统接口（user32、PDH、WGC）黑盒观测。
+- 探针与 AWAM 为 MITNC-1.0（MIT + NO CLAUDE，source-available）；Argus 为独立 AGPL-3.0-or-later 程序，本项目未复制其源码、图标或图片资源，仅以进程隔离方式启动其可执行文件并用公开操作系统接口（user32、PDH、WGC）黑盒观测。
 - 结论边界：固定单机、单场景、短时；不能外推为跨机、长时、交互密集或不同 UI 页面的全面性能胜负结论；统计显著性未建立。

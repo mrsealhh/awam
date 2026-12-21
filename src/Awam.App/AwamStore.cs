@@ -682,7 +682,7 @@ public sealed class AwamStore : IDisposable
     public State<int> ServiceReloadVersion { get; } = new(0);
     public State<int> StartupReloadVersion { get; } = new(0);
     public State<string> SelectedServiceName { get; } = new(string.Empty);
-    public const string AppVersion = "0.23.3";
+    public const string AppVersion = "0.23.4";
     public State<bool> IsMaximized { get; } = new(false);
     public State<bool> IsTopmost { get; } = new(false);
 
@@ -868,10 +868,11 @@ public sealed class AwamStore : IDisposable
         SavePreferences();
     }
 
-    /// <summary>Which header dropdown is open: <see cref="MoreMenuId"/>, <see cref="ColumnsMenuId"/> or null.</summary>
+    /// <summary>Which dropdown is open: <see cref="MoreMenuId"/>, <see cref="ColumnsMenuId"/>, <see cref="FooterIntervalMenuId"/> or null.</summary>
     public State<string?> OpenMenu { get; } = new((string?)null);
     public const string MoreMenuId = "more";
     public const string ColumnsMenuId = "columns";
+    public const string FooterIntervalMenuId = "footer-interval";
 
     public void ToggleMenu(string id) => OpenMenu.Value = OpenMenu.Peek() == id ? null : id;
 

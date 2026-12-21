@@ -929,6 +929,19 @@ public static partial class AppStyles
         .pill { height: 22px; padding: 0 9px; font-size: 11px; background-color: transparent; }
         .pill.live { cursor: pointer; gap: 6px; color: var(--text-2); }
         .pill.live:hover { color: var(--text); border-color: var(--border-strong); }
+        .footer-live { padding: 0 3px 0 0; gap: 0; cursor: default; }
+        .footer-live-interval {
+            height: 100%; padding: 0 4px 0 8px; gap: 5px; display: flex; align-items: center;
+            border: none; border-radius: 999px; background-color: transparent; color: inherit;
+            font-size: inherit; cursor: pointer; white-space: nowrap;
+        }
+        .footer-live-interval:hover { color: var(--text); }
+        .footer-pause-btn {
+            width: 20px; height: 20px; padding: 0; display: flex; align-items: center; justify-content: center;
+            border: none; border-radius: 999px; background-color: transparent; color: inherit; cursor: pointer;
+        }
+        .footer-pause-btn:hover { color: var(--text); background-color: var(--card-2); }
+        .footer-interval-menu .ctx-item.is-active { color: var(--accent); background-color: var(--accent-soft); }
 
         .perf-page { gap: 10px; padding-bottom: 10px; }
         .perf-rail { width: 262px; gap: 4px; padding: 0; border: none; background-color: transparent; }

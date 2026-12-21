@@ -624,7 +624,7 @@ internal static class Program
     static void PrintHelp()
     {
         Console.WriteLine("""
-            Awam.PerfProbe 0.3.0 (MIT)
+            Awam.PerfProbe 0.3.0 (MITNC-1.0)
               collect [--exe PATH] [--out DIR] [--seconds N] [--warmup N] [--interval-ms N] [--demo] [--gpu] [--visible]
               stress  [--exe PATH] [--out DIR] [--seconds N] [--warmup N] [--cycle-ms N] [--app-interval-ms N] [--demo] [--gpu] [--visible]
               ab --base EXE --candidate EXE [--pairs N] [--seconds N] [--warmup N] [--out DIR] [--demo] [--gpu] [--visible]

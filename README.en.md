@@ -6,10 +6,10 @@
 
 [![Release](https://img.shields.io/github/v/release/mrsealhh/awam?display_name=tag&color=2ea44f)](https://github.com/mrsealhh/awam/releases)
 [![CI](https://github.com/mrsealhh/awam/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mrsealhh/awam/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D4)
 
-![Awam process page in the default light theme](https://github.com/mrsealhh/awam/releases/download/v0.23.3/processes-light.png)
+![Awam process page in the default light theme](https://github.com/mrsealhh/awam/releases/download/v0.23.4/processes-light.png)
 
 ## Why Awam
 
@@ -39,17 +39,17 @@ Get the latest build from **[Releases](https://github.com/mrsealhh/awam/releases
 
 | Performance monitoring | Process page (dark theme) |
 | --- | --- |
-| ![Performance monitoring](https://github.com/mrsealhh/awam/releases/download/v0.23.3/performance-cpu.png) | ![Dark theme](https://github.com/mrsealhh/awam/releases/download/v0.23.3/processes-dark.png) |
+| ![Performance monitoring](https://github.com/mrsealhh/awam/releases/download/v0.23.4/performance-cpu.png) | ![Dark theme](https://github.com/mrsealhh/awam/releases/download/v0.23.4/processes-dark.png) |
 
-| Accessories center (v0.23.3) | Settings page (v0.23.3 card refresh) |
+| Accessories center (v0.23.4) | Settings page (v0.23.4 card refresh) |
 | --- | --- |
-| ![Accessories center](https://github.com/mrsealhh/awam/releases/download/v0.23.3/plugins.png) | ![Settings page](https://github.com/mrsealhh/awam/releases/download/v0.23.3/settings.png) |
+| ![Accessories center](https://github.com/mrsealhh/awam/releases/download/v0.23.4/plugins.png) | ![Settings page](https://github.com/mrsealhh/awam/releases/download/v0.23.4/settings.png) |
 
 | Transparent animated desktop pet | Bento tray hover card |
 | --- | --- |
-| ![Desktop pet](https://github.com/mrsealhh/awam/releases/download/v0.23.3/plugin-pet.png) | ![Tray card](https://github.com/mrsealhh/awam/releases/download/v0.23.3/tray-card.png) |
+| ![Desktop pet](https://github.com/mrsealhh/awam/releases/download/v0.23.4/plugin-pet.png) | ![Tray card](https://github.com/mrsealhh/awam/releases/download/v0.23.4/tray-card.png) |
 
-More screenshots (50 in total) are attached to the [v0.23.3 Release](https://github.com/mrsealhh/awam/releases/tag/v0.23.3).
+More screenshots (50 in total) are attached to the [v0.23.4 Release](https://github.com/mrsealhh/awam/releases/tag/v0.23.4).
 
 ## Quick start
 
@@ -83,7 +83,7 @@ dotnet publish src/Awam.App/Awam.App.csproj -c Release -r win-x64 -p:PublishAot=
 
 - macOS package: `./scripts/package-macos.sh`
 - Linux publish: `dotnet publish src/Awam.App -c Release -r linux-x64 -p:PublishAot=true`
-- Current quality gate: **430 / 430 tests passed** in Release / Debug with 0 warnings and 0 errors; `scripts/verify.ps1` also runs the allocation budget gate and renders **50 headless screenshots** (all 0 warnings, 0 errors).
+- Current quality gate: **432 / 432 tests passed** in Release / Debug with 0 warnings and 0 errors; `scripts/verify.ps1` also runs the allocation budget gate and renders **50 headless screenshots** (all 0 warnings, 0 errors).
 
 ## Tech stack and layout
 
@@ -101,7 +101,7 @@ scripts/              verify / screenshots / perf gate / macOS packaging
 
 ## Notice and acknowledgements
 
-Awam is an independent C# / AwAUI project inspired by the public product shape and interaction of [Argus](https://github.com/Ray-lea/Argus); it is not affiliated with Argus or the AwAUI team and contains no Argus Rust source, icons or image assets. Argus is licensed under AGPL-3.0-or-later; Awam is released under [MIT](LICENSE).
+Awam is an independent C# / AwAUI project inspired by the public product shape and interaction of [Argus](https://github.com/Ray-lea/Argus); it is not affiliated with Argus or the AwAUI team and contains no Argus Rust source, icons or image assets. Argus is licensed under AGPL-3.0-or-later; Awam is released under the [MITNC-1.0 (MIT + NO CLAUDE) License](LICENSE), MIT-style terms that exclude Anthropic and its affiliates plus Claude and related systems (source-available, not OSI open source).
 
 - UI framework: [AwAUI](https://awaui.com/) · [AwA.Arc](https://awaui.com/arc/llms.txt) · icons: Lucide and project-drawn SVG
 - Pet animation assets: MIT, see [`LICENSE.txt`](src/Awam.App/Assets/Pet/Anims/LICENSE.txt) and [`NOTICE.txt`](src/Awam.App/Assets/Pet/Anims/NOTICE.txt)
