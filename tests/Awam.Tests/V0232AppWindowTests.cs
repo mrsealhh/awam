@@ -15,6 +15,7 @@ public class V0232AppWindowTests
     [InlineData(false, "HRNETFLOWTRAY", "", 87, 48)]
     [InlineData(true, "WindowsForms10.Window.8.app", "爱秒云动态IP服务器远程管理", 199, 34)]
     [InlineData(true, "AwAUIWindow", "Awam · Awa Task Manager", 1280, 640)]
+    [InlineData(true, "FLUTTER_RUNNER_WIN32_WINDOW", "", 159, 27)]
     public void IsApplicationWindow_RecognizesHiddenTrayAndOwnedMainWindows(bool visible, string cls, string title, int width, int height)
     {
         Assert.True(WindowEnumerator.IsApplicationWindow(visible, cls, title, width, height));
@@ -32,6 +33,8 @@ public class V0232AppWindowTests
     [InlineData(false, "tooltips_class32", "tip", 100, 20)]
     [InlineData(false, "UURemoteClass", "HiddenWindow", 1229, 671)]
     [InlineData(false, "Qt51514QWindowIcon", "message-only", 0, 0)]
+    [InlineData(true, "Tao Thread Event Target", "", 14, 14)]
+    [InlineData(true, "UnknownCustomHelperWindow", "", 200, 40)]
     public void IsApplicationWindow_RejectsHelperMessageOnlyAndSystemWindows(bool visible, string cls, string title, int width, int height)
     {
         Assert.False(WindowEnumerator.IsApplicationWindow(visible, cls, title, width, height));

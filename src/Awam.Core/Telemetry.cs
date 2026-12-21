@@ -69,6 +69,13 @@ internal sealed class WindowEnumerator
     static bool IsTrayHostClass(ReadOnlySpan<char> cls) =>
         HasFragment(cls, "TASKBAR_NOTIFICATION") || HasFragment(cls, "Tray");
 
+    static bool IsAppFrameworkWindowClass(ReadOnlySpan<char> cls) =>
+        cls.StartsWith("FLUTTER_RUNNER_", StringComparison.OrdinalIgnoreCase) ||
+        (cls.StartsWith("Qt", StringComparison.OrdinalIgnoreCase) && HasFragment(cls, "QWindow")) ||
+        cls.Equals("Chrome_WidgetWin_1", StringComparison.OrdinalIgnoreCase) ||
+        cls.Equals("AvaloniaWindow", StringComparison.OrdinalIgnoreCase) ||
+        cls.StartsWith("WindowsForms10.Window", StringComparison.OrdinalIgnoreCase);
+
     static bool IsSystemWindowTitle(ReadOnlySpan<char> title) =>
         title.Equals("Task Host Window", StringComparison.Ordinal) ||
         title.Equals("DWM Notification Window", StringComparison.Ordinal) ||
@@ -85,7 +92,8 @@ internal sealed class WindowEnumerator
     {
         if (IsInfrastructureClass(cls)) return false;
         if (!visible && IsTrayHostClass(cls)) return true; // includes titleless 0x0 tray notification windows
-        if (title.IsEmpty) return false;
+        if (title.IsEmpty)
+            return visible && width > 0 && height > 0 && IsAppFrameworkWindowClass(cls);
         if (visible) return true;
         if (IsSystemWindowTitle(title)) return false;
         return width > 0 && height > 0;
@@ -106,15 +114,12 @@ internal sealed class WindowEnumerator
         var title = copied > 0 ? new ReadOnlySpan<char>(titleBuffer, Math.Min(copied, 255)) : ReadOnlySpan<char>.Empty;
 
         int width = 0, height = 0;
-        if (!visible)
+        if ((!visible || title.IsEmpty) && Native.GetWindowRect(hwnd, out var rect))
         {
-            if (title.IsEmpty && !IsTrayHostClass(cls)) return true;
-            if (Native.GetWindowRect(hwnd, out var rect))
-            {
-                width = rect.Right - rect.Left;
-                height = rect.Bottom - rect.Top;
-            }
+            width = rect.Right - rect.Left;
+            height = rect.Bottom - rect.Top;
         }
+        if (!visible && title.IsEmpty && !IsTrayHostClass(cls)) return true;
         if (!IsApplicationWindow(visible, cls, title, width, height)) return true;
         Native.GetWindowThreadProcessId(hwnd, out uint pid);
         if (pid != 0) s_active?._pids.Add((int)pid);

@@ -2,7 +2,7 @@
 
 > 对标对象：[Ray-lea/Argus](https://github.com/Ray-lea/Argus)（Rust + GPUI Kit，AGPL-3.0-or-later）。
 > Awam 是独立的 C# / AwAUI 复刻验证项目（MITNC-1.0，MIT + NO CLAUDE，source-available 非 OSI 开源），非 Argus 官方，未复制 Argus 的源码、图标或图片资源。
-> 更新时间：2026-12-21；对应 Awam v0.23.6（功能表已同步到当前版本；第 2–3 节保留 v0.10–v0.13 的历史实现与基准记录，最新验证数据以 README、Release Notes 与 `artifacts/` 为准）。
+> 更新时间：2026-12-21；对应 Awam v0.23.7（功能表已同步到当前版本；第 2–3 节保留 v0.10–v0.13 的历史实现与基准记录，最新验证数据以 README、Release Notes 与 `artifacts/` 为准）。
 
 ## 1. 逐项功能对比
 
@@ -282,3 +282,11 @@
 - **测试**：新增 `V0236MainTests` 4 项（`IsProcessGone`/`IsGoneError` 判定、`Kill` 等待真实子进程退出、已退出进程请求后无确认框且滞后快照被重试刷新移除、`RequestKillPid` 回调与刷新）；总测试 **446**。
 - **验证**：Release `scripts/verify.ps1` **exit 0**、**446 / 446 通过**（1m33s），0 警告 0 错误；`perf-gate.ps1` PASSED（PDH **2.38 ms / 0 B 每样本**；原生 **11.79 ms / 288 B 每样本，464 进程 → 0.6 B/进程**；引擎 **0.000 ms / 0 B**；设备历史 **0.001 ms / 0 B**）；50 张无头截图全部 `warnings=0 errors=0`。本地 NativeAOT `Awam.exe` **19,305,472 B**，FileVersion `0.23.6.0`，SHA-256 `809216B51B471399A9C9BD2D5EB1BD8FF2D6F8BC3DC630890B36D4EBAF66AC90`；`--mcp` 冒烟 exit 0 且版本匹配，PerfProbe 3 样本 exit 0，Inno Setup 本地编译通过。测试隔离了并行 UI 测试的 `Reactive.DefaultDispatcher`；性能门禁在系统进程数瞬时波动下偶发偏高（137.2/111.0 B/进程），最终重跑 0.6 B/进程通过。
 - **发布验证**：`3091cb0`（main / annotated tag `v0.23.6`）；GitHub Actions `ci` main **50805772648**、`ci` v0.23.6 **50805779933**、`platforms` v0.23.6 **50805779877** 全部 success（六平台产物 + MCP smoke + Linux Xvfb smoke 通过）。Release <https://github.com/mrsealhh/awam/releases/tag/v0.23.6> 已设为 **Latest**，共 **59 资产** = 6 平台产物 + 50 截图 + `LICENSE` + `THIRD-PARTY-NOTICES.md` + `SHA256SUMS.txt`（清单 58 文件，离线校验 58 verified / 0 error）。下载验证：`Awam.exe` **19,305,984 B**、SHA-256 `89CCC08704B381CB853E95459E28DF2D2F5AEDF6101A35177EEDDAFB09FC3ACF`，`--mcp` exit 0 且版本 0.23.6，PerfProbe 3 样本 exit 0；`Awam-Setup.exe` **10,836,663 B**、SHA-256 `48FFED440CEA08CCC7E36EA57D0CAB582120764308A6E863147CF4A7A5F53CCE`，静默安装/卸载 exit 0 且目录清理完成，安装目录包含 `Awam.exe`（0.23.6.0）、`LICENSE.txt` 与 `THIRD-PARTY-NOTICES.md`；Release API 摘要与下载文件 SHA-256 全部一致，`releases/latest/download/Awam.exe` 302 指向 `v0.23.6`。
+
+### 3.23 v0.23.7 Flutter 托盘应用误归入启动器子进程修复
+
+- **问题**：截图 `kdesk64 [2]` 下嵌套独立 VPN 客户端 `RG-SSLVPN`，层级异常；`magpie` 则作为独立应用。实测进程：`kdesk64.exe` PID 17324 (`D:\kdesk\kdesk64.exe`, Application) 启动 `magpie.exe`、`kwallpaper.exe`、`adintermaster.exe` 与 `RG-SSLVPN.exe` PID 30012 (`D:\Program Files\RG-SSLVPN\RG-SSLVPN.exe`)；其中 RG-SSLVPN 顶层窗口类 `FLUTTER_RUNNER_WIN32_WINDOW`，`IsWindowVisible=true`、标题为空、位于屏幕外托盘位置 `(-25600,-25600)-(25441,25573)`（159×27）。`magpie`/`kwallpaper`/`adintermaster` 有非空隐藏窗口标题，已判为 Application 独立根。
+- **根因**：`WindowEnumerator.IsApplicationWindow` 对空标题一律返回 false；RG-SSLVPN 的 Flutter 窗口标题为空被标为 `Background`，随后 `ProcessViewLogic.ComputeClusterKeys` 将 Background 后代挂到最近 Application 祖先 `kdesk64`，于是独立 VPN 应用被错误聚合为启动器的第 2 个成员。属于当前分类与分组衔接的边界漏洞，不是 Windows 采样或视图排序错误。
+- **修复**：`Telemetry.cs` 新增已知应用框架窗口类识别（`FLUTTER_RUNNER_*`、Qt `QWindow`、`Chrome_WidgetWin_1`、`AvaloniaWindow`、`WindowsForms10.Window*`）：可见、非基础设施类、标题为空但宽高 > 0 的这类窗口仍计为应用窗口；未知 titleless helper 仍排除。RG-SSLVPN 因此成为 `Application` 独立根（不同 exe 身份），不再被并入 kdesk64；其自身 Background 子进程仍正确归入 RG-SSLVPN 簇。`magpie` 等原有独立根行为不变。
+- **测试**：`V0232AppWindowTests` 增加 Flutter 空标题可见窗口正例、`Tao Thread Event Target` / 未知 titleless helper 反例；新增 `V0237MainTests` 复现 kdesk64/magpie/RG-SSLVPN 层级并断言 RG-SSLVPN 为独立根、其后台子进程归属正确；总测试 **450**。
+- **验证**：Release `scripts/verify.ps1` **exit 0**、**450 / 450 通过**（2m08s），0 警告 0 错误；`perf-gate.ps1` PASSED（PDH **3.31 ms / 0 B 每样本**；原生 **14.09 ms / 55.4 B/进程（516 进程）**；引擎 **0.000 ms / 0 B**；设备历史 **0.001 ms / 0 B**）；50 张无头截图 `warnings=0 errors=0`。本地 NativeAOT `Awam.exe` **19,305,984 B**，FileVersion `0.23.7.0`，SHA-256 `91AED3747C3210B47630FFDF3D50AB733FBE6E475E561D0999F387D6CBB8D6E5`；`--mcp` 冒烟 exit 0，实机 `list_processes` 确认 `RG-SSLVPN.exe` PID 30012 分类已从 Background 变为 **Application**（kdesk64 / magpie 同为 Application），PerfProbe 3 样本 exit 0，Inno Setup 本地编译通过。首轮 verify 受原生采样进程数波动（115.4 B/进程）门禁噪声失败，重跑通过。
