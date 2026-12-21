@@ -694,7 +694,7 @@ public sealed class AwamStore : IDisposable
     public State<int> ServiceReloadVersion { get; } = new(0);
     public State<int> StartupReloadVersion { get; } = new(0);
     public State<string> SelectedServiceName { get; } = new(string.Empty);
-    public const string AppVersion = "0.23.5";
+    public const string AppVersion = "0.23.6";
     public State<bool> IsMaximized { get; } = new(false);
     public State<bool> IsTopmost { get; } = new(false);
 
@@ -1323,20 +1323,45 @@ public sealed class AwamStore : IDisposable
         });
     }
 
-    void RefreshAfterAction()
+    void RefreshAfterAction(int[]? waitForPids = null)
     {
         if (_disposed) return;
-        _ = Task.Run(async () =>
+        // Dedicated background thread (not ThreadPool) so a busy UI/test host cannot starve the post-action
+        // snapshot refresh and leave a just-ended process row on screen.
+        var thread = new Thread(() =>
         {
             try
             {
-                await Task.Delay(280).ConfigureAwait(false);
-                var snap = Engine.SampleOnce();
-                OnEngineSnapshot(snap);
+                Thread.Sleep(120);
+                for (int attempt = 0; attempt < 8; attempt++)
+                {
+                    if (_disposed) return;
+                    var snap = Engine.SampleOnce();
+                    OnEngineSnapshot(snap);
+                    if (waitForPids is null || waitForPids.Length == 0) break;
+                    bool present = false;
+                    for (int i = 0; i < waitForPids.Length; i++)
+                    {
+                        if (snap.FindProcess(waitForPids[i]) is not null)
+                        {
+                            present = true;
+                            break;
+                        }
+                    }
+                    if (!present) break;
+                    Thread.Sleep(250);
+                }
             }
             catch { }
-        });
+        })
+        {
+            IsBackground = true,
+            Name = "Awam.RefreshAfterAction",
+        };
+        thread.Start();
     }
+
+    void NotifyProcessAlreadyGone() => Notify(Loc.T("进程已经退出，已从列表移除。"), NoticeKind.Info);
 
     public void SetPaused(bool paused)
     {
@@ -3179,6 +3204,12 @@ public sealed class AwamStore : IDisposable
             ? Loc.F("将结束「{0}」(PID {1}) 及其全部子进程。未保存的数据可能会丢失。", label, process.Pid)
             : Loc.F("将结束「{0}」(PID {1})。未保存的数据可能会丢失。", label, process.Pid);
         bool simulated = IsDemo.Peek();
+        if (!simulated && ProcessActions.IsProcessGone(process.Pid, process.CreateTime100ns))
+        {
+            NotifyProcessAlreadyGone();
+            RefreshAfterAction([process.Pid]);
+            return;
+        }
         RequestConfirm(title, message, entireTree ? Loc.T("结束进程树") : Loc.T("结束任务"), true, async () =>
         {
             if (simulated || IsDemo.Peek()) { Notify(Loc.T("演示数据不会操作系统进程。")); return; }
@@ -3186,7 +3217,12 @@ public sealed class AwamStore : IDisposable
             if (error is null)
             {
                 Notify(Loc.F("已结束 {0} (PID {1})。", label, process.Pid), NoticeKind.Success);
-                RefreshAfterAction();
+                RefreshAfterAction([process.Pid]);
+            }
+            else if (ProcessActions.IsGoneError(error))
+            {
+                NotifyProcessAlreadyGone();
+                RefreshAfterAction([process.Pid]);
             }
             else
             {
@@ -3208,6 +3244,13 @@ public sealed class AwamStore : IDisposable
             if (error is null)
             {
                 Notify(Loc.F("已结束 {0} (PID {1})。", displayName, pid), NoticeKind.Success);
+                RefreshAfterAction([pid]);
+                onCompleted?.Invoke();
+            }
+            else if (ProcessActions.IsGoneError(error))
+            {
+                NotifyProcessAlreadyGone();
+                RefreshAfterAction([pid]);
                 onCompleted?.Invoke();
             }
             else
@@ -3786,32 +3829,58 @@ public sealed class AwamStore : IDisposable
             Notify(Loc.F("「{0}」中没有可结束的进程（受保护或属于当前 Awam）。", row.Title), NoticeKind.Error);
             return;
         }
+        bool simulated = IsDemo.Peek();
+        if (!simulated)
+        {
+            var gone = allowed.Where(p => ProcessActions.IsProcessGone(p.Pid, p.CreateTime100ns)).ToArray();
+            if (gone.Length > 0)
+            {
+                int[] gonePids = gone.Select(p => p.Pid).ToArray();
+                var goneSet = new HashSet<int>(gonePids);
+                allowed = allowed.Where(p => !goneSet.Contains(p.Pid)).ToArray();
+                RefreshAfterAction(gonePids);
+                if (allowed.Length == 0)
+                {
+                    NotifyProcessAlreadyGone();
+                    return;
+                }
+            }
+        }
         string title = allowed.Length > 1 ? Loc.T("结束全部进程") : Loc.T("结束任务");
         string message = allowed.Length > 1
             ? Loc.F("将结束「{0}」的全部 {1} 个进程（共 {2} 个，受保护进程会跳过）。未保存的数据可能会丢失。", row.Title, allowed.Length, targets.Length)
             : Loc.F("将结束「{0}」(PID {1})。未保存的数据可能会丢失。", row.Title, allowed[0].Pid);
-        bool simulated = IsDemo.Peek();
         RequestConfirm(title, message, title, true, async () =>
         {
             if (simulated || IsDemo.Peek()) { Notify(Loc.T("演示数据不会操作系统进程。")); return; }
-            var errors = await Task.Run(() =>
+            var results = await Task.Run(() =>
             {
                 var failures = new List<string>();
+                int goneCount = 0;
                 foreach (var p in allowed)
                 {
                     string? error = ProcessActions.Kill(p.Pid, false, p.CreateTime100ns);
-                    if (error is not null) failures.Add($"{p.FriendlyName} (PID {p.Pid}): {error}");
+                    if (error is not null)
+                    {
+                        failures.Add($"{p.FriendlyName} (PID {p.Pid}): {error}");
+                        if (ProcessActions.IsGoneError(error)) goneCount++;
+                    }
                 }
-                return failures;
+                return (Failures: failures, GoneCount: goneCount);
             }).ConfigureAwait(true);
-            if (errors.Count == 0)
+            int[] pids = allowed.Select(p => p.Pid).ToArray();
+            if (results.Failures.Count == 0)
             {
                 Notify(allowed.Length > 1 ? Loc.F("已结束「{0}」的 {1} 个进程。", row.Title, allowed.Length) : Loc.F("已结束 {0} (PID {1})。", row.Title, allowed[0].Pid), NoticeKind.Success);
-                RefreshAfterAction();
+                RefreshAfterAction(pids);
             }
             else
             {
-                Notify(Loc.F("已结束 {0} 个进程，{1} 个失败：{2}", allowed.Length - errors.Count, errors.Count, errors[0]), NoticeKind.Error);
+                RefreshAfterAction(pids);
+                if (results.GoneCount == allowed.Length)
+                    NotifyProcessAlreadyGone();
+                else
+                    Notify(Loc.F("已结束 {0} 个进程，{1} 个失败：{2}", allowed.Length - results.Failures.Count, results.Failures.Count, results.Failures[0]), NoticeKind.Error);
             }
         });
     }
@@ -3826,32 +3895,57 @@ public sealed class AwamStore : IDisposable
             Notify(Loc.T("选中的进程均受保护，不能结束。"), NoticeKind.Error);
             return;
         }
+        bool simulated = IsDemo.Peek();
+        if (!simulated)
+        {
+            var gone = allowed.Where(p => ProcessActions.IsProcessGone(p.Pid, p.CreateTime100ns)).ToArray();
+            if (gone.Length > 0)
+            {
+                int[] gonePids = gone.Select(p => p.Pid).ToArray();
+                var goneSet = new HashSet<int>(gonePids);
+                allowed = allowed.Where(p => !goneSet.Contains(p.Pid)).ToArray();
+                RefreshAfterAction(gonePids);
+                if (allowed.Length == 0)
+                {
+                    NotifyProcessAlreadyGone();
+                    return;
+                }
+            }
+        }
         string title = Loc.T("结束所选进程");
         string message = Loc.F("将结束选中的 {0} 个进程（共 {1} 个，受保护进程会跳过）。未保存的数据可能会丢失。", allowed.Length, targets.Length);
-        bool simulated = IsDemo.Peek();
         RequestConfirm(title, message, title, true, async () =>
         {
             if (simulated || IsDemo.Peek()) { Notify(Loc.T("演示数据不会操作系统进程。")); return; }
-            var errors = await Task.Run(() =>
+            var results = await Task.Run(() =>
             {
                 var failures = new List<string>();
+                int goneCount = 0;
                 foreach (var p in allowed)
                 {
                     string? error = ProcessActions.Kill(p.Pid, false, p.CreateTime100ns);
-                    if (error is not null) failures.Add($"{p.FriendlyName} (PID {p.Pid}): {error}");
+                    if (error is not null)
+                    {
+                        failures.Add($"{p.FriendlyName} (PID {p.Pid}): {error}");
+                        if (ProcessActions.IsGoneError(error)) goneCount++;
+                    }
                 }
-                return failures;
+                return (Failures: failures, GoneCount: goneCount);
             }).ConfigureAwait(true);
-            if (errors.Count == 0)
+            int[] pids = allowed.Select(p => p.Pid).ToArray();
+            if (results.Failures.Count == 0)
             {
                 Notify(Loc.F("已结束所选的 {0} 个进程。", allowed.Length), NoticeKind.Success);
                 ClearSelection();
-                RefreshAfterAction();
+                RefreshAfterAction(pids);
             }
             else
             {
-                Notify(Loc.F("已结束 {0} 个进程，{1} 个失败：{2}", allowed.Length - errors.Count, errors.Count, errors[0]), NoticeKind.Error);
-                RefreshAfterAction();
+                RefreshAfterAction(pids);
+                if (results.GoneCount == allowed.Length)
+                    NotifyProcessAlreadyGone();
+                else
+                    Notify(Loc.F("已结束 {0} 个进程，{1} 个失败：{2}", allowed.Length - results.Failures.Count, results.Failures.Count, results.Failures[0]), NoticeKind.Error);
             }
         });
     }

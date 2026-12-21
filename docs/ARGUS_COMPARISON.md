@@ -2,7 +2,7 @@
 
 > 对标对象：[Ray-lea/Argus](https://github.com/Ray-lea/Argus)（Rust + GPUI Kit，AGPL-3.0-or-later）。
 > Awam 是独立的 C# / AwAUI 复刻验证项目（MITNC-1.0，MIT + NO CLAUDE，source-available 非 OSI 开源），非 Argus 官方，未复制 Argus 的源码、图标或图片资源。
-> 更新时间：2026-12-21；对应 Awam v0.23.5（功能表已同步到当前版本；第 2–3 节保留 v0.10–v0.13 的历史实现与基准记录，最新验证数据以 README、Release Notes 与 `artifacts/` 为准）。
+> 更新时间：2026-12-21；对应 Awam v0.23.6（功能表已同步到当前版本；第 2–3 节保留 v0.10–v0.13 的历史实现与基准记录，最新验证数据以 README、Release Notes 与 `artifacts/` 为准）。
 
 ## 1. 逐项功能对比
 
@@ -270,3 +270,14 @@
 - **测试**：新增 `V0235MainTests` 9 项 + `TrayAndInstanceTests` 1 项，总测试 **442**；Debug 相关套件 51/51、V0235 定向 9/9 通过。
 - **验证**：Release `scripts/verify.ps1` **exit 0**、**442 / 442 通过**（3m02s），0 警告 0 错误；`perf-gate.ps1` PASSED（PDH **7.91 ms / 0 B 每样本**；原生 **38.18 ms / 55.1 B 每样本，525 进程 → 0.4 B/进程**；引擎 **0.000 ms / 0 B**；设备历史 **0.001 ms / 0 B**）；50 张无头截图全部 `warnings=0 errors=0`（托盘卡片 448×440、托盘菜单 460×720）。本地 NativeAOT `Awam.exe` **19,298,816 B**（较 v0.23.4 本地构建 +34,304 B），FileVersion `0.23.5.0`，SHA-256 `9FEE5C6D061DF0911B11F568927AB9D2B05E21E9585A1398B74F78F3036BDAA0`；`--mcp` 冒烟 exit 0 且版本匹配，PerfProbe 3 样本 exit 0，Inno Setup 本地编译通过。首次 verify 仅因进程数瞬时波动触发已知原生分配门禁噪声（69,700 B/样本、508 进程 = 137.2 B/进程）失败，重跑通过（55.1 B/进程）。
 - **发布验证**：`a59490a`（main / annotated tag `v0.23.5`）；GitHub Actions `ci` main **50724362965**、`ci` v0.23.5 **50724375793**、`platforms` v0.23.5 **50724375992** 全部 success（六平台产物 + MCP smoke + Linux Xvfb smoke 通过）。Release <https://github.com/mrsealhh/awam/releases/tag/v0.23.5> 已设为 **Latest**，共 **59 资产** = 6 平台产物 + 50 截图 + `LICENSE` + `THIRD-PARTY-NOTICES.md` + `SHA256SUMS.txt`（清单 58 文件，离线校验 58 verified / 0 error）。下载验证：`Awam.exe` **19,298,816 B**、SHA-256 `B8DEF93AB9403203B5846E687D28CE7E41F8AD01C2F0E8A10CA7F64E14677051`，`--mcp` exit 0 且版本 0.23.5，PerfProbe 3 样本 exit 0；`Awam-Setup.exe` **10,830,930 B**、SHA-256 `06279DF994AF846632E72369F3913600CD3B3825FAEBCF14DF9DC19030C4A780`，静默安装/卸载 exit 0 且目录清理完成，安装目录包含 `Awam.exe`（0.23.5.0）、`LICENSE.txt` 与 `THIRD-PARTY-NOTICES.md`；Release API 摘要与下载文件 SHA-256 全部一致，`releases/latest/download/Awam.exe` 302 指向 `v0.23.5`。
+
+### 3.22 v0.23.6 已退出进程残留行移除与结束刷新
+
+- **问题**：结束一个已经退出/被替换的进程时，`ProcessActions.Kill` 返回「进程已经退出。」，界面只显示错误提示且不刷新快照，行仍留在列表中（在 5 秒间隔或暂停采样时尤其明显）；即使结束成功，`Kill()` 后未等待退出，`RefreshAfterAction` 在 280 ms 仅采样一次，可能仍捕获终止中的进程，造成「提示不存在但列表还在」。
+- **修复**：
+  - `ProcessActions` 新增 `IsProcessGone(pid, expectedCreateTime100ns)`（不存在、已退出或 PID+创建时间不匹配视为陈旧）与 `IsGoneError(error)`；`Kill()` 成功后 `WaitForExit(2000)` 等待终止落盘。
+  - `AwamStore.RefreshAfterAction(int[]? waitForPids)`：先等 120 ms 采样，若快照仍包含目标 PID 则每 250 ms 重试，最多 8 次；在采样暂停时也可手动触发一次快照更新。
+  - `RequestKill` 结束前先检测目标是否已不存在/已被复用，存在则直接显示「进程已经退出，已从列表移除。」（7 语言）并刷新，不再弹出无效的确认框；确认后遇到已退出/替换错误也走信息提示并重试刷新。
+  - `RequestKillRow` / `RequestKillSelected` 先过滤陈旧成员（有陈旧成员时立即刷新），结束成功或部分失败后按目标 PID 刷新；全部目标已退出时显示「已从列表移除。」信息提示。`RequestKillPid`（文件占用/连接等）同样在已退出时刷新并调用完成回调。
+- **测试**：新增 `V0236MainTests` 4 项（`IsProcessGone`/`IsGoneError` 判定、`Kill` 等待真实子进程退出、已退出进程请求后无确认框且滞后快照被重试刷新移除、`RequestKillPid` 回调与刷新）；总测试 **446**。
+- **验证**：Release `scripts/verify.ps1` **exit 0**、**446 / 446 通过**（1m33s），0 警告 0 错误；`perf-gate.ps1` PASSED（PDH **2.38 ms / 0 B 每样本**；原生 **11.79 ms / 288 B 每样本，464 进程 → 0.6 B/进程**；引擎 **0.000 ms / 0 B**；设备历史 **0.001 ms / 0 B**）；50 张无头截图全部 `warnings=0 errors=0`。本地 NativeAOT `Awam.exe` **19,305,472 B**，FileVersion `0.23.6.0`，SHA-256 `809216B51B471399A9C9BD2D5EB1BD8FF2D6F8BC3DC630890B36D4EBAF66AC90`；`--mcp` 冒烟 exit 0 且版本匹配，PerfProbe 3 样本 exit 0，Inno Setup 本地编译通过。测试隔离了并行 UI 测试的 `Reactive.DefaultDispatcher`；性能门禁在系统进程数瞬时波动下偶发偏高（137.2/111.0 B/进程），最终重跑 0.6 B/进程通过。

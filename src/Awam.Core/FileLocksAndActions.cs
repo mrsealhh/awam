@@ -489,6 +489,39 @@ public static unsafe partial class ProcessActions
         return string.IsNullOrWhiteSpace(binary) ? null : binary.Trim('"');
     }
 
+    /// <summary>True when a process no longer exists or the PID/creation time identifies a different instance.</summary>
+    public static bool IsProcessGone(int pid, long expectedCreateTime100ns = 0)
+    {
+        if (pid <= 0) return true;
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            if (process.HasExited) return true;
+            if (expectedCreateTime100ns > 0)
+            {
+                try
+                {
+                    long actual = process.StartTime.ToUniversalTime().ToFileTime();
+                    if (Math.Abs(actual - expectedCreateTime100ns) > TimeSpan.TicksPerSecond * 2) return true;
+                }
+                catch
+                {
+                    // Creation time can be unavailable for protected processes; assume the PID is still live.
+                }
+            }
+            return false;
+        }
+        catch (ArgumentException) { return true; }
+        catch (InvalidOperationException) { return true; }
+        catch { return false; }
+    }
+
+    /// <summary>True when a kill error means the target already exited or its PID was reused by another process.</summary>
+    public static bool IsGoneError(string? error) =>
+        error is not null &&
+        (string.Equals(error, Localizer.T("进程已经退出。"), StringComparison.Ordinal) ||
+         string.Equals(error, Localizer.T("目标进程已退出或被另一个实例替换，请刷新后重试。"), StringComparison.Ordinal));
+
     /// <summary>Terminates a process (optionally its entire tree). Returns null on success or a readable error.</summary>
     public static string? Kill(int pid, bool entireTree, long expectedCreateTime100ns = 0)
     {
@@ -510,6 +543,8 @@ public static unsafe partial class ProcessActions
                 }
             }
             process.Kill(entireProcessTree: entireTree);
+            // Wait briefly so the next snapshot refresh already excludes the terminated process.
+            try { process.WaitForExit(2000); } catch { }
             return null;
         }
         catch (ArgumentException) { return Localizer.T("进程已经退出。"); }
