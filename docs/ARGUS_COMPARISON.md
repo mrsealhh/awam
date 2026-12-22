@@ -2,7 +2,7 @@
 
 > 对标对象：[Ray-lea/Argus](https://github.com/Ray-lea/Argus)（Rust + GPUI Kit，AGPL-3.0-or-later）。
 > Awam 是独立的 C# / AwAUI 复刻验证项目（MITNC-1.0，MIT + NO CLAUDE，source-available 非 OSI 开源），非 Argus 官方，未复制 Argus 的源码、图标或图片资源。
-> 更新时间：2026-12-21；对应 Awam v0.23.7（功能表已同步到当前版本；第 2–3 节保留 v0.10–v0.13 的历史实现与基准记录，最新验证数据以 README、Release Notes 与 `artifacts/` 为准）。
+> 更新时间：2026-12-22；对应 Awam v0.23.8（功能表已同步到当前版本；第 2–3 节保留 v0.10–v0.13 的历史实现与基准记录，最新验证数据以 README、Release Notes 与 `artifacts/` 为准）。
 
 ## 1. 逐项功能对比
 
@@ -291,3 +291,22 @@
 - **测试**：`V0232AppWindowTests` 增加 Flutter 空标题可见窗口正例、`Tao Thread Event Target` / 未知 titleless helper 反例；新增 `V0237MainTests` 复现 kdesk64/magpie/RG-SSLVPN 层级并断言 RG-SSLVPN 为独立根、其后台子进程归属正确；总测试 **450**。
 - **验证**：Release `scripts/verify.ps1` **exit 0**、**450 / 450 通过**（2m08s），0 警告 0 错误；`perf-gate.ps1` PASSED（PDH **3.31 ms / 0 B 每样本**；原生 **14.09 ms / 55.4 B/进程（516 进程）**；引擎 **0.000 ms / 0 B**；设备历史 **0.001 ms / 0 B**）；50 张无头截图 `warnings=0 errors=0`。本地 NativeAOT `Awam.exe` **19,305,984 B**，FileVersion `0.23.7.0`，SHA-256 `91AED3747C3210B47630FFDF3D50AB733FBE6E475E561D0999F387D6CBB8D6E5`；`--mcp` 冒烟 exit 0，实机 `list_processes` 确认 `RG-SSLVPN.exe` PID 30012 分类已从 Background 变为 **Application**（kdesk64 / magpie 同为 Application），PerfProbe 3 样本 exit 0，Inno Setup 本地编译通过。首轮 verify 受原生采样进程数波动（115.4 B/进程）门禁噪声失败，重跑通过。
 - **发布验证**：`01705ed`（main / annotated tag `v0.23.7`）；GitHub Actions `ci` main **50834829192**、`ci` v0.23.7 **50834839830**、`platforms` v0.23.7 **50834839889** 全部 success（六平台产物 + MCP smoke + Linux Xvfb smoke 通过）。Release <https://github.com/mrsealhh/awam/releases/tag/v0.23.7> 已设为 **Latest**，共 **59 资产** = 6 平台产物 + 50 截图 + `LICENSE` + `THIRD-PARTY-NOTICES.md` + `SHA256SUMS.txt`（清单 58 文件，离线校验 58 verified / 0 error）。下载验证：`Awam.exe` **19,306,496 B**、SHA-256 `26A6FFBB0405A32C7E2B405FF7C9723B07BF435A8E697DDD1287F72750813F38`，`--mcp` exit 0 且版本 0.23.7，PerfProbe 3 样本 exit 0；`Awam-Setup.exe` **10,834,371 B**、SHA-256 `F67F548F6C6AE8B58B902BFFA2A47BA28CD408F884256F79DE4BC16E461AF43F`，静默安装/卸载 exit 0 且目录清理完成，安装目录包含 `Awam.exe`（0.23.7.0）、`LICENSE.txt` 与 `THIRD-PARTY-NOTICES.md`；Release API 摘要与下载文件 SHA-256 全部一致，`releases/latest/download/Awam.exe` 302 指向 `v0.23.7`。
+
+### 3.24 v0.23.8 长驻采样自愈、行窗口防护与 AwAUI 高性能范式落地
+
+- **问题与定位**：用户截图来自长驻 v0.19.0（页脚版本号），现象为总览/侧栏停更、进程表标题仍显示「308 个进程」但表体全空；本机桌面版本已自动更新到 v0.23.7。排查当前主干发现四类会在长驻/低内存环境叠加触发的风险：采样线程直接改写响应式 UI 图与 `_publishing` 并发竞争、非有限/负视口高度污染行窗口计数、采样线程无响应时无自愈、以及内存紧张时原生缓冲先释放后分配导致悬垂指针/二次释放。同时结合 AwAUI 0.3 高性能指南落地细粒度直绑、Computed 短路与图表悬停独立覆盖层。
+- **采样发布线程收敛**：`AwamStore.OnEngineSnapshot` 不再在采样线程直接更新响应式状态；存在 dispatcher 时只保留最新 `_pendingUiSnapshot` 并合并投递一次 UI 回调（忙 UI 不积压队列），所有快照处理（LeakTracker、DeviceHistory、规则、托盘、journal）按 `_snapshotGate` 串行在 UI 上下文执行。`Program` 组合根设置 `Reactive.DefaultDispatcher = ctx.Platform.Dispatcher`，使其余后台续体状态写入也被封送到 UI 线程。
+- **采样看门狗**：`MonitorEngine` 每 tick 打点 `LastProgressTicks`（`ResetProgressClock` 用于启动/恢复/改间隔），`AwamStore` 新增后台 `Awam.SampleWatchdog`，阈值 `max(20s, 4×间隔+5s)`；卡死时记录 `ErrorLog`、不释放可能仍持锁的旧采样器、以新引擎共享 History/CoreHistory 并重新 `Start`。测试提供 `SamplerRecoveryFactory`/`SampleStallTimeoutOverride` 注入。
+- **虚拟化窗口防护**：`ProcessPage` 与 `DataTableLayoutState` 统一校验 `double.IsFinite`、`viewportHeight>0`、行数 1–512 上限，`RowWindow`/`ClampRowWindow` 钳制 `span` 与 `From/To`，并在合法高度到达时替换先前污染值，避免 NaN/负高度导致 tbody 空白；滚动偏移同样过滤 NaN/Infinity/极值。
+- **低内存原生缓冲安全**：`WindowsSystemSampler.ResizeProcessBuffer`、`PdhTelemetry.ReadArray`、`ServiceCatalog` 的缓冲增长全部改为先分配后释放旧缓冲，OOM 时保留旧缓冲可用；进程表解析按 `_processBufferSize` 校验 `nextOffset` 边界与最小记录长度，防止损坏/截断记录越界；构造失败执行 `Dispose` 清理。
+- **AwAUI 高性能能力落地**：
+  - `FooterView` 进程/线程计数改为 `Text.BindFormatted<FooterMetric>`（`ISpanFormattable` 栈缓冲直写，0 字符串分配，空态输出「—」），运行时间改为 `BindContent` 直绑；页脚不再订阅 `Snapshot.Value`，1 Hz 采样期间 `BuildCount` 保持不变（0 次 VDOM 重建）。
+  - `HealthStatusView` 将警告文本包入 `Computed<string?>`，空警告每秒重算结果相等时跳过下游脏传播，仅在警告出现/变化时重建。
+  - `InteractiveChart` 拆为相对定位容器 + `chart-layer-base`（网格/曲线/缓存栅格条）与透明 `chart-layer-overlay`（十字线/选中游标）两层；指针移动仅重绘覆盖层，基础数据层 DisplayList 与 `ChartRaster` 条带不再被悬停重录；时间滚动仍由共享 `ChartMotionTicker` 同时更新两层。
+  - 继续沿用既有高性能基础：`ChartRaster` 分块栅格条滚动、`ChartPaintCache` 缓存与上限、`ChartMotionTicker` 共享 `WindowPulse`、进程/副表定高窗口化、隐藏内容宿主卸载与 `TrimMemory`、`UseRenderCacheOptions` 预算及 NativeAOT SizeOptimized 裁剪。
+- **测试**：新增 `V0238MainTests` 7 项（非法视口/行窗口防护、数据类型表窗口防护、采样卡死看门狗自愈、UI 快照合并投递、页脚直绑零重建、健康 Computed 等值跳过、图表双层结构）；修复 `V0203FeatureTests.RunNewTask_LaunchesStandardProcessThroughShell` 读取标记文件时的 shell 短暂占用抖动（重试读取）。总测试 **457**。Debug 定向 40/40 通过；Debug 全量 453/454（仅 `V0206FeatureTests.HandleScan_*` 受宿主句柄负载瞬时失败，单独重跑 1/1 通过）；Release `scripts/verify.ps1` **exit 0**，**457 / 457 通过**（2 m 52 s），构建 0 警告 0 错误。
+- **性能门禁与截图**：`perf-gate.ps1` PASSED（PDH **3.23 ms / 0 B 每样本**；原生 **15.48 ms / 82.1 B/进程**，516 进程；引擎 **0.000 ms / 0 B**；设备历史 **0.001 ms / 0 B**；预算 12 ms/32 B、60 ms/96 B、64 B、64 B）；50 张无头截图全部 `warnings=0 errors=0`。
+- **本地 AOT 与冒烟**：NativeAOT 自测 `Awam.exe` **19,323,904 B**，FileVersion `0.23.8.0`，SHA-256 `F5690B191E3863B2ACED0A4E50BE6D45AEBF66922A18FAB865AC20D93514D3B8`；`--mcp` initialize 返回 version `0.23.8` 且 `tools/list` 正常，exit 0；PerfProbe `collect --demo` 3 样本 exit 0；Inno Setup 本地编译通过，`Awam-Setup.exe` **10,846,749 B**，SHA-256 `DB2C6FAB104C95EE5E34F004E113BF2ED93DFF9E47F6399E18A6677F60DE276A`（本地构建，仅供冒烟）。
+- **经验沉淀**：已更新全局 `awaui-high-performance` skill，新增 `references/awam-case-study.md`，记录 Awam 采样/快照/虚拟化/图表分层/直绑/内存与发布门禁的实战模式，并在 SKILL 引用列表关联。
+
+- **发布验证（v0.23.8）**：`36b2d5d`（main / annotated tag `v0.23.8`）；GitHub Actions `ci` main **51032770215**、`ci` v0.23.8 **51032781700**、`platforms` v0.23.8 **51032781459** 全部 success（六平台 NativeAOT 产物 + MCP smoke + Linux Xvfb smoke 通过）。Release <https://github.com/mrsealhh/awam/releases/tag/v0.23.8> 已设为 **Latest**，共 **59 资产** = 6 平台产物 + 50 截图 + `LICENSE` + `THIRD-PARTY-NOTICES.md` + `SHA256SUMS.txt`（离线与下载后均 **58 verified / 0 error**；API 59 资产 digest 与下载文件 **0 mismatch**）。下载验证：`Awam.exe` **19,323,904 B**、SHA-256 `86F5B62C60649F2AAD817695C3FFA34D61D04092F56A42A1914734AA8C2F2C07`，`--mcp` 返回版本 `0.23.8` 且 exit 0，PerfProbe 4 样本 exit 0；`Awam-Setup.exe` **10,845,509 B**、SHA-256 `D73E70E11C02FFCFABC88A40E0B98FD6CBA46F9C9069913EB53B2E35F731AB6D`，静默安装/卸载 exit 0 且安装目录清理完成，安装目录包含 `Awam.exe`（0.23.8.0）、`LICENSE.txt`、`THIRD-PARTY-NOTICES.md`；`releases/latest/download/Awam.exe` 302 指向 `v0.23.8`。
