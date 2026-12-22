@@ -86,7 +86,18 @@ public class V0203FeatureTests
             Assert.Null(error);
             for (int i = 0; i < 100 && !File.Exists(marker); i++) Thread.Sleep(50);
             Assert.True(File.Exists(marker), "the launched command did not create its marker file");
-            Assert.Equal("ok", File.ReadAllText(marker).Trim());
+            string text = "";
+            for (int i = 0; i < 40; i++)
+            {
+                try
+                {
+                    text = File.ReadAllText(marker).Trim();
+                    if (text.Length > 0) break;
+                }
+                catch (IOException) { }
+                Thread.Sleep(25);
+            }
+            Assert.Equal("ok", text);
         }
         finally
         {

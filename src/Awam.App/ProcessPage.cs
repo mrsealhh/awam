@@ -357,6 +357,7 @@ public sealed partial class ProcessPage : Component
     // materializes its column nodes and may schedule a native icon decode.
     const int Overscan = 5;
     const int WindowChunk = 4;
+    const int MaxViewportRows = 512;
 
     readonly State<int> _windowStart = new(0);
     readonly State<int> _viewportRows = new(18);
@@ -364,21 +365,47 @@ public sealed partial class ProcessPage : Component
     Action<ScrollEvent>? _onScroll;
     Action? _measureViewport;
 
-    (int From, int To) RowWindow(int count)
+    (int From, int To) RowWindow(int count) =>
+        ClampRowWindow(count, _windowStart.Value, _viewportRows.Value);
+
+    /// <summary>
+    /// Guards the virtualized row slice against a non-finite/negative/extreme viewport report. Without these
+    /// bounds a single NaN/negative height can poison the viewport row count and leave the process table blank
+    /// while its header and title still render.
+    /// </summary>
+    internal static (int From, int To) ClampRowWindow(int count, int windowStart, int viewportRows)
     {
+        if (count <= 0) return (0, 0);
         if (count <= VirtualizeThreshold) return (0, count);
-        int span = _viewportRows.Value + Overscan * 2 + WindowChunk;
-        int from = Math.Clamp(_windowStart.Value, 0, Math.Max(0, count - span));
+        int rows = Math.Clamp(viewportRows <= 0 ? 18 : viewportRows, 1, MaxViewportRows);
+        int span = Math.Min(count, rows + Overscan * 2 + WindowChunk);
+        int from = Math.Clamp(windowStart, 0, Math.Max(0, count - span));
         // The scroll callback already rounds to chunks. Rounding the clamped tail again
         // would leave the last few rows permanently in the bottom spacer.
         return (from, Math.Min(count, from + span));
+    }
+
+    internal static int ComputeViewportRows(double viewportHeight)
+    {
+        if (!double.IsFinite(viewportHeight) || viewportHeight <= 0) return 0;
+        double rows = Math.Ceiling(viewportHeight / RowPitch);
+        if (!double.IsFinite(rows) || rows < 1) return 1;
+        return (int)Math.Min(rows, MaxViewportRows);
+    }
+
+    internal static int ComputeWindowStart(double offsetY)
+    {
+        if (!double.IsFinite(offsetY) || offsetY <= 0) return 0;
+        double raw = Math.Floor(offsetY / RowPitch);
+        int first = Math.Max(0, (int)Math.Min(raw, int.MaxValue - WindowChunk) - Overscan);
+        return first - first % WindowChunk;
     }
 
     static Div Spacer(string key, int rows) => new()
     {
         Key = key,
         Class = (AwAUI.UI.ClassValue)"tbody-spacer",
-        Style = string.Create(CultureInfo.InvariantCulture, $"height:{rows * RowPitch:0}px;"),
+        Style = string.Create(CultureInfo.InvariantCulture, $"height:{rows * (double)RowPitch:0}px;"),
     };
 
     void OnBodyScroll(ScrollEvent e) => UpdateWindow(e.Offset.Y, e.Controller?.ViewportSize.Height ?? 0);
@@ -391,16 +418,14 @@ public sealed partial class ProcessPage : Component
 
     void UpdateWindow(double offsetY, double viewportHeight)
     {
-        int first = Math.Max(0, (int)(offsetY / RowPitch) - Overscan);
-        int start = first - first % WindowChunk;
+        int start = ComputeWindowStart(offsetY);
         if (start != _windowStart.Peek()) _windowStart.Value = start;
-        if (viewportHeight > 0)
-        {
-            int visible = (int)Math.Ceiling(viewportHeight / RowPitch);
-            // Grow immediately, but ignore small height fluctuations when shrinking.
-            int previous = _viewportRows.Peek();
-            if (visible > previous || visible + WindowChunk < previous) _viewportRows.Value = visible;
-        }
+        int visible = ComputeViewportRows(viewportHeight);
+        if (visible <= 0) return;
+        // Grow immediately, but ignore small height fluctuations when shrinking. A previously invalid
+        // value is always replaced by a valid one.
+        int previous = _viewportRows.Peek();
+        if (previous < 1 || visible > previous || visible + WindowChunk < previous) _viewportRows.Value = visible;
     }
 
     Node BuildSelectionBar(AwamStore store, int count) => new Div

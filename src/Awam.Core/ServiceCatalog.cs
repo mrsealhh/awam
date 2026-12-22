@@ -148,9 +148,10 @@ public static unsafe class ServiceCatalog
                         int err = Marshal.GetLastWin32Error();
                         if (err == ErrorMoreData && bytesNeeded > bufferSize)
                         {
+                            byte* grown = (byte*)NativeMemory.Alloc(bytesNeeded + 16 * 1024);
                             if (buffer != null) NativeMemory.Free(buffer);
+                            buffer = grown;
                             bufferSize = bytesNeeded + 16 * 1024;
-                            buffer = (byte*)NativeMemory.Alloc(bufferSize);
                             continue;
                         }
                         if (err == 259) break; // ERROR_NO_MORE_ITEMS
@@ -205,9 +206,10 @@ public static unsafe class ServiceCatalog
                 bool ok = Native.QueryServiceConfigW(service, buffer, size, out needed);
                 if (!ok && needed > size)
                 {
+                    byte* grown = (byte*)NativeMemory.Alloc(needed);
                     NativeMemory.Free(buffer);
+                    buffer = grown;
                     size = needed;
-                    buffer = (byte*)NativeMemory.Alloc(size);
                     ok = Native.QueryServiceConfigW(service, buffer, size, out needed);
                 }
                 if (ok)
@@ -219,9 +221,10 @@ public static unsafe class ServiceCatalog
                     bool descOk = Native.QueryServiceConfig2W(service, 1 /* SERVICE_CONFIG_DESCRIPTION */, buffer, size, out descNeeded);
                     if (!descOk && descNeeded > size)
                     {
+                        byte* grown = (byte*)NativeMemory.Alloc(descNeeded);
                         NativeMemory.Free(buffer);
+                        buffer = grown;
                         size = descNeeded;
-                        buffer = (byte*)NativeMemory.Alloc(size);
                         descOk = Native.QueryServiceConfig2W(service, 1, buffer, size, out descNeeded);
                     }
                     if (descOk && buffer != null)

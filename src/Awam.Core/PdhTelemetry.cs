@@ -776,8 +776,12 @@ internal sealed unsafe class PdhTelemetry : IDisposable
         if (status != MoreData || size == 0) return false;
         if (buffer == 0 || bufferSize < size)
         {
+            if (size > int.MaxValue) return false;
+            nint next;
+            try { next = Marshal.AllocHGlobal((int)size); }
+            catch (OutOfMemoryException) { return false; } // keep the existing buffer valid for a later retry
             if (buffer != 0) Marshal.FreeHGlobal(buffer);
-            buffer = Marshal.AllocHGlobal((int)size);
+            buffer = next;
             bufferSize = size;
         }
         uint actualSize = bufferSize;

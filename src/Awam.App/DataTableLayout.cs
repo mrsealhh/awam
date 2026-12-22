@@ -304,6 +304,7 @@ public sealed class DataTableLayoutState
     public const float RowPitch = 38f;
     const int Overscan = 5;
     const int WindowChunk = 4;
+    const int MaxViewportRows = 512;
 
     readonly State<int> _windowStart = new(0);
     readonly State<int> _viewportRows = new(18);
@@ -335,8 +336,9 @@ public sealed class DataTableLayoutState
 
     static int ComputeWindowStart(double offsetY, float rowPitch)
     {
-        if (offsetY <= 0 || rowPitch <= 0) return 0;
-        int first = Math.Max(0, (int)(offsetY / rowPitch) - Overscan);
+        if (!double.IsFinite(offsetY) || offsetY <= 0 || !float.IsFinite(rowPitch) || rowPitch <= 0) return 0;
+        double raw = Math.Floor(offsetY / rowPitch);
+        int first = Math.Max(0, (int)Math.Min(raw, int.MaxValue - WindowChunk) - Overscan);
         return first - first % WindowChunk;
     }
 
@@ -344,21 +346,28 @@ public sealed class DataTableLayoutState
     {
         if (count <= 0) return (0, 0);
         if (count <= VirtualizeThreshold) return (0, count);
-        int span = Math.Max(1, viewportRows) + Overscan * 2 + WindowChunk;
+        int rows = Math.Clamp(viewportRows <= 0 ? 18 : viewportRows, 1, MaxViewportRows);
+        int span = Math.Min(count, rows + Overscan * 2 + WindowChunk);
         int from = Math.Clamp(windowStart, 0, Math.Max(0, count - span));
         return (from, Math.Min(count, from + span));
+    }
+
+    internal static int ComputeViewportRows(double viewportHeight)
+    {
+        if (!double.IsFinite(viewportHeight) || viewportHeight <= 0) return 0;
+        double rows = Math.Ceiling(viewportHeight / RowPitch);
+        if (!double.IsFinite(rows) || rows < 1) return 1;
+        return (int)Math.Min(rows, MaxViewportRows);
     }
 
     public void UpdateWindow(double offsetY, double viewportHeight)
     {
         int start = ComputeWindowStart(offsetY, RowPitch);
         if (start != _windowStart.Peek()) _windowStart.Value = start;
-        if (viewportHeight > 0)
-        {
-            int visible = (int)Math.Ceiling(viewportHeight / RowPitch);
-            int previous = _viewportRows.Peek();
-            if (visible > previous || visible + WindowChunk < previous) _viewportRows.Value = visible;
-        }
+        int visible = ComputeViewportRows(viewportHeight);
+        if (visible <= 0) return;
+        int previous = _viewportRows.Peek();
+        if (previous < 1 || visible > previous || visible + WindowChunk < previous) _viewportRows.Value = visible;
     }
 
     public void OnBodyScroll(ScrollEvent e) => UpdateWindow(e.Offset.Y, e.Controller?.ViewportSize.Height ?? 0);

@@ -11,11 +11,18 @@ namespace Awam.App;
 /// </summary>
 public sealed partial class HealthStatusView : Component
 {
+    Computed<string?>? _warning;
+    int _buildCount;
+
+    internal int BuildCount => _buildCount;
+
     protected override Node Build()
     {
+        _buildCount++;
         var store = Use<AwamStore>();
-        var snap = store.Snapshot.Value;
-        string? warning = snap.Warning;
+        // Computed compares the warning string so an unchanged null warning does not dirty this component
+        // on every 1 Hz snapshot; only an actual warning transition rebuilds the banner.
+        var warning = (_warning ??= new Computed<string?>(() => store.Snapshot.Value.Warning)).Value;
         if (string.IsNullOrWhiteSpace(warning)) return new Div();
 
         return new Div

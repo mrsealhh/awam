@@ -262,6 +262,7 @@ public static partial class AppStyles
         .stat-scale { position: absolute; top: 10px; right: 11px; color: var(--muted); font-size: 9.5px; }
         .sparkline { width: 100%; height: 86px; }
         .chart-main { width: 100%; height: 100%; }
+        .chart-layer { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 
         .page { flex: 1; min-height: 0; display: flex; gap: 9px; padding-bottom: 9px; }
         .card {

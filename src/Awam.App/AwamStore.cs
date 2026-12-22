@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -156,7 +157,16 @@ public sealed class AwamStore : IDisposable
     readonly HashSet<string> _favoriteExpanded = [with(StringComparer.OrdinalIgnoreCase)];
     readonly HashSet<(int Pid, long CreateTime)> _ruleApplied = [with(capacity: 64)];
     readonly object _engineGate = new();
+    readonly object _snapshotGate = new();
+    readonly object _watchdogGate = new();
     readonly LeakTracker _leakTracker = new();
+    MonitorSnapshot? _pendingUiSnapshot;
+    int _uiSnapshotQueued;
+    Thread? _watchdogThread;
+    ManualResetEventSlim? _watchdogStop;
+    long _sampleStallTimeoutTicks;
+    int _sampleStallRecoveries;
+    internal Func<IMonitorSampler>? SamplerRecoveryFactory { get; set; }
     HistoryJournal? _journal;
     Timer? _noticeTimer;
     int _noticeVersion;
@@ -225,7 +235,7 @@ public sealed class AwamStore : IDisposable
     {
         if (_platformAttached || _disposed) return;
         _platformAttached = true;
-        _dispatcher = platform.Dispatcher;
+        AttachDispatcher(platform.Dispatcher);
         if (IsPluginPetActive && PluginPetBubbleVisible.Peek())
             SchedulePluginPetBubbleHide(5200);
         ITraySurface? surface = null;
@@ -258,6 +268,13 @@ public sealed class AwamStore : IDisposable
             _pendingShowWindow = false;
             ShowMainWindow();
         }
+    }
+
+    /// <summary>Attaches the store's UI dispatcher (platform attachment or deterministic UI tests).</summary>
+    internal void AttachDispatcher(IDispatcher dispatcher)
+    {
+        if (_disposed) return;
+        _dispatcher = dispatcher;
     }
 
     /// <summary>Attaches an already-created tray surface (used by platform attachment and hover-card tests).</summary>
@@ -516,8 +533,14 @@ public sealed class AwamStore : IDisposable
         {
             Interlocked.Exchange(ref _iconRefreshQueued, 0);
             if (_disposed) return;
-            LayoutVersion.Update(v => v + 1);
-        });
+            void Bump()
+            {
+                if (!_disposed) LayoutVersion.Update(v => v + 1);
+            }
+            var dispatcher = _dispatcher;
+            if (dispatcher is not null && !dispatcher.CheckAccess()) dispatcher.Post(Bump);
+            else Bump();
+        }, TaskScheduler.Default);
     }
 
     public HistoryJournal? Journal => _journal;
@@ -694,7 +717,7 @@ public sealed class AwamStore : IDisposable
     public State<int> ServiceReloadVersion { get; } = new(0);
     public State<int> StartupReloadVersion { get; } = new(0);
     public State<string> SelectedServiceName { get; } = new(string.Empty);
-    public const string AppVersion = "0.23.7";
+    public const string AppVersion = "0.23.8";
     public State<bool> IsMaximized { get; } = new(false);
     public State<bool> IsTopmost { get; } = new(false);
 
@@ -1128,6 +1151,7 @@ public sealed class AwamStore : IDisposable
             if (!_running || previous == Engine.Interval) return;
             Engine.Stop();
             Engine.IsPaused = Paused.Peek();
+            Engine.ResetProgressClock();
             Engine.Start();
         }
     }
@@ -1215,10 +1239,16 @@ public sealed class AwamStore : IDisposable
         HardwareInfo hardware;
         try { hardware = await hardwareTask.ConfigureAwait(false); }
         catch { hardware = SystemSamplerFactory.CreatePlaceholderHardware(); }
-        if (_disposed || version != _hardwareLoadVersion) return;
-        Volatile.Write(ref _hardware, hardware);
-        HardwareReady = true;
-        HardwareVersion.Value = HardwareVersion.Peek() + 1;
+        void Complete()
+        {
+            if (_disposed || version != _hardwareLoadVersion) return;
+            Volatile.Write(ref _hardware, hardware);
+            HardwareReady = true;
+            HardwareVersion.Value = HardwareVersion.Peek() + 1;
+        }
+        var dispatcher = _dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess()) dispatcher.Post(Complete);
+        else Complete();
     }
 
     static MonitorEngine CreateDemoEngine()
@@ -1240,24 +1270,66 @@ public sealed class AwamStore : IDisposable
     void OnEngineSnapshot(MonitorSnapshot snapshot)
     {
         if (_disposed) return;
-        if (snapshot.IsDemo)
+        var dispatcher = _dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess())
         {
-            _demoLeak = BuildDemoLeak(snapshot);
+            // Never touch the reactive UI graph (or append device history read by the UI) from the sampling
+            // thread. Keep only the freshest pending sample so a busy UI never accumulates a backlog.
+            Interlocked.Exchange(ref _pendingUiSnapshot, snapshot);
+            if (Interlocked.CompareExchange(ref _uiSnapshotQueued, 1, 0) == 0)
+            {
+                try { dispatcher.Post(DrainPendingUiSnapshots); }
+                catch { Interlocked.Exchange(ref _uiSnapshotQueued, 0); }
+            }
+            return;
         }
-        else
+        ProcessSnapshot(snapshot);
+    }
+
+    void DrainPendingUiSnapshots()
+    {
+        while (!_disposed)
         {
-            _demoLeak = null;
-            _leakTracker.Observe(snapshot);
+            var snapshot = Interlocked.Exchange(ref _pendingUiSnapshot, null);
+            if (snapshot is not null) ProcessSnapshot(snapshot);
+            Interlocked.Exchange(ref _uiSnapshotQueued, 0);
+            if (Volatile.Read(ref _pendingUiSnapshot) is null) return;
+            if (Interlocked.CompareExchange(ref _uiSnapshotQueued, 1, 0) != 0) return;
         }
-        DeviceHistory.Append(snapshot);
-        // One reactive transaction per sample: the snapshot and any pruned selection notify subscribers once.
-        _publishing = snapshot;
-        Reactive.Batch(_publishSnapshot ??= PublishSnapshot);
-        _publishing = null;
-        ApplyProcessRules(snapshot);
-        _journal?.Enqueue(snapshot);
-        _tray?.Update(snapshot);
-        if (!snapshot.IsEmpty) EvaluatePluginThresholds(snapshot, Environment.TickCount64);
+    }
+
+    void ProcessSnapshot(MonitorSnapshot snapshot)
+    {
+        lock (_snapshotGate)
+        {
+            if (_disposed) return;
+            try
+            {
+                if (snapshot.IsDemo)
+                {
+                    _demoLeak = BuildDemoLeak(snapshot);
+                }
+                else
+                {
+                    _demoLeak = null;
+                    _leakTracker.Observe(snapshot);
+                }
+                DeviceHistory.Append(snapshot);
+                // One reactive transaction per sample: the snapshot and any pruned selection notify subscribers once.
+                _publishing = snapshot;
+                try { Reactive.Batch(_publishSnapshot ??= PublishSnapshot); }
+                finally { _publishing = null; }
+                ApplyProcessRules(snapshot);
+                _journal?.Enqueue(snapshot);
+                _tray?.Update(snapshot);
+                if (!snapshot.IsEmpty) EvaluatePluginThresholds(snapshot, Environment.TickCount64);
+            }
+            catch (Exception ex)
+            {
+                // A malformed/extreme sample must never kill the UI callback or sampling loop.
+                ErrorLog.Record("sample", "ProcessSnapshot failed: " + ex.Message, ex);
+            }
+        }
     }
 
     MonitorSnapshot? _publishing;
@@ -1300,7 +1372,9 @@ public sealed class AwamStore : IDisposable
             if (_running || _disposed) return;
             _running = true;
             Engine.IsPaused = Paused.Peek();
+            Engine.ResetProgressClock();
             Engine.Start();
+            StartSampleWatchdog();
         }
         if (OperatingSystem.IsWindows() && _preferences is not null && UpdateAutoUpdate.Peek())
             _ = CheckForUpdatesAsync(silent: true);
@@ -1361,12 +1435,131 @@ public sealed class AwamStore : IDisposable
         thread.Start();
     }
 
+    /// <summary>Test/tuning override for the stall watchdog threshold; null uses the interval-derived default.</summary>
+    internal TimeSpan? SampleStallTimeoutOverride
+    {
+        get
+        {
+            long ticks = Volatile.Read(ref _sampleStallTimeoutTicks);
+            return ticks > 0 ? TimeSpan.FromTicks(ticks) : null;
+        }
+        set => Volatile.Write(ref _sampleStallTimeoutTicks, value is { } v && v > TimeSpan.Zero ? v.Ticks : 0);
+    }
+
+    internal int SampleStallRecoveries => Volatile.Read(ref _sampleStallRecoveries);
+    internal MonitorSnapshot? PendingUiSnapshot => Volatile.Read(ref _pendingUiSnapshot);
+
+    void StartSampleWatchdog()
+    {
+        lock (_watchdogGate)
+        {
+            if (_disposed || _watchdogThread is { IsAlive: true }) return;
+            var stop = new ManualResetEventSlim(false);
+            _watchdogStop = stop;
+            _watchdogThread = new Thread(WatchdogLoop)
+            {
+                IsBackground = true,
+                Name = "Awam.SampleWatchdog",
+                Priority = ThreadPriority.BelowNormal,
+            };
+            _watchdogThread.Start(stop);
+        }
+    }
+
+    void StopSampleWatchdog()
+    {
+        Thread? thread;
+        ManualResetEventSlim? stop;
+        lock (_watchdogGate)
+        {
+            thread = _watchdogThread;
+            stop = _watchdogStop;
+            _watchdogThread = null;
+            _watchdogStop = null;
+        }
+        try { stop?.Set(); } catch { }
+        if (thread is not null && thread != Thread.CurrentThread && thread.IsAlive)
+        {
+            try { thread.Join(1500); } catch { }
+        }
+        try { stop?.Dispose(); } catch { }
+    }
+
+    void WatchdogLoop(object? state)
+    {
+        var stop = (ManualResetEventSlim)state!;
+        while (!stop.IsSet)
+        {
+            if (stop.Wait(400)) return;
+            if (_disposed) return;
+            try { CheckSampleStall(); }
+            catch (Exception ex) { ErrorLog.Record("sample", "Sample watchdog failed: " + ex.Message, ex); }
+        }
+    }
+
+    void CheckSampleStall()
+    {
+        lock (_engineGate)
+        {
+            if (_disposed || !_running) return;
+            var engine = Engine;
+            if (Paused.Peek() || engine.IsPaused)
+            {
+                engine.ResetProgressClock();
+                return;
+            }
+            var timeout = SampleStallTimeoutOverride ??
+                TimeSpan.FromMilliseconds(Math.Max(20_000, engine.Interval.TotalMilliseconds * 4 + 5_000));
+            long elapsedTicks = Stopwatch.GetTimestamp() - engine.LastProgressTicks;
+            if (elapsedTicks < 0)
+            {
+                engine.ResetProgressClock();
+                return;
+            }
+            if (elapsedTicks < timeout.TotalSeconds * Stopwatch.Frequency) return;
+            RecoverStalledEngineLocked(engine, TimeSpan.FromSeconds(elapsedTicks / (double)Stopwatch.Frequency));
+        }
+    }
+
+    void RecoverStalledEngineLocked(MonitorEngine stalled, TimeSpan elapsed)
+    {
+        int recovery = Interlocked.Increment(ref _sampleStallRecoveries);
+        ErrorLog.Record("sample", string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"Sampling stalled for {elapsed.TotalSeconds:0.0}s; rebuilding sampler ({recovery})."));
+        stalled.SnapshotProduced -= OnEngineSnapshot;
+        try { stalled.Stop(); } catch { }
+        // Never Dispose a stalled engine here: its sampler may still be blocked holding its own gate/native
+        // buffers. Abandon it, keep shared history, and let the old thread unwind on its own.
+        bool demo = stalled.Sampler.IsDemo || IsDemo.Peek();
+        MonitorEngine replacement;
+        if (demo)
+        {
+            long nextTick = Math.Min(int.MaxValue, (long)DemoInitialTick + stalled.SampleCount);
+            var sampler = new DemoSystemSampler(DateTimeOffset.Now, initialTick: (int)nextTick);
+            replacement = new MonitorEngine(sampler, stalled.History, stalled.CoreHistory);
+        }
+        else
+        {
+            var sampler = SamplerRecoveryFactory is { } factory ? factory() : SystemSamplerFactory.CreateDeferred(false);
+            if (sampler is DeferredSystemSampler deferred) deferred.StartWarmup();
+            replacement = new MonitorEngine(sampler, stalled.History, stalled.CoreHistory);
+        }
+        replacement.Interval = stalled.Interval;
+        replacement.IsPaused = Paused.Peek();
+        replacement.SnapshotProduced += OnEngineSnapshot;
+        Engine = replacement;
+        ApplyVendorGpuTelemetryToEngine();
+        replacement.ResetProgressClock();
+        if (_running) replacement.Start();
+    }
+
     void NotifyProcessAlreadyGone() => Notify(Loc.T("进程已经退出，已从列表移除。"), NoticeKind.Info);
 
     public void SetPaused(bool paused)
     {
         Paused.Value = paused;
         Engine.IsPaused = paused;
+        if (!paused) Engine.ResetProgressClock();
         _tray?.RefreshState(paused);
         Notify(paused ? Loc.T("已暂停采样，界面保留最后一帧数据。") : Loc.T("已恢复采样。"), NoticeKind.Info);
     }
@@ -1376,6 +1569,7 @@ public sealed class AwamStore : IDisposable
         if (Array.IndexOf(IntervalOptions, intervalMs) < 0) return;
         IntervalMs.Value = intervalMs;
         UpdateRunningInterval();
+        Engine.ResetProgressClock();
         Notify(Loc.F("采样间隔已设为 {0}。", FormatInterval(intervalMs)), NoticeKind.Info);
     }
 
@@ -1388,9 +1582,10 @@ public sealed class AwamStore : IDisposable
         lock (_engineGate)
         {
             bool wasRunning = _running;
-            _running = false;
             Engine.Stop();
             Engine.SnapshotProduced -= OnEngineSnapshot;
+            _running = false;
+            Interlocked.Exchange(ref _pendingUiSnapshot, null);
             _journal?.Flush(); // persist pending real samples before swapping the engine
             _leakTracker.Reset();
             _demoLeak = null;
@@ -1422,6 +1617,7 @@ public sealed class AwamStore : IDisposable
             HardwareVersion.Value = HardwareVersion.Peek() + 1;
             ApplySamplingInterval();
             Engine.IsPaused = Paused.Peek();
+            Engine.ResetProgressClock();
             Engine.SnapshotProduced += OnEngineSnapshot;
             IsDemo.Value = demo;
             DeviceHistory.Clear();
@@ -1452,7 +1648,9 @@ public sealed class AwamStore : IDisposable
             if (wasRunning)
             {
                 _running = true;
+                Engine.ResetProgressClock();
                 Engine.Start();
+                StartSampleWatchdog();
             }
         }
         Notify(demo
@@ -3168,7 +3366,14 @@ public sealed class AwamStore : IDisposable
         _noticeTimer?.Dispose();
         _noticeTimer = new Timer(_ =>
         {
-            if (version == Volatile.Read(ref _noticeVersion) && !_disposed) NoticeText.Value = null;
+            if (version != Volatile.Read(ref _noticeVersion) || _disposed) return;
+            void Clear()
+            {
+                if (version == Volatile.Read(ref _noticeVersion) && !_disposed) NoticeText.Value = null;
+            }
+            var dispatcher = _dispatcher;
+            if (dispatcher is not null && !dispatcher.CheckAccess()) dispatcher.Post(Clear);
+            else Clear();
         }, null, 4800, Timeout.Infinite);
     }
 
@@ -4636,6 +4841,8 @@ public sealed class AwamStore : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        StopSampleWatchdog();
+        Interlocked.Exchange(ref _pendingUiSnapshot, null);
         lock (_engineGate)
         {
             _running = false;

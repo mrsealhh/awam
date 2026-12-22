@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Awam.Core;
 using AwAUI.UI;
 using AwAUI.Platform;
@@ -676,10 +677,34 @@ public sealed partial class OverviewStrip : Component
     }
 }
 
+readonly struct FooterMetric(bool empty, int value) : ISpanFormattable
+{
+    public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider? provider)
+    {
+        if (empty)
+        {
+            if (destination.Length < 1) { charsWritten = 0; return false; }
+            destination[0] = '—';
+            charsWritten = 1;
+            return true;
+        }
+        return value.TryFormat(destination, out charsWritten, "N0", provider ?? CultureInfo.InvariantCulture);
+    }
+
+    public string ToString(string? format, IFormatProvider? provider) =>
+        empty ? "—" : value.ToString("N0", CultureInfo.InvariantCulture);
+
+    public override string ToString() => ToString(null, null);
+}
+
 public sealed partial class FooterView : Component
 {
     AwamStore? _store;
     InputManager? _footerInput;
+    int _buildCount;
+
+    /// <summary>Counts structural footer rebuilds; live counters update through direct text bindings.</summary>
+    internal int BuildCount => _buildCount;
 
     protected override void OnMount()
     {
@@ -705,27 +730,52 @@ public sealed partial class FooterView : Component
 
     protected override Node Build()
     {
+        _buildCount++;
         var store = Use<AwamStore>();
         _store = store;
         _ = store.HardwareVersion.Value;
-        var snap = store.Snapshot.Value;
         bool paused = store.Paused.Value;
         bool demo = store.IsDemo.Value;
         bool intervalMenuOpen = store.OpenMenu.Value == AwamStore.FooterIntervalMenuId;
         string interval = AwamStore.FormatInterval(store.IntervalMs.Value);
 
-        static Node Stat(string label, string value) => new Div
+        // Fine-grained text bindings keep the footer out of the 1 Hz snapshot rebuild cycle:
+        // only the bound TextElement updates when Snapshot changes (0 component Build()).
+        // Counts use BindFormatted<FooterMetric> (stack buffer -> TextElement, 0 string allocation).
+        static Div Stat(string id, string label, Text strong) => new Div
         {
+            Id = id,
             Class = (AwAUI.UI.ClassValue)"footer-stat",
-            Children = [new Text(label), new Text(value) { Class = (AwAUI.UI.ClassValue)"footer-strong" }],
+            Children = [new Text(label), strong],
+        };
+
+        static Text FooterCount(AwamStore store, bool threads)
+        {
+            var text = Text.BindFormatted(() =>
+            {
+                var snap = store.Snapshot.Value;
+                return new FooterMetric(snap.IsEmpty, threads ? snap.TotalThreads : snap.TotalProcesses);
+            }, null, CultureInfo.InvariantCulture);
+            text.Class = (AwAUI.UI.ClassValue)"footer-strong";
+            return text;
+        }
+
+        var uptimeText = new Text
+        {
+            Class = (AwAUI.UI.ClassValue)"footer-strong",
+            BindContent = () =>
+            {
+                _ = store.Snapshot.Value; // subscribe to the sampling cadence for the uptime clock
+                return Formatting.Uptime(TimeSpan.FromMilliseconds(Environment.TickCount64));
+            },
         };
 
         var children = new NodeList
         {
             new Div { Class = (AwAUI.UI.ClassValue)"pill footer-ver", Children = [new Text("v" + AwamStore.AppVersion)] },
-            Stat(Loc.T("进程"), snap.IsEmpty ? "—" : Formatting.Count(snap.TotalProcesses)),
-            Stat(Loc.T("线程"), snap.IsEmpty ? "—" : Formatting.Count(snap.TotalThreads)),
-            Stat(Loc.T("已运行"), Formatting.Uptime(TimeSpan.FromMilliseconds(Environment.TickCount64))),
+            Stat("footer-stat-processes", Loc.T("进程"), FooterCount(store, threads: false)),
+            Stat("footer-stat-threads", Loc.T("线程"), FooterCount(store, threads: true)),
+            Stat("footer-stat-uptime", Loc.T("已运行"), uptimeText),
         };
         if (demo) children.Add(new Div { Class = (AwAUI.UI.ClassValue)"pill warn", Children = [new Text(Loc.T("演示数据"))] });
         children.Add(new Div { Class = (AwAUI.UI.ClassValue)"spacer" });

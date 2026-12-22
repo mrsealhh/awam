@@ -108,6 +108,7 @@ public static class Program
                     };
                 }
                 ArcDesign.Attach(host.Root, store);
+                Reactive.DefaultDispatcher = ctx.Platform.Dispatcher;
                 store.AttachPlatform(ctx.Platform);
                 perfProbe?.AttachHost(host);
                 hosts.Add(host);

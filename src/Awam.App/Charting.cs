@@ -750,6 +750,14 @@ public static class ChartRenderer
 
     public static void DrawLines(DrawingContext dc, Rect bounds, ChartSeries[] series, float yMax, ChartPalette palette, float strokeWidth = 2f, bool grid = true, bool smooth = true, bool endDots = true, ChartHover? hover = null, float cursorValue = float.NaN, float scrollFraction = 0f, ChartPaintCache? cache = null, ChartScroll timeline = default, float scale = 1f)
     {
+        DrawSeries(dc, bounds, series, yMax, palette, strokeWidth, grid, smooth, endDots, scrollFraction, cache, timeline, scale);
+        DrawOverlay(dc, bounds, series, yMax, palette, hover, cursorValue, scrollFraction, timeline);
+    }
+
+    /// <summary>Static chart layer: grid, cached series geometry and end dots. Re-recorded only when data/size/theme changes.</summary>
+    internal static void DrawSeries(DrawingContext dc, Rect bounds, ChartSeries[] series, float yMax, ChartPalette palette, float strokeWidth,
+        bool grid, bool smooth, bool endDots, float scrollFraction, ChartPaintCache? cache, ChartScroll timeline, float scale)
+    {
         var plot = PlotArea(bounds, 8f, 6f);
         if (yMax <= 0) yMax = 1f;
         cache ??= new ChartPaintCache();
@@ -791,9 +799,22 @@ public static class ChartRenderer
             }
         }
         dc.Restore();
+    }
 
-        // Crosshair hover drawn on top of the static data layer. Pointer moves only invalidate paint.
-        if (hover is { Visible: true } && series.Length > 0)
+    /// <summary>Cursor/hover-only overlay layer: pointer movement invalidates only this transparent surface.</summary>
+    internal static void DrawOverlay(DrawingContext dc, Rect bounds, ChartSeries[] series, float yMax, ChartPalette palette,
+        ChartHover? hover, float cursorValue, float scrollFraction, ChartScroll timeline)
+    {
+        if (series.Length == 0) return;
+        int n = series[0].Values.Length;
+        if (n == 0) return;
+        var plot = PlotArea(bounds, 8f, 6f);
+        if (yMax <= 0) yMax = 1f;
+        bool animated = timeline.SampleTimes is not null || scrollFraction > 0.0001f;
+        float shift = animated ? plot.Width * Math.Clamp(scrollFraction, -1f, 1f) : 0f;
+
+        // Crosshair hover drawn on top of the static data layer. Pointer moves only invalidate this overlay.
+        if (hover is { Visible: true })
         {
             int index = Math.Clamp((int)MathF.Round(hover.Ratio * (n - 1)), 0, n - 1);
             float x = timeline.SampleTimes is null ? MathF.Round(MapPoint(index, n, 0, plot, yMax, shift).X) : plot.Left + hover.Ratio * plot.Width;
@@ -849,8 +870,12 @@ public static class ChartRenderer
 
     internal static Point Map(int index, int count, float value, in Rect plot, float yMax) => MapPoint(index, count, value, plot, yMax);
 
-    /// <summary>Creates a live hoverable line chart. Pointer moves invalidate only this surface; clicks optionally switch state.</summary>
-    public static DrawingSurface InteractiveChart(
+    /// <summary>
+    /// Creates a live hoverable line chart as two layers: the cached data surface and a transparent
+    /// cursor/hover overlay. Pointer movement invalidates only the overlay, keeping the data layer's
+    /// cached geometry and retained raster strip untouched.
+    /// </summary>
+    public static Node InteractiveChart(
         ChartSeries[] series,
         float yMax,
         ChartPalette palette,
@@ -867,40 +892,47 @@ public static class ChartRenderer
     {
         var hover = new ChartHover();
         cache ??= new ChartPaintCache();
-        var chartRef = new Ref<Element>();
-        ticker?.TrackDetail(chartRef, series, yMax);
-        DrawingSurface? surface = null;
+        var baseRef = new Ref<Element>();
+        var overlayRef = new Ref<Element>();
+        ticker?.TrackDetail(baseRef, series, yMax);
+        ticker?.TrackDetail(overlayRef, series, yMax);
 
-        void Invalidate()
+        void InvalidateOverlay()
         {
-            if (chartRef.Current is DrawingSurfaceElement ds) ds.InvalidatePaint();
+            if (overlayRef.Current is DrawingSurfaceElement ds) ds.InvalidatePaint();
         }
 
-        surface = new DrawingSurface
+        var baseSurface = new DrawingSurface
         {
-            Ref = chartRef,
-            Class = className,
-            Draw = ctx => DrawLines(ctx.DrawingContext, ctx.ContentBox, series, yMax, palette, strokeWidth, grid, smooth, endDots, hover, selectedRatio, scroll.Fraction(), cache, scroll, ctx.Scale),
+            Ref = baseRef,
+            Class = (ClassValue)"chart-layer chart-layer-base",
+            Draw = ctx => DrawSeries(ctx.DrawingContext, ctx.ContentBox, series, yMax, palette, strokeWidth, grid, smooth, endDots, scroll.Fraction(), cache, scroll, ctx.Scale),
+        };
+        var overlaySurface = new DrawingSurface
+        {
+            Ref = overlayRef,
+            Class = (ClassValue)"chart-layer chart-layer-overlay",
+            Draw = ctx => DrawOverlay(ctx.DrawingContext, ctx.ContentBox, series, yMax, palette, hover, selectedRatio, scroll.Fraction(), scroll),
             OnPointerMove = e =>
             {
-                var el = chartRef.Current;
+                var el = overlayRef.Current;
                 if (el is null) return;
                 var r = el.GetBoundingClientRect();
                 if (r.Width <= 0) return;
                 hover.Update((float)((e.Position.X - r.Left) / r.Width));
-                Invalidate();
+                InvalidateOverlay();
             },
             OnPointerLeave = _ =>
             {
                 hover.Clear();
-                Invalidate();
+                InvalidateOverlay();
             },
         };
         if (onClick is not null)
         {
-            surface.OnClick = e =>
+            overlaySurface.OnClick = e =>
             {
-                var el = chartRef.Current;
+                var el = overlayRef.Current;
                 if (el is null) return;
                 var r = el.GetBoundingClientRect();
                 if (r.Width <= 0) return;
@@ -908,7 +940,12 @@ public static class ChartRenderer
                 onClick(ratio);
             };
         }
-        return surface;
+        return new Div
+        {
+            Class = (ClassValue)className,
+            Style = "position: relative;",
+            Children = [baseSurface, overlaySurface],
+        };
     }
 
     public static float NiceMax(float max, float floor = 1f)

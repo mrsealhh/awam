@@ -205,7 +205,7 @@ public sealed partial class HistoryPage : Component
             ],
         };
 
-        DrawingSurface chart;
+        Node chart;
         if (hasData)
         {
             chart = ChartRenderer.InteractiveChart(

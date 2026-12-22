@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -98,6 +99,7 @@ public sealed class MonitorEngine : IDisposable
     CancellationTokenSource? _cts;
     Task? _loopTask;
     long _sequence;
+    long _lastProgressTicks = Stopwatch.GetTimestamp();
 
     public MonitorEngine(IMonitorSampler sampler, HistoryStore? history = null, CoreUsageHistory? coreHistory = null)
     {
@@ -114,6 +116,11 @@ public sealed class MonitorEngine : IDisposable
     public MonitorSnapshot? LastSnapshot { get; private set; }
     public long SampleCount => _sequence;
     public string? LastError { get; private set; }
+    /// <summary><see cref="Stopwatch"/> timestamp of the last sampling tick (written on the sampling thread).</summary>
+    public long LastProgressTicks => Volatile.Read(ref _lastProgressTicks);
+
+    /// <summary>Resets the liveness clock (used when starting/resuming so a paused engine is never treated as stalled).</summary>
+    public void ResetProgressClock() => Volatile.Write(ref _lastProgressTicks, Stopwatch.GetTimestamp());
 
     /// <summary>Raised on the sampling thread after each successful sample and history append.</summary>
     public event Action<MonitorSnapshot>? SnapshotProduced;
@@ -125,6 +132,7 @@ public sealed class MonitorEngine : IDisposable
             if (_cts is not null) return;
             _cts = new CancellationTokenSource();
             var token = _cts.Token;
+            ResetProgressClock();
             _loopTask = Task.Run(() => RunLoopAsync(token), token);
         }
     }
@@ -162,11 +170,15 @@ public sealed class MonitorEngine : IDisposable
         catch (Exception ex)
         {
             LastError = ex.Message;
+            ErrorLog.Record("sample", "Monitor loop failed: " + ex.Message, ex);
         }
     }
 
     void Emit()
     {
+        // Stamp at tick start: a sampler or subscriber that hangs never reaches the next tick, so the store's
+        // watchdog can detect the stalled engine and replace it without touching the UI thread.
+        Volatile.Write(ref _lastProgressTicks, Stopwatch.GetTimestamp());
         try
         {
             var snapshot = SampleOnce();

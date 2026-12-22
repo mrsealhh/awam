@@ -35,6 +35,8 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
     const int MaxCores = 256;
     const int CoreInfoSize = 48;
     const int PowerInfoSize = 24; // PROCESSOR_POWER_INFORMATION
+    const int ProcessInfoMinBytes = 256; // SYSTEM_PROCESS_INFORMATION x64
+    const int MaxProcessBufferBytes = 64 * 1024 * 1024;
 
     byte* _processBuffer;
     int _processBufferSize = 1024 * 1024;
@@ -78,10 +80,18 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
         _netWindowStartSeconds = Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
         _gpuTelemetry = GpuTelemetryCollector.TryCreate(_hardware);
         _processBuffer = (byte*)NativeMemory.Alloc((nuint)_processBufferSize);
-        _maxCoreCount = Math.Clamp(Environment.ProcessorCount, 1, MaxCores);
-        _coreBuffer = (byte*)NativeMemory.Alloc((nuint)(MaxCores * CoreInfoSize));
-        _powerInfoBuffer = (nint)NativeMemory.Alloc((nuint)(MaxCores * PowerInfoSize));
-        _ = Sample(DateTimeOffset.Now); // prime CPU/IO/network counters; first published frame is the second call
+        try
+        {
+            _maxCoreCount = Math.Clamp(Environment.ProcessorCount, 1, MaxCores);
+            _coreBuffer = (byte*)NativeMemory.Alloc((nuint)(MaxCores * CoreInfoSize));
+            _powerInfoBuffer = (nint)NativeMemory.Alloc((nuint)(MaxCores * PowerInfoSize));
+            _ = Sample(DateTimeOffset.Now); // prime CPU/IO/network counters; first published frame is the second call
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
     }
 
     public string Name => Localizer.T("Windows 原生采样器");
@@ -268,8 +278,9 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
         bool hasPrev = _prev.Count > 0;
 
         byte* p = _processBuffer;
+        byte* end = _processBuffer + _processBufferSize;
         int guard = 0;
-        while (true)
+        while (p <= end - ProcessInfoMinBytes)
         {
             if (++guard > 100_000) break;
 
@@ -360,6 +371,8 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
             }
 
             if (nextOffset == 0) break;
+            // Reject corrupt/truncated records before advancing instead of reading past the native buffer.
+            if (nextOffset < ProcessInfoMinBytes || nextOffset > end - p) break;
             p += nextOffset;
         }
 
@@ -600,8 +613,12 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
             if (status == Native.StatusSuccess) return 0;
             if (status != Native.StatusInfoLengthMismatch && status != Native.StatusBufferTooSmall)
                 return status;
-            int nextSize = Math.Max(returnLength + 65536, _processBufferSize * 2);
-            ResizeProcessBuffer(nextSize);
+            if (returnLength > MaxProcessBufferBytes) return status;
+            long requested = returnLength > 0 ? (long)returnLength + 65536 : 0;
+            long candidate = Math.Max((long)_processBufferSize * 2, requested);
+            if (candidate > MaxProcessBufferBytes) candidate = MaxProcessBufferBytes;
+            if (candidate <= _processBufferSize) return status;
+            ResizeProcessBuffer((int)candidate);
         }
         return Native.StatusInfoLengthMismatch;
     }
@@ -643,9 +660,12 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
 
     void ResizeProcessBuffer(int newSize)
     {
+        // Allocate the replacement before freeing the current buffer. Under memory pressure an OOM here now
+        // leaves the sampler with its last valid buffer so the next sample can retry instead of reading freed memory.
+        byte* next = (byte*)NativeMemory.Alloc((nuint)newSize);
         if (_processBuffer != null) NativeMemory.Free(_processBuffer);
+        _processBuffer = next;
         _processBufferSize = newSize;
-        _processBuffer = (byte*)NativeMemory.Alloc((nuint)newSize);
     }
 
     public void Dispose()
