@@ -402,3 +402,18 @@
 | `LICENSE` | 5,177 | `E86BE6D056EFCC52BD6D3505B07D5867F773BC8B6184B252B3909D44CDF0E8E4` |
 | `THIRD-PARTY-NOTICES.md` | 4,710 | `09C151FB9A7CF9E4EACB7A64B294D3DECF81235FE44D157C377249EB7D783BBD` |
 | `SHA256SUMS.txt` | 4,972 | `089D5ED9DDDB5B9788393993D941EF120A30DC22260C19549E11F06B96D2FEE7` |
+
+### 3.28 v0.25.1 性能图帧同步顺滑化 + 原版风格 Task Manager 化
+
+- **性能图卡顿根因修复**：
+  - `ChartRaster.CanAppend` 原先要求被转出的最旧样本必须完全滚出窗口+延迟+guard 之外，否则整条 tile strip 全量重建；60 秒设备历史恰好每秒丢掉一个紧贴左缘的样本，导致所有实时图每秒卡顿重建一次。现在已烘焙在左侧保留 strip 中的旧样本随滚动偏移自然离开视口，只有尾部增量 tile 重绘（`V0251MainTests.ChartRaster_RollingWindow_AppendsTailWithoutFullTileRebuild` 锁定 FullRedraws=1 / AppendRedraws 递增）。
+  - `ChartMotionTicker` 改为每 surface 独立到期时间，混合 100ms 概览、32ms 平静细节与 16ms 快速细节不再按整数桶跳帧；细节图在真实桌面宿主接入 `UIHost.FrameCompleted` 垂直同步帧脉冲（每个刷新只重绘到期 surface），概览小图仍走 `UIClock` 定时器，避免进程页概览卡片被拖入 60fps 循环。
+  - 侧栏缩略图与 CPU 每核心 sparkline 改为随 1 Hz 采样刷新（静态绘制、无终点圆点），仅主图/细节图逐帧动画；`InteractiveChart` 的透明悬停/光标叠层仅在已有选中光标或指针悬停时注册动画，减少无效 surface 失效。
+  - 细节图垂直位移较大时由 32ms 提至 16ms，滚动偏移继续使用真实墙钟 `ChartScroll.Fraction()`，节奏与时间一致。
+- **Windows 原版风格（原版风格 = 系统经典任务管理器）**：
+  - 侧栏直接列出 CPU、内存、每块磁盘、每个网卡、每块 GPU，不再显示 CPU/磁盘/网络/GPU 分组标题或“总计”聚合行（原版没有分组，设备直接排列）。
+  - `perf-classic-app` 固定为经典浅色 Windows Task Manager 表面（深色应用主题下也不出现白底白字），方角 0px 圆角 + 1px 立体边框/凹陷图表框 + 细斜线渐变按钮；搜索框、导航下划线、状态栏胶囊、内存组成卡片和进度条都统一为方角。
+  - 原版调色板回归经典：CPU/GPU 蓝、内存紫、磁盘绿、网速橙，缩略图描边按类别着色；选中行改为整行浅灰 `#e5e5e5`，缩略图 84×48、侧栏 266px，首屏可直接点选设备。
+  - GPU 原版详情底部改为“两列大号指标 + 右侧紧凑硬件规格列”（利用率/专用 GPU 内存/温度，共享 GPU 内存/GPU 内存/功率，驱动版本/日期/DirectX/物理位置/显存频率/风扇/保留内存），贴近参考截图的层次与留白。
+- **测试与验证**：新增 `tests/Awam.Tests/V0251MainTests.cs` 5 项（滚动窗口增量 append、原版调色板/方角 CSS、原版侧栏直列无分组、细节图走宿主帧脉冲且不创建定时器、32ms/16ms 对齐）；`V0250MainTests` 的原版 GPU 断言更新为 `classic-gpu-stats`。Release `scripts/verify.ps1` **exit 0**：**483 / 483 通过**（3m09s，失败 0/跳过 0）；`perf-gate.ps1` PASSED（PDH **3.63 ms / 0 B 每样本**，原生 **12.39 ms / 28.0 B 每进程**，483 进程，engine **0.000 ms / 0 B**，设备历史 **0.001 ms / 0 B**）；50 张预览截图全部 `warnings=0 errors=0`。
+- **本地 NativeAOT / MCP / PerfProbe / 安装器冒烟**：`artifacts/publish-v0251-aot/Awam.exe` **19,410,944 B**，FileVersion `0.25.1.0`，SHA-256 `955939198D5BEAA4DD051451CF1CE8ACB00013DB7CAE292B26C7198EEE4FD17C`；`--mcp` initialize 返回 version `0.25.1` 且 tools/list 正常 exit 0；`Awam.PerfProbe collect --demo` 6 样本 exit 0；Inno Setup 产物 `artifacts/Awam-Setup.exe` **10,864,525 B**，FileVersion `0.25.1.0`，SHA-256 `7D27230BBEDF3F96B0DBB4D668B9612E9E55B466E7227265CDBB04B1FB60B531`，静默安装 exit 0（`Awam.exe`、`LICENSE.txt`、`THIRD-PARTY-NOTICES.md` 齐全）且静默卸载 exit 0 目录清理完成。

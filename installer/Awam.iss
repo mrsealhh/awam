@@ -1,8 +1,8 @@
 ; Inno Setup script for Awam (Awa Task Manager).
-; Build: ISCC.exe installer\Awam.iss /DAwamExe=artifacts\publish-win-x64\Awam.exe /DAwamVersion=0.25.0
+; Build: ISCC.exe installer\Awam.iss /DAwamExe=artifacts\publish-win-x64\Awam.exe /DAwamVersion=0.25.1
 
 #ifndef AwamVersion
-#define AwamVersion "0.25.0"
+#define AwamVersion "0.25.1"
 #endif
 #ifndef AwamExe
 #define AwamExe "..\artifacts\publish-v0207-aot\Awam.exe"

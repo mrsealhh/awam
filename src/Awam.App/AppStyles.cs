@@ -1337,17 +1337,174 @@ public static partial class AppStyles
         .classic-engine-chart { width: 100%; height: 118px; }
         .classic-memory-section { margin-top: 12px; flex-shrink: 0; }
         .classic-memory-chart { width: 100%; height: 104px; }
-        .perf-classic .perf-device { border-radius: 4px; padding: 16px 20px 18px 20px; }
+        /* ---- Windows Task Manager classic Performance page (square corners, bevels, flat minimal chrome) ---- */
+        /* The original-style Performance view is a fixed light Windows Task Manager surface, even in dark app themes. */
+        .app.perf-classic-app {
+            --bg: #ffffff; --bg-elev: #ffffff; --card: #ffffff; --card-2: #f0f0f0; --card-3: #e5e5e5;
+            --border: #b8c0c8; --border-soft: #d7dce1; --border-strong: #9aa5af;
+            --text: #111111; --text-2: #333333; --muted: #555555;
+            --accent: #0067c0; --accent-hover: #005a9e; --accent-ink: #ffffff;
+            --accent-soft: #e5f0fb; --accent-border: #7fa8d0;
+            --danger: #c42b1c; --success: #0f7b0f; --warn: #9d5d00;
+            --row-hover: #f2f2f2; --row-selected: #e5e5e5; --group-bg: #f0f0f0;
+            --shadow: none; --scrollbar-thumb: #c1c1c1; --scrollbar-track: #f0f0f0;
+        }
+        .app.perf-classic-app .titlebar { background-color: #ffffff; border-bottom: 1px solid #d0d0d0; }
+        .perf-classic-app .search-wrap {
+            height: 28px; border: 1px solid #b6bdc5; border-radius: 0; background-color: #ffffff;
+            box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.06);
+        }
+        .perf-classic-app .search-kbd {
+            border: 1px solid #c3c9cf; border-radius: 0; background: linear-gradient(#ffffff, #eceff2);
+            box-shadow: inset 0 1px 0 #ffffff;
+        }
+        .perf-classic-app .main { background-color: #ffffff; }
+        .perf-classic-app .nav { height: 36px; padding: 0 8px; gap: 2px; background: #ffffff; border-bottom: 1px solid #c6ccd2; }
+        .perf-classic-app .nav-tabs { height: 36px; gap: 1px; }
+        .perf-classic-app .nav-item {
+            height: 32px; padding: 0 11px; border: 1px solid transparent; border-bottom: 2px solid transparent; border-radius: 0;
+            background: transparent; color: #222222; font-size: 12.5px; font-weight: 400;
+        }
+        .perf-classic-app .nav-item:hover { background: #f2f2f2; border-color: transparent; border-bottom-color: #b8cfe6; color: #111111; }
+        .perf-classic-app .nav-item.is-active {
+            color: #111111; background: #ffffff; border-color: transparent; border-bottom: 2px solid #0067c0;
+            box-shadow: none; font-weight: 600;
+        }
+        .perf-classic-app .nav-icon { border-radius: 0; }
+        .perf-classic-app .perf-style-switch.is-classic { gap: 3px; }
+        .perf-classic-app .perf-style-switch.is-classic .perf-style-btn {
+            height: 26px; border-radius: 0; border: 1px solid #b5bcc4;
+            background: linear-gradient(#ffffff, #eceff2); color: #333333;
+            box-shadow: inset 0 1px 0 #ffffff;
+        }
+        .perf-classic-app .perf-style-switch.is-classic .perf-style-btn.is-active {
+            background: linear-gradient(#e8f3ff, #cfe4fa); border-color: #7fa8d0; color: #12324d; font-weight: 600;
+        }
+        .perf-classic-app .footer { height: 30px; background: #f0f0f0; border-top: 1px solid #c8c8c8; color: #333333; font-size: 11px; }
+        .perf-classic-app .footer .pill {
+            border: 1px solid #b5bcc4; border-radius: 0; background: linear-gradient(#ffffff, #eceff2);
+            box-shadow: inset 0 1px 0 #ffffff; color: #333333;
+        }
+        .perf-classic-app .footer-dot { border-radius: 0; }
+        .perf-classic-app .footer-pause-btn { border-radius: 0; }
+        .perf-classic {
+            gap: 0; padding-bottom: 0; background-color: #ffffff;
+            border: 1px solid #aeb6bf; box-shadow: inset 0 1px 0 #ffffff;
+        }
+        .perf-classic .perf-rail {
+            width: 266px; padding: 2px 0 4px 0; gap: 0; border: none; border-right: 1px solid #c6ccd2; border-radius: 0;
+            background-color: #ffffff; box-shadow: none;
+        }
+        .perf-classic .rail-section {
+            padding: 5px 9px 4px 9px; color: #333333; font-size: 10px; font-weight: 600; letter-spacing: 0;
+            background: linear-gradient(#f2f4f6, #e8ebef); border-top: 1px solid #c7cdd4; border-bottom: 1px solid #c7cdd4;
+        }
+        .perf-classic .rail-item {
+            flex-direction: row-reverse; align-items: center; gap: 10px; min-height: 64px; padding: 7px 10px;
+            border: none; border-bottom: 1px solid #e4e7ea; border-radius: 0; background-color: #ffffff;
+            box-sizing: border-box;
+        }
+        .perf-classic .rail-item:hover { background-color: #f2f2f2; border-color: transparent; border-bottom-color: #d6dbe0; }
+        .perf-classic .rail-item.is-active {
+            background-color: #e5e5e5; border-color: transparent; border-bottom-color: #d0d0d0; box-shadow: none;
+        }
+        .perf-classic .rail-text { align-items: flex-start; gap: 0; }
+        .perf-classic .rail-title { color: #111111; font-size: 12.5px; line-height: 16px; font-weight: 600; }
+        .perf-classic .rail-sub { color: #444444; font-size: 10.5px; line-height: 14px; }
+        .perf-classic .rail-meta { color: #333333; font-size: 10.5px; line-height: 14px; }
+        .perf-classic .rail-thumb {
+            width: 84px; height: 48px; border: 1px solid #6b9fd0; border-radius: 0; background-color: #fbfdff;
+            box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.03);
+        }
+        .perf-classic .rail-thumb.cpu, .perf-classic .rail-thumb.gpu { border-color: #6b9fd0; background-color: #fbfdff; }
+        .perf-classic .rail-thumb.memory { border-color: #a170ad; background-color: #fdfbff; }
+        .perf-classic .rail-thumb.disk { border-color: #6ca25f; background-color: #fbfefb; }
+        .perf-classic .rail-thumb.net { border-color: #c79167; background-color: #fffdfb; }
+        .perf-classic .rail-thumb-chart { background-color: transparent; }
+        .perf-classic .perf-device {
+            border: none; border-radius: 0; padding: 14px 22px 18px 22px;
+            background: #ffffff; box-shadow: none;
+        }
         .perf-classic .perf-title-row { margin-bottom: 10px; }
-        .perf-classic .perf-device-title { font-size: 24px; font-weight: 600; }
-        .perf-classic .rail-item { flex-direction: row-reverse; padding: 8px 10px; border-radius: 3px; }
-        .perf-classic .rail-text { align-items: flex-start; }
-        .perf-classic .rail-thumb { width: 72px; height: 46px; border-radius: 2px; }
-        .perf-classic .rail-title { font-size: 12.5px; }
-        .perf-classic .perf-chart-wrap { padding: 0; }
-        .perf-classic .classic-main-chart { height: 222px; margin-bottom: 8px; }
-        .perf-classic .cores-viewport { max-height: 258px; }
-        .perf-classic .gpu-stat-value { font-size: 17px; font-weight: 400; }
+        .perf-classic .perf-device-title { color: #111111; font-size: 25px; font-weight: 400; }
+        .perf-classic .perf-model { color: #333333; font-size: 12.5px; }
+        .perf-classic .seg { padding: 1px; gap: 1px; border: 1px solid #aeb6bf; border-radius: 0; background: linear-gradient(#f4f5f6, #e9ebee); }
+        .perf-classic .seg-btn { height: 22px; padding: 0 9px; border-radius: 0; color: #333333; font-size: 11px; }
+        .perf-classic .seg-btn.is-active {
+            color: #111111; background: #ffffff; border-color: #9aa4ae;
+            box-shadow: inset 0 1px 0 #ffffff, 0 1px 1px rgba(0, 0, 0, 0.08); font-weight: 600;
+        }
+        .perf-classic .perf-chart-wrap {
+            height: 230px; padding: 2px; border: 1px solid #6c97c4; border-radius: 0;
+            background-color: #fbfdff; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.05);
+        }
+        .perf-classic .perf-chart-wrap .chart-main { height: 100%; }
+        .perf-classic .classic-main-chart { height: 226px; margin-bottom: 8px; }
+        .perf-classic .classic-gpu-engine-grid { gap: 8px 12px; margin-top: 4px; }
+        .perf-classic .classic-engine-head { margin-bottom: 2px; color: #1a1a1a; font-size: 12px; font-weight: 400; }
+        .perf-classic .classic-engine-value { color: #333333; font-size: 11px; }
+        .perf-classic .classic-engine-chart {
+            height: 114px; border: 1px solid #6c97c4; border-radius: 0; background-color: #fbfdff;
+            box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.05); box-sizing: border-box;
+        }
+        .perf-classic .classic-memory-section { margin-top: 10px; }
+        .perf-classic .classic-memory-chart {
+            height: 102px; border: 1px solid #6c97c4; border-radius: 0; background-color: #fbfdff;
+            box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.05); box-sizing: border-box;
+        }
+        .perf-classic .gpu-stats-grid { gap: 12px 20px; margin-top: 14px; }
+        .perf-classic .gpu-stat-label { color: #3c4650; font-size: 11px; }
+        .perf-classic .gpu-stat-value { color: #111111; font-size: 19px; line-height: 25px; font-weight: 400; }
+        .perf-classic .classic-gpu-stats {
+            display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(190px, 1.05fr);
+            gap: 8px 26px; margin-top: 14px; flex-shrink: 0;
+        }
+        .perf-classic .classic-gpu-stat-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+        .perf-classic .classic-gpu-stat { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+        .perf-classic .classic-gpu-stat .gpu-stat-label { color: #3c4650; font-size: 11px; line-height: 15px; }
+        .perf-classic .classic-gpu-stat .gpu-stat-value { color: #111111; font-size: 20px; line-height: 27px; font-weight: 400; }
+        .perf-classic .classic-gpu-specs { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+        .perf-classic .classic-gpu-spec-row { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 11px; line-height: 15px; }
+        .perf-classic .classic-gpu-spec-label { color: #444444; flex-shrink: 0; }
+        .perf-classic .classic-gpu-spec-value { color: #111111; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .perf-classic .core-box {
+            height: 44px; border: 1px solid #7da2c6; border-radius: 0; background-color: #fbfdff;
+            box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.03);
+        }
+        .perf-classic .core-tile { gap: 2px; }
+        .perf-classic .cores-grid { gap: 5px; padding: 0 2px 2px 0; }
+        .perf-classic .core-head { color: #333333; font-size: 10px; }
+        .perf-classic .cores-viewport { max-height: 246px; }
+        .perf-classic .perf-stat-label { color: #3c4650; }
+        .perf-classic .perf-stat-value { color: #111111; font-weight: 400; }
+        .perf-classic .perf-io { border-left: 1px solid #d3d8de; }
+        .perf-classic .perf-io-title { color: #333333; font-weight: 600; }
+        .perf-classic .list-head {
+            border-radius: 0; color: #333333; border-bottom-color: #c3c9d0;
+            background: linear-gradient(#f2f4f6, #e8ebef);
+        }
+        .perf-classic .list-row { border-bottom-color: #e2e5e9; color: #222222; }
+        .perf-classic .card { border-radius: 0; }
+        .perf-classic .perf-main > .card:not(.perf-device) {
+            border: 1px solid #b8c4cf; border-radius: 0; background-color: #ffffff; box-shadow: none;
+        }
+        .perf-classic .card.settings-card { border: 1px solid #b8c4cf; padding: 12px 14px; gap: 8px; }
+        .perf-classic .settings-title { color: #222222; font-size: 13px; font-weight: 600; }
+        .perf-classic .settings-desc { color: #444444; font-size: 11px; line-height: 16px; }
+        .perf-classic .meter-track {
+            height: 10px; border: 1px solid #aeb6bf; border-radius: 0; background-color: #f0f0f0;
+            box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.06);
+        }
+        .perf-classic .meter-used { height: 100%; border-radius: 0; background: linear-gradient(#a963a5, #8b4688); }
+        .perf-classic .legend-dot { border-radius: 0; }
+        .perf-classic .legend-dot.cpu, .perf-classic .legend-dot.gpu { background-color: #0067c0; }
+        .perf-classic .legend-dot.memory { background-color: #9b4f96; }
+        .perf-classic .legend-dot.disk { background-color: #2e9b3e; }
+        .perf-classic .legend-dot.net { background-color: #c27230; }
+        .perf-classic .legend-dot.send { background-color: #8f9ba6; }
+        .perf-classic .gpu-engine-menu { border-radius: 0; }
+        .perf-classic .gpu-engine-option { border-radius: 0; }
+        .perf-classic .gpu-engine-option.is-active { background: linear-gradient(#e6f2ff, #cfe7fd); color: #12324d; }
         @media (max-width: 1150px) {
             .settings-columns { grid-template-columns: minmax(0, 1fr); }
         }

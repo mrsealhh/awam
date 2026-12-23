@@ -58,6 +58,33 @@ public sealed class ChartPalette
         Cursor = Color.Parse("#10233b"),
         Selection = Color.Parse("#1677d2"),
     };
+
+    /// <summary>Windows Task Manager–style palette: solid Windows blue charts over pale blue-gray graph paper.</summary>
+    public static ChartPalette WindowsLight { get; } = new()
+    {
+        Cpu = Color.Parse("#0067c0"),
+        Memory = Color.Parse("#9b4f96"),
+        Disk = Color.Parse("#2e9b3e"),
+        Net = Color.Parse("#c27230"),
+        Gpu = Color.Parse("#0067c0"),
+        Grid = Color.Parse("#d7e5f3"),
+        GridStrong = Color.Parse("#b5cde3"),
+        Cursor = Color.Parse("#1a1a1a"),
+        Selection = Color.Parse("#0067c0"),
+    };
+
+    public static ChartPalette WindowsDark { get; } = new()
+    {
+        Cpu = Color.Parse("#4cc2ff"),
+        Memory = Color.Parse("#d48bd0"),
+        Disk = Color.Parse("#6ccb5f"),
+        Net = Color.Parse("#e0a060"),
+        Gpu = Color.Parse("#4cc2ff"),
+        Grid = Color.Parse("#2d3b4a"),
+        GridStrong = Color.Parse("#3f5062"),
+        Cursor = Color.Parse("#f2f6fa"),
+        Selection = Color.Parse("#4cc2ff"),
+    };
 }
 
 /// <summary>Continuous right-edge scroll phase for live curves: elapsed time since the newest sample / window duration.</summary>
@@ -117,14 +144,14 @@ public sealed class ChartMotionTicker : IDisposable
     long _stopAtMs;
     const int SlowHistoryMs = 250;
     const int SmallChartMs = 100;
-    const int DetailChartMs = 50;
-    int _frameMs = SmallChartMs;
+    const int DetailChartMs = 32;
     bool _longHistory;
+    bool _smooth;
     long _elapsedMs;
     long _intervalMs = 1000;
     int _scheduledMs;
 
-    readonly record struct Surface(Ref<Element> Reference, int PeriodMs);
+    readonly record struct Surface(Ref<Element> Reference, int PeriodMs, Func<bool>? Enabled, long NextDueMs);
 
     public ChartMotionTicker(Func<bool>? isActive = null)
     {
@@ -158,12 +185,13 @@ public sealed class ChartMotionTicker : IDisposable
         _stopAtMs = scroll.Enabled && scroll.MaxElapsedMs > 0
             ? scroll.FrameEndMs + _intervalMs * (scroll.SampleTimes is null ? 1 : 2) : 0;
         _longHistory = scroll.WindowMs > 60_000;
-        _frameMs = _longHistory ? SlowHistoryMs : SmallChartMs;
+        _smooth = false;
         if (!ShouldAnimate()) Stop();
     }
 
-    // The live periods (100/50/25 ms) divide evenly. A fast
-    // chart can drive the group clock without giving its siblings uneven gaps.
+    // Detail charts use ~30 fps for quiet motion and 60 fps when the trace is moving vertically;
+    // small overview sparklines stay at ~10 fps. Surface due times are independent so mixed
+    // cadences never skip each other's frames.
     int Period(float[] values, float max, bool detail)
     {
         if (_longHistory) return SlowHistoryMs;
@@ -178,20 +206,20 @@ public sealed class ChartMotionTicker : IDisposable
         return double.IsFinite(pixelsPerFrame) && pixelsPerFrame > 1.25 ? relaxed / 2 : relaxed;
     }
 
-    public Ref<Element>? TrackSparkline(float[] values, float max)
+    public Ref<Element>? TrackSparkline(float[] values, float max, Func<bool>? enabled = null)
     {
         if (!Active || values.Length < 2) return null;
         var reference = new Ref<Element>();
-        Add(reference, Period(values, max, false));
+        Add(reference, Period(values, max, false), enabled);
         return reference;
     }
 
-    public void TrackDetail(Ref<Element> reference, ChartSeries[] series, float max)
+    public void TrackDetail(Ref<Element> reference, ChartSeries[] series, float max, Func<bool>? enabled = null)
     {
         int period = int.MaxValue;
         foreach (var line in series)
             if (line.Values.Length > 1) period = Math.Min(period, Period(line.Values, max, true));
-        if (period != int.MaxValue && Active) Add(reference, period);
+        if (period != int.MaxValue && Active) Add(reference, period, enabled);
     }
 
     public Ref<Element> Track()
@@ -201,15 +229,19 @@ public sealed class ChartMotionTicker : IDisposable
         return reference;
     }
 
-    public void Track(Ref<Element> reference) => Add(reference, DetailChartMs);
+    public void Track(Ref<Element> reference, Func<bool>? enabled = null) => Add(reference, DetailChartMs, enabled);
 
-    void Add(Ref<Element> reference, int ms)
+    void Add(Ref<Element> reference, int ms, Func<bool>? enabled = null)
     {
-        _surfaces.Add(new Surface(reference, ms));
-        _frameMs = Math.Min(_frameMs, ms);
-        if (_pending && _scheduledMs > _frameMs) Stop();
+        long due = _elapsedMs + ms;
+        _surfaces.Add(new Surface(reference, ms, enabled, due));
+        if (ms <= 34) _smooth = true;
+        if (_pending && due < _elapsedMs + _scheduledMs) Stop();
         Wake();
     }
+
+    /// <summary>Detail charts opt into host frame-synced painting so scroll stays vsync-smooth.</summary>
+    internal bool WantsSmoothFrames => Active && _smooth;
 
     bool ShouldAnimate() => Active && (_isActive is null || _isActive());
 
@@ -228,9 +260,11 @@ public sealed class ChartMotionTicker : IDisposable
     void Schedule()
     {
         if (_pulse is null) return;
-        // When the group slows down, a shorter tick may already be pending.
-        // Finish that period instead of waiting a full extra frame.
-        _scheduledMs = _frameMs - (int)(_elapsedMs % _frameMs);
+        long next = long.MaxValue;
+        for (int i = 0; i < _surfaces.Count; i++)
+            if (_surfaces[i].NextDueMs < next) next = _surfaces[i].NextDueMs;
+        long delay = next == long.MaxValue ? int.MaxValue : Math.Max(1, next - _elapsedMs);
+        _scheduledMs = (int)Math.Min(int.MaxValue, delay);
         _pending = true;
         _pulse.Schedule(this, _scheduledMs);
     }
@@ -240,12 +274,19 @@ public sealed class ChartMotionTicker : IDisposable
         _pending = false;
         if (_disposed || _root is null || _surfaces.Count == 0 || !ShouldAnimate()) return;
         bool last = _stopAtMs != 0 && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() >= _stopAtMs;
-        long previous = _elapsedMs;
         _elapsedMs += _scheduledMs;
         var viewport = _root.ViewportSize;
-        foreach (var item in _surfaces)
+        for (int i = 0; i < _surfaces.Count; i++)
         {
-            if (!last && previous / item.PeriodMs == _elapsedMs / item.PeriodMs) continue;
+            var item = _surfaces[i];
+            if (!last && item.NextDueMs > _elapsedMs) continue;
+            if (!last)
+            {
+                long next = item.NextDueMs + item.PeriodMs;
+                if (next <= _elapsedMs) next = _elapsedMs + item.PeriodMs;
+                _surfaces[i] = item with { NextDueMs = next };
+            }
+            if (item.Enabled is { } enabled && !enabled()) continue;
             if (item.Reference.Current is not DrawingSurfaceElement surface || !surface.IsAttached) continue;
             var r = surface.GetBoundingClientRect();
             if (r.Bottom <= 0 || r.Right <= 0 || r.Top >= viewport.Height || r.Left >= viewport.Width) continue;
@@ -262,42 +303,102 @@ public sealed class ChartMotionTicker : IDisposable
         static readonly System.Runtime.CompilerServices.ConditionalWeakTable<UIRoot, WindowPulse> s_windows = new();
         readonly List<ChartMotionTicker> _waiting = new(3);
         readonly Action _tick;
+        readonly UIRoot _root;
+        UIHost? _host;
         IDisposable? _timer;
         long _next;
         bool _dispatching;
+        bool _frameSubscribed;
+        bool _frameRequested;
 
         public UIClock Clock { get; }
         long Now => Clock.Now.Ticks / TimeSpan.TicksPerMillisecond;
 
-        WindowPulse(UIClock clock)
+        WindowPulse(UIRoot root, UIClock clock)
         {
+            _root = root;
+            _host = root.Host;
             Clock = clock;
             _tick = Dispatch;
         }
 
         public static WindowPulse For(UIRoot root, UIClock clock)
         {
-            if (s_windows.TryGetValue(root, out var pulse) && pulse.Clock == clock) return pulse;
-            pulse = new(clock);
+            if (s_windows.TryGetValue(root, out var pulse))
+            {
+                if (pulse.Clock == clock) return pulse;
+                pulse.Detach();
+            }
+            pulse = new(root, clock);
             s_windows.AddOrUpdate(root, pulse);
             return pulse;
+        }
+
+        bool CanUseFrames()
+        {
+            _host ??= _root.Host;
+            return _host is not null && Clock is not ManualUIClock;
+        }
+
+        bool WantsFrames()
+        {
+            if (!CanUseFrames()) return false;
+            for (int i = 0; i < _waiting.Count; i++)
+                if (_waiting[i].WantsSmoothFrames) return true;
+            return false;
+        }
+
+        void Detach()
+        {
+            if (_frameSubscribed && _host is not null) _host.FrameCompleted -= OnFrameCompleted;
+            _frameSubscribed = false;
+            _frameRequested = false;
+            _timer?.Dispose();
+            _timer = null;
+            _next = long.MaxValue;
         }
 
         public void Schedule(ChartMotionTicker ticker, int delay)
         {
             ticker._dueMs = Now + delay;
             _waiting.Add(ticker);
-            if (!_dispatching && (_timer is null || ticker._dueMs < _next)) Arm();
+            if (!_dispatching) Arm();
         }
 
         public void Cancel(ChartMotionTicker ticker)
         {
             _waiting.Remove(ticker);
-            if (!_dispatching && ticker._dueMs == _next) Arm();
+            if (!_dispatching) Arm();
         }
 
         void Arm()
         {
+            if (WantsFrames())
+            {
+                _timer?.Dispose();
+                _timer = null;
+                _next = long.MaxValue;
+                if (_host is { } host)
+                {
+                    if (!_frameSubscribed)
+                    {
+                        host.FrameCompleted += OnFrameCompleted;
+                        _frameSubscribed = true;
+                    }
+                    if (_waiting.Count > 0 && !_frameRequested)
+                    {
+                        _frameRequested = true;
+                        host.RequestFrame();
+                    }
+                }
+                return;
+            }
+            if (_frameSubscribed && _host is not null)
+            {
+                _host.FrameCompleted -= OnFrameCompleted;
+                _frameSubscribed = false;
+                _frameRequested = false;
+            }
             long earliest = long.MaxValue;
             foreach (var item in _waiting) earliest = Math.Min(earliest, item._dueMs);
             if (_timer is not null && earliest == _next) return;
@@ -306,6 +407,31 @@ public sealed class ChartMotionTicker : IDisposable
             _next = earliest;
             if (_waiting.Count > 0)
                 _timer = Clock.Schedule(TimeSpan.FromMilliseconds(Math.Max(0, earliest - Now)), _tick);
+        }
+
+        void OnFrameCompleted(UIHost host)
+        {
+            _frameRequested = false;
+            if (_dispatching || _waiting.Count == 0) return;
+            _dispatching = true;
+            long now = Now;
+            try
+            {
+                // Frame callbacks are the vsync pulse for animated detail charts. Paint every surface
+                // due on this refresh; small charts without a smooth surface stay on the UI clock.
+                for (int i = _waiting.Count - 1; i >= 0; --i)
+                {
+                    var item = _waiting[i];
+                    if (item._dueMs > now + 1) continue;
+                    _waiting.RemoveAt(i);
+                    item.OnTick();
+                }
+            }
+            finally
+            {
+                _dispatching = false;
+                Arm();
+            }
         }
 
         void Dispatch()
@@ -671,7 +797,7 @@ public static class ChartRenderer
         return pb.ToPathShared();
     }
 
-    public static void DrawSparkline(DrawingContext dc, Rect bounds, float[] values, Color color, float yMax, Color baseline, Color gridStrong, float scrollFraction = 0f, ChartPaintCache? cache = null, ChartScroll timeline = default, float scale = 1f)
+    public static void DrawSparkline(DrawingContext dc, Rect bounds, float[] values, Color color, float yMax, Color baseline, Color gridStrong, float scrollFraction = 0f, ChartPaintCache? cache = null, ChartScroll timeline = default, float scale = 1f, bool endMarker = true)
     {
         _ = gridStrong;
         var plot = PlotArea(bounds, 5f, 3f);
@@ -688,9 +814,12 @@ public static class ChartRenderer
         dc.ClipRect(bounds, false);
         var stroke = bounds.Height <= 64f || bounds.Width <= 160f ? s_sparkThin : s_line;
         DrawGeometry(dc, geometry, plot, color, 0.17f, 0f, stroke, shift, cache?.Raster, scale, timeline);
-        var p = EndPoint(geometry, plot, shift, animated);
-        dc.FillRoundRect(new RoundRect(new Rect(p.X - 2.5f, p.Y - 2.5f, 5f, 6f), 2.5f), color);
-        dc.FillRoundRect(new RoundRect(new Rect(p.X - 4.5f, p.Y - 4.5f, 9f, 10f), 4.5f), color.WithAlpha(0.22f));
+        if (endMarker)
+        {
+            var p = EndPoint(geometry, plot, shift, animated);
+            dc.FillRoundRect(new RoundRect(new Rect(p.X - 2.5f, p.Y - 2.5f, 5f, 6f), 2.5f), color);
+            dc.FillRoundRect(new RoundRect(new Rect(p.X - 4.5f, p.Y - 4.5f, 9f, 10f), 4.5f), color.WithAlpha(0.22f));
+        }
         dc.Restore();
     }
 
@@ -896,7 +1025,10 @@ public static class ChartRenderer
         var baseRef = new Ref<Element>();
         var overlayRef = new Ref<Element>();
         ticker?.TrackDetail(baseRef, series, yMax);
-        ticker?.TrackDetail(overlayRef, series, yMax);
+        // The transparent hover/cursor overlay only needs animation frames while it has something to draw:
+        // selected cursors always, hover crosshairs only while the pointer is over the chart.
+        if (float.IsFinite(selectedRatio)) ticker?.TrackDetail(overlayRef, series, yMax);
+        else ticker?.TrackDetail(overlayRef, series, yMax, () => hover.Visible);
 
         void InvalidateOverlay()
         {

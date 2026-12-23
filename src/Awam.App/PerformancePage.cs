@@ -69,14 +69,16 @@ public sealed partial class PerformancePage : Component
         _ = store.HardwareVersion.Value;
         var snap = store.Snapshot.Value;
         int device = Math.Clamp(store.PerformanceDevice.Value, 1, 5);
-        var palette = store.IsLight.Value ? ChartPalette.Light : ChartPalette.Dark;
+        bool classic = store.PerformanceClassic.Value;
+        var palette = classic
+            ? ChartPalette.WindowsLight
+            : (store.IsLight.Value ? ChartPalette.Light : ChartPalette.Dark);
         var frame = store.History.LiveMinute();
         var ticker = _ticker ??= new ChartMotionTicker(() => store.IsWindowVisibleForAnimation);
         ticker.Active = !snap.IsEmpty && !store.Paused.Value && !store.ReduceMotion.Value;
         var scroll = new ChartScroll(frame.EndMs, 60_000, store.IntervalMs.Value, ticker.Active) { SampleTimes = frame.SampleTimes };
         ticker.Begin(Root, scroll);
 
-        bool classic = store.PerformanceClassic.Value;
         return new Div
         {
             Class = (ClassValue)(classic ? "perf-page perf-classic" : "perf-page"),
@@ -114,6 +116,7 @@ public sealed partial class PerformancePage : Component
     Node BuildRail(AwamStore store, MonitorSnapshot snap, int current, string? subDevice, HistoryFrame frame, ChartPalette palette, ChartMotionTicker ticker, ChartScroll scroll)
     {
         bool empty = snap.IsEmpty;
+        bool classic = store.PerformanceClassic.Value;
         var hardware = store.Hardware;
         float diskMax = ChartRenderer.NiceMax(frame.Max(HistoryMetric.Disk), 1f);
         float netMax = ChartRenderer.NiceMax(frame.Max(HistoryMetric.Net), 1f);
@@ -124,11 +127,12 @@ public sealed partial class PerformancePage : Component
         {
             var cache = _previews.ForDevice(cacheSlot, !empty && ticker.Active && series.Length > 1);
             var chartScroll = deviceScroll ?? scroll;
+            // Rail miniatures refresh with the 1 Hz sample like Windows Task Manager; only the main detail chart
+            // runs a frame animation. This keeps 10+ thumbnails from competing with the focused graph.
             var thumb = new DrawingSurface
             {
                 Class = (ClassValue)"rail-thumb-chart",
-                Ref = empty ? null : ticker.TrackSparkline(series, max),
-                Draw = ctx => ChartRenderer.DrawSparkline(ctx.DrawingContext, ctx.ContentBox, empty ? [] : series, color, max, palette.Grid, palette.GridStrong, chartScroll.Fraction(), cache, chartScroll, ctx.Scale),
+                Draw = ctx => ChartRenderer.DrawSparkline(ctx.DrawingContext, ctx.ContentBox, empty ? [] : series, color, max, palette.Grid, palette.GridStrong, 0f, cache, chartScroll, ctx.Scale, endMarker: !classic),
             };
             var text = new NodeList
             {
@@ -155,9 +159,13 @@ public sealed partial class PerformancePage : Component
         AddButton("perf-device-2", Loc.T("内存"), empty ? "—" : HardwareFormat.MemorySpec(hardware), frame.Memory, 100f, palette.Memory, "memory", active(2), () => store.SelectPerformanceDevice(2), 2,
             meta: empty ? "—" : $"{Formatting.Bytes(snap.MemoryUsedBytes)} / {Formatting.Bytes(snap.MemoryTotalBytes)} ({Formatting.PercentWhole(snap.MemoryPercent)})");
 
-        railChildren.Add(new Text(Loc.T("磁盘")) { Class = (ClassValue)"rail-section" });
-        AddButton("perf-device-3", Loc.T("总计"), Loc.T("磁盘"), frame.Disk, diskMax, palette.Disk, "disk", active(3), () => store.SelectPerformanceDevice(3), 3,
-            meta: empty ? "—" : Formatting.RatePair(Loc.T("读"), snap.DiskReadBytesPerSec, Loc.T("写"), snap.DiskWriteBytesPerSec));
+        // Windows Task Manager's original style lists every device directly (no section headings or aggregate rows).
+        if (!classic)
+        {
+            railChildren.Add(new Text(Loc.T("磁盘")) { Class = (ClassValue)"rail-section" });
+            AddButton("perf-device-3", Loc.T("总计"), Loc.T("磁盘"), frame.Disk, diskMax, palette.Disk, "disk", active(3), () => store.SelectPerformanceDevice(3), 3,
+                meta: empty ? "—" : Formatting.RatePair(Loc.T("读"), snap.DiskReadBytesPerSec, Loc.T("写"), snap.DiskWriteBytesPerSec));
+        }
         if (!empty && snap.DiskDevices.Length > 0)
         {
             for (int i = 0; i < snap.DiskDevices.Length; i++)
@@ -173,9 +181,12 @@ public sealed partial class PerformancePage : Component
             }
         }
 
-        railChildren.Add(new Text(Loc.T("网络")) { Class = (ClassValue)"rail-section" });
-        AddButton("perf-device-4", Loc.T("总计"), Loc.T("网络"), frame.Net, netMax, palette.Net, "net", active(4), () => store.SelectPerformanceDevice(4), 4,
-            meta: empty ? "—" : Formatting.RatePair(Loc.T("收"), snap.NetRecvBytesPerSec, Loc.T("发"), snap.NetSendBytesPerSec));
+        if (!classic)
+        {
+            railChildren.Add(new Text(Loc.T("网络")) { Class = (ClassValue)"rail-section" });
+            AddButton("perf-device-4", Loc.T("总计"), Loc.T("网络"), frame.Net, netMax, palette.Net, "net", active(4), () => store.SelectPerformanceDevice(4), 4,
+                meta: empty ? "—" : Formatting.RatePair(Loc.T("收"), snap.NetRecvBytesPerSec, Loc.T("发"), snap.NetSendBytesPerSec));
+        }
         if (!empty && snap.NetworkDevices.Length > 0)
         {
             for (int i = 0; i < snap.NetworkDevices.Length; i++)
@@ -191,7 +202,7 @@ public sealed partial class PerformancePage : Component
             }
         }
 
-        railChildren.Add(new Text("GPU") { Class = (ClassValue)"rail-section" });
+        if (!classic) railChildren.Add(new Text("GPU") { Class = (ClassValue)"rail-section" });
         if (!empty && snap.GpuDevices.Length > 0)
         {
             for (int i = 0; i < snap.GpuDevices.Length; i++)
@@ -200,7 +211,7 @@ public sealed partial class PerformancePage : Component
                 string? subKey = i == 0 ? null : g.Id;
                 var series = store.DeviceHistory.GetSeries("gpu:" + g.Id, 0, 60_000, out long[] sampleTimes);
                 var deviceScroll = ScrollFor(sampleTimes, store.IntervalMs.Value, ticker.Active);
-                bool isActive = current == 5 && (subDevice is null || subDevice == g.Id);
+                bool isActive = current == 5 && (i == 0 ? subDevice is null : string.Equals(subDevice, g.Id, StringComparison.Ordinal));
                 string id = i == 0 ? "perf-device-5" : "perf-gpu-" + i;
                 AddButton(id, g.Name, string.IsNullOrWhiteSpace(g.Detail) ? Loc.T("显卡") : g.Detail, series, 100f, palette.Gpu, "gpu",
                     isActive, () => store.SelectPerformanceDevice(5, subKey), 5 + i, meta: HardwareFormat.GpuDeviceStatus(g), deviceScroll: deviceScroll);
@@ -304,9 +315,8 @@ public sealed partial class PerformancePage : Component
                         var coreChart = new DrawingSurface
                         {
                             Class = (ClassValue)"core-spark",
-                            Ref = ticker.TrackSparkline(series, 100f),
                             Draw = ctx => ChartRenderer.DrawSparkline(ctx.DrawingContext, ctx.ContentBox, series, palette.Cpu, 100f,
-                                palette.Grid, palette.GridStrong, scroll.Fraction(), plot, scroll, ctx.Scale),
+                                palette.Grid, palette.GridStrong, 0f, plot, scroll, ctx.Scale, endMarker: !classic),
                         };
                         grid.Children.Add(new Div
                         {
@@ -866,8 +876,67 @@ public sealed partial class PerformancePage : Component
                     ticker: ticker, scroll: ScrollFor(memoryTimes, store.IntervalMs.Value, ticker.Active), cache: _gpuPlot),
             ],
         });
-        card.Children.Add(BuildGpuStats(gpu, hw, gpu.UtilizationPercent, dedicatedUsed, sharedUsed, dedicatedTotal, sharedTotal));
+        card.Children.Add(BuildClassicGpuStats(gpu, hw, gpu.UtilizationPercent, dedicatedUsed, sharedUsed, dedicatedTotal, sharedTotal));
         return card;
+    }
+
+    static Node BuildClassicGpuStats(GpuDeviceSample gpu, GpuHardwareInfo? hw, double utilizationPercent,
+        long dedicatedUsed, long sharedUsed, long dedicatedTotal, long sharedTotal)
+    {
+        var block = new Div { Class = (ClassValue)"classic-gpu-stats" };
+        NodeList BigColumn(out Node col)
+        {
+            var list = new NodeList();
+            col = new Div { Class = (ClassValue)"classic-gpu-stat-col", Children = list };
+            return list;
+        }
+        void Big(NodeList column, string label, string value) => column.Add(new Div
+        {
+            Class = (ClassValue)"classic-gpu-stat",
+            Children =
+            [
+                new Text(label) { Class = (ClassValue)"gpu-stat-label" },
+                new Text(value) { Class = (ClassValue)"gpu-stat-value" },
+            ],
+        });
+
+        // Task Manager keeps the live headline numbers in two columns, with quiet spec rows beside them.
+        var primary = BigColumn(out var primaryCol);
+        Big(primary, Loc.T("利用率"), Formatting.PercentWhole(utilizationPercent));
+        Big(primary, Loc.T("专用 GPU 内存"), PairWithMax(dedicatedUsed, dedicatedTotal));
+        Big(primary, Loc.T("温度"), gpu.TemperatureC is { } temp ? $"{temp:0} °C" : "—");
+
+        var memory = BigColumn(out var memoryCol);
+        Big(memory, Loc.T("共享 GPU 内存"), PairWithMax(sharedUsed, sharedTotal));
+        long usedTotal = dedicatedUsed > long.MaxValue - sharedUsed ? long.MaxValue : Math.Max(0, dedicatedUsed) + Math.Max(0, sharedUsed);
+        long maxTotal = dedicatedTotal > long.MaxValue - sharedTotal ? long.MaxValue : Math.Max(0, dedicatedTotal) + Math.Max(0, sharedTotal);
+        Big(memory, Loc.T("GPU 内存"), PairWithMax(usedTotal, maxTotal));
+        Big(memory, Loc.T("功率"), gpu.PowerWatts is { } watts ? $"{watts:0.#} W" : "—");
+
+        var spec = new Div { Class = (ClassValue)"classic-gpu-specs" };
+        void Spec(string label, string value) => spec.Children.Add(new Div
+        {
+            Class = (ClassValue)"classic-gpu-spec-row",
+            Children =
+            [
+                new Text(label) { Class = (ClassValue)"classic-gpu-spec-label" },
+                new Text(value) { Class = (ClassValue)"classic-gpu-spec-value" },
+            ],
+        });
+        Spec(Loc.T("驱动版本"), string.IsNullOrEmpty(hw?.DriverVersion) ? "—" : hw.DriverVersion);
+        Spec(Loc.T("驱动日期"), string.IsNullOrEmpty(hw?.DriverDate) ? "—" : hw.DriverDate);
+        Spec(Loc.T("DirectX 版本"), string.IsNullOrEmpty(hw?.DirectXVersion) ? "—" : hw.DirectXVersion);
+        Spec(Loc.T("物理位置"), hw is { HasPciLocation: true }
+            ? Loc.F("PCI 总线 {0}、设备 {1}、功能 {2}", hw.BusNumber, hw.DeviceNumber, hw.FunctionNumber)
+            : "—");
+        Spec(Loc.T("显存频率"), gpu.MemoryClockMHz is { } clock ? $"{clock:0} MHz" : "—");
+        Spec(Loc.T("风扇转速"), gpu.FanRpm is { } rpm ? $"{rpm:0} RPM" : "—");
+        Spec(Loc.T("为硬件保留的内存"), hw is { HardwareReservedBytes: > 0 } ? Formatting.Bytes(hw.HardwareReservedBytes) : "—");
+
+        block.Children.Add(primaryCol);
+        block.Children.Add(memoryCol);
+        block.Children.Add(spec);
+        return block;
     }
 
     static float MaxOf(float[] values)

@@ -110,7 +110,7 @@ public class V0250MainTests
         Assert.NotNull(session.FindById("perf-style-modern"));
         Assert.Equal(4, session.Descendants().Count(e => HasClass(e, "classic-engine-cell")));
         Assert.Contains(session.Descendants(), e => HasClass(e, "classic-memory-chart"));
-        Assert.Contains(session.Descendants(), e => HasClass(e, "gpu-stats-grid"));
+        Assert.Contains(session.Descendants(), e => HasClass(e, "classic-gpu-stats"));
         session.Click(session.FindById("perf-style-modern")!);
         session.Settle(3);
         Assert.False(store.PerformanceClassic.Peek());

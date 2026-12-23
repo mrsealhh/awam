@@ -189,6 +189,7 @@ public sealed partial class AwamApp : Component
         bool pluginBgOn = _store.PluginModeEnabled.Value && _store.PluginThemeTransparencyEnabled.Value;
         string appClass = "app" + (string.IsNullOrEmpty(themeClass) ? "" : " " + themeClass)
             + (pluginBgOn ? " plugin-bg-on" : "") + (_store.UseMicaBackdrop.Value ? " mica-mode" : "")
+            + (page == AwamPage.Performance && _store.PerformanceClassic.Value ? " perf-classic-app" : "")
             + (animate ? " motion" : "");
         return Provide(_store, new Div
         {
@@ -362,7 +363,7 @@ public sealed partial class NavView : Component
             bool classic = store.PerformanceClassic.Value;
             children.Add(new Div
             {
-                Class = (AwAUI.UI.ClassValue)"perf-style-switch",
+                Class = (AwAUI.UI.ClassValue)("perf-style-switch" + (classic ? " is-classic" : "")),
                 Children =
                 [
                     Ui.Button("perf-style-modern", Loc.T("现代风格"), _ => store.SetPerformanceClassic(false), classic ? "perf-style-btn" : "perf-style-btn is-active"),

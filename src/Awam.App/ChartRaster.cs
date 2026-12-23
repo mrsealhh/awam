@@ -20,6 +20,8 @@ internal sealed class ChartRaster(int byteBudget) : IDisposable
 
     public bool HasBuffer => _tiles.Length > 0;
     public long BufferBytes => _bufferBytes;
+    internal int FullRedraws { get; private set; }
+    internal int AppendRedraws { get; private set; }
 
     readonly record struct Style(Rect Plot, float Scale, float YMax, Color Color, Stroke Stroke,
         float TopAlpha, float BottomAlpha, long WindowMs, long IntervalMs);
@@ -80,13 +82,15 @@ internal sealed class ChartRaster(int byteBudget) : IDisposable
         }
 
         var times = timeline.SampleTimes!;
-        bool append = _strip is not null && _style == style && CanAppend(times, geometry.Values, timeline, guard / pixelsPerMs);
+        bool append = _strip is not null && _style == style && CanAppend(times, geometry.Values, timeline);
         if (append && timeline.FrameEndMs == _previous.FrameEndMs)
         {
             _values = geometry.Values;
             _previous = timeline;
             return true;
         }
+        if (append) AppendRedraws++;
+        else FullRedraws++;
         double advance = append ? (timeline.FrameEndMs - _previous.FrameEndMs) * pixelsPerMs : 0;
         _offset = append ? (_offset + advance) % length : 0;
         int first = (int)_offset;
@@ -136,15 +140,16 @@ internal sealed class ChartRaster(int byteBudget) : IDisposable
         return true;
     }
 
-    bool CanAppend(long[] times, float[] values, ChartScroll timeline, double guardMs)
+    bool CanAppend(long[] times, float[] values, ChartScroll timeline)
     {
         long elapsed = timeline.FrameEndMs - _previous.FrameEndMs;
         if (elapsed < 0 || elapsed >= timeline.WindowMs) return false;
         var old = _previous.SampleTimes!;
         int skip = Array.BinarySearch(old, times[0]);
         if (skip < 0 || old.Length - skip > times.Length) return false;
-        // If discarded data was still visible we must also erase the left edge.
-        if (skip > 0 && times[0] > timeline.FrameEndMs - timeline.WindowMs - timeline.MaxElapsedMs - guardMs) return false;
+        // A trimmed oldest sample is already baked into the retained strip on the left; it simply exits the
+        // viewport with the next scroll offset. Demanding its erasure here forced a full tile rebuild every
+        // second for rolling 60 s device windows (whose oldest sample sits exactly on the lag edge).
         int shared = old.Length - skip;
         return old.AsSpan(skip).SequenceEqual(times.AsSpan(0, shared)) &&
             _values.AsSpan(skip).SequenceEqual(values.AsSpan(0, shared));
