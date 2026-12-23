@@ -203,10 +203,15 @@ internal sealed unsafe class GpuTelemetryCollector : IDisposable
         try { _ = D3DKMTCloseAdapter(ref handle); } catch { }
     }
 
-    public bool Query(int index, GpuHardwareInfo? gpu, out double? temperatureC, out double? powerWatts)
+    public bool Query(int index, GpuHardwareInfo? gpu, out double? temperatureC, out double? powerWatts) =>
+        Query(index, gpu, out temperatureC, out powerWatts, out _, out _);
+
+    public bool Query(int index, GpuHardwareInfo? gpu, out double? temperatureC, out double? powerWatts, out double? memoryClockMHz, out double? fanRpm)
     {
         temperatureC = null;
         powerWatts = null;
+        memoryClockMHz = null;
+        fanRpm = null;
         if (_disposed || !OperatingSystem.IsWindows()) return false;
         AdapterState? state = index >= 0 && index < _adapters.Count ? _adapters[index] : null;
         string name = state?.Name ?? gpu?.Name ?? "";
@@ -232,6 +237,9 @@ internal sealed unsafe class GpuTelemetryCollector : IDisposable
                 double? temp = AdapterTemperature(perf.Temperature);
                 if (temp is not null) temperatureC = temp;
                 if (perf.Power > 0 && perf.Power <= 20_000) wddmPower = perf.Power / 10.0;
+                if (perf.MemoryFrequency is >= 1_000_000 and <= 100_000_000_000)
+                    memoryClockMHz = Math.Round(perf.MemoryFrequency / 1_000_000.0, 0);
+                if (perf.FanRPM is >= 1 and <= 20_000) fanRpm = perf.FanRPM;
             }
             else
             {

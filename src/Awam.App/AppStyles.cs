@@ -609,7 +609,7 @@ public static partial class AppStyles
             display: flex; align-items: center; justify-content: center; color: #ffffff; font-size: 10px; font-weight: 700;
         }
         .rail-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-        .rail-title { color: var(--text); font-size: 11.5px; font-weight: 600; line-height: 16px; white-space: nowrap; }
+        .rail-title { color: var(--text); font-size: 11.5px; font-weight: 600; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .rail-sub { color: var(--muted); font-size: 10px; line-height: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .perf-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 9px; overflow-y: auto; }
         .perf-card { flex-shrink: 0; }
@@ -1295,6 +1295,59 @@ public static partial class AppStyles
         .settings-card .theme-tile-name { font-size: 11.5px; font-weight: 600; }
         .settings-card .theme-tile-sub { font-size: 9.5px; }
         .settings-card .about-list { color: var(--text-2); font-size: 11px; line-height: 19px; padding: 5px 0; border-top: 1px solid var(--border-soft); white-space: normal; }
+        .rail-title { overflow: hidden; text-overflow: ellipsis; }
+        .perf-style-switch { display: flex; align-items: center; gap: 4px; margin-left: 4px; flex-shrink: 0; }
+        .perf-style-btn {
+            height: 26px; padding: 0 10px; display: flex; align-items: center; justify-content: center;
+            border: 1px solid var(--border-soft); border-radius: 999px; background-color: var(--card-2);
+            color: var(--text-2); font-size: 11px; white-space: nowrap; cursor: pointer;
+        }
+        .perf-style-btn:hover { color: var(--text); border-color: var(--border-strong); }
+        .perf-style-btn.is-active { color: var(--accent); background-color: var(--accent-soft); border-color: var(--accent-border); font-weight: 600; }
+        .gpu-chart-picker { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+        .gpu-engine-toggle { min-width: 76px; justify-content: space-between; }
+        .perf-device { position: relative; }
+        .gpu-engine-menu {
+            position: absolute; top: 58px; left: 22px; z-index: 40;
+            display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px;
+            width: 380px; max-width: calc(100% - 44px); padding: 7px;
+            border: 1px solid var(--border-strong); border-radius: 9px; background-color: var(--card);
+            box-shadow: 0 14px 34px rgba(0, 0, 0, 0.18);
+        }
+        .gpu-engine-menu-title { grid-column: 1 / -1; color: var(--muted); font-size: 10.5px; padding: 1px 5px 4px 5px; }
+        .gpu-engine-option {
+            display: flex; align-items: center; justify-content: space-between; gap: 8px;
+            min-height: 27px; padding: 0 8px; border-radius: 6px; color: var(--text-2); font-size: 11.5px; cursor: pointer;
+        }
+        .gpu-engine-option:hover { background-color: var(--card-2); color: var(--text); }
+        .gpu-engine-option.is-active { background-color: var(--accent-soft); color: var(--accent); font-weight: 600; }
+        .gpu-engine-option-value { color: var(--muted); font-size: 10.5px; }
+        .gpu-engine-option.is-active .gpu-engine-option-value { color: var(--accent); }
+        .gpu-stats-grid {
+            display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px 22px;
+            margin-top: 16px; flex-shrink: 0;
+        }
+        .gpu-stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+        .gpu-stat-label { color: var(--muted); font-size: 11px; line-height: 15px; }
+        .gpu-stat-value { color: var(--text); font-size: 18px; font-weight: 500; line-height: 25px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .classic-gpu-engine-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; margin-top: 8px; flex-shrink: 0; }
+        .classic-engine-cell { min-width: 0; }
+        .classic-engine-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; color: var(--text); font-size: 12px; line-height: 17px; margin-bottom: 3px; }
+        .classic-engine-value { color: var(--text-2); font-size: 11px; white-space: nowrap; }
+        .classic-engine-chart { width: 100%; height: 118px; }
+        .classic-memory-section { margin-top: 12px; flex-shrink: 0; }
+        .classic-memory-chart { width: 100%; height: 104px; }
+        .perf-classic .perf-device { border-radius: 4px; padding: 16px 20px 18px 20px; }
+        .perf-classic .perf-title-row { margin-bottom: 10px; }
+        .perf-classic .perf-device-title { font-size: 24px; font-weight: 600; }
+        .perf-classic .rail-item { flex-direction: row-reverse; padding: 8px 10px; border-radius: 3px; }
+        .perf-classic .rail-text { align-items: flex-start; }
+        .perf-classic .rail-thumb { width: 72px; height: 46px; border-radius: 2px; }
+        .perf-classic .rail-title { font-size: 12.5px; }
+        .perf-classic .perf-chart-wrap { padding: 0; }
+        .perf-classic .classic-main-chart { height: 222px; margin-bottom: 8px; }
+        .perf-classic .cores-viewport { max-height: 258px; }
+        .perf-classic .gpu-stat-value { font-size: 17px; font-weight: 400; }
         @media (max-width: 1150px) {
             .settings-columns { grid-template-columns: minmax(0, 1fr); }
         }

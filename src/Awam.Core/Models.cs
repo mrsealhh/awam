@@ -205,7 +205,42 @@ public sealed record GpuHardwareInfo(
     bool IsDiscrete,
     ulong Luid = 0,
     uint VendorId = 0,
-    uint DeviceId = 0);
+    uint DeviceId = 0,
+    long SharedMemoryBytes = 0,
+    string DriverVersion = "",
+    string DriverDate = "",
+    string DirectXVersion = "",
+    bool HasPciLocation = false,
+    uint BusNumber = 0,
+    uint DeviceNumber = 0,
+    uint FunctionNumber = 0,
+    long HardwareReservedBytes = 0);
+
+/// <summary>Per-engine GPU utilization percentages from the PDH GPU Engine counter, in canonical engine slots.</summary>
+public readonly record struct GpuEngineValues(
+    float ThreeD,
+    float Copy,
+    float VideoDecode,
+    float VideoEncode,
+    float VideoProcessing,
+    float Compute,
+    float LegacyOverlay,
+    float Other)
+{
+    public const int Count = 8;
+
+    public float this[int index] => index switch
+    {
+        0 => ThreeD,
+        1 => Copy,
+        2 => VideoDecode,
+        3 => VideoEncode,
+        4 => VideoProcessing,
+        5 => Compute,
+        6 => LegacyOverlay,
+        _ => Other,
+    };
+}
 
 /// <summary>Optional read-only drive health details from NVMe SMART/Health log or ATA SMART data.</summary>
 public sealed record StorageHealthInfo(
@@ -235,7 +270,12 @@ public readonly record struct GpuDeviceSample(
     long DedicatedBytes,
     long SharedBytes,
     double? TemperatureC,
-    double? PowerWatts);
+    double? PowerWatts,
+    GpuEngineValues Engines = default,
+    long DedicatedTotalBytes = 0,
+    long SharedTotalBytes = 0,
+    double? MemoryClockMHz = null,
+    double? FanRpm = null);
 
 public sealed record HardwareInfo
 {

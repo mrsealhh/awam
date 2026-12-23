@@ -269,6 +269,14 @@ public sealed partial class SettingsPage : Component
                     },
                     new Text(Loc.T("显示进程页顶部的 CPU、内存、磁盘、网络与 GPU 概览状态卡片；关闭后进程表获得更多空间，默认开启。")) { Class = (ClassValue)"settings-desc" },
                 ]),
+                Row(Loc.T("性能页风格"), [
+                    new AwA.Arc.Switch
+                    {
+                        Id = "settings-performance-classic", Label = Loc.T("Windows 原版风格性能页"),
+                        Checked = store.PerformanceClassic.Value, CheckedChanged = store.SetPerformanceClassic,
+                    },
+                    new Text(Loc.T("使用接近 Windows 任务管理器的白底小图、引擎网格与硬件属性布局；关闭则使用 Awam 现代卡片风格。")) { Class = (ClassValue)"settings-desc" },
+                ]),
             ],
             "span-12"));
 

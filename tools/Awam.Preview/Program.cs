@@ -91,6 +91,7 @@ public static class Program
         if (Option("--select") is { } selectText && int.TryParse(selectText, out int pid)) store.SelectedPid.Value = pid;
         if (Option("--perf") is { } perfText && int.TryParse(perfText, out int device)) store.PerformanceDevice.Value = device;
         if (Has("--cores")) store.PerformanceShowCores.Value = true;
+        if (Has("--classic")) store.PerformanceClassic.Value = true;
         if (pluginDemo)
         {
             store.PluginModeEnabled.Value = true;

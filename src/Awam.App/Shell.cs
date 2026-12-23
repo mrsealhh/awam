@@ -357,6 +357,19 @@ public sealed partial class NavView : Component
                 store.ShowHardwarePanel.Value ? "nav-icon is-active" : "nav-icon", size: "15px"));
             children.Add(Ui.IconButton("nav-run-task", UiIcons.Terminal, Loc.T("运行新任务"), _ => store.OpenRunTaskDialog(), "nav-icon", size: "15px"));
         }
+        else if (current == AwamPage.Performance)
+        {
+            bool classic = store.PerformanceClassic.Value;
+            children.Add(new Div
+            {
+                Class = (AwAUI.UI.ClassValue)"perf-style-switch",
+                Children =
+                [
+                    Ui.Button("perf-style-modern", Loc.T("现代风格"), _ => store.SetPerformanceClassic(false), classic ? "perf-style-btn" : "perf-style-btn is-active"),
+                    Ui.Button("perf-style-windows", Loc.T("原版风格"), _ => store.SetPerformanceClassic(true), classic ? "perf-style-btn is-active" : "perf-style-btn"),
+                ],
+            });
+        }
         string favLabel = favoriteCount > 0 ? Loc.F("我的关注（{0}）", favoriteCount) : Loc.T("我的关注");
         var favChildren = new NodeList { new Icon(favoriteCount > 0 ? UiIcons.StarFilled : UiIcons.Star) { Size = "15px" } };
         if (favoriteCount > 0)

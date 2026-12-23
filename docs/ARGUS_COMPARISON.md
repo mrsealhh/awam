@@ -369,3 +369,22 @@
 | `LICENSE` | 5,177 | `E86BE6D056EFCC52BD6D3505B07D5867F773BC8B6184B252B3909D44CDF0E8E4` |
 | `THIRD-PARTY-NOTICES.md` | 4,710 | `09C151FB9A7CF9E4EACB7A64B294D3DECF81235FE44D157C377249EB7D783BBD` |
 | `SHA256SUMS.txt` | 4,972 | `B7E4B24DC1B6C9217374B38A80978DC5C7DB016F42A468952F7F635A33C4C023` |
+
+### 3.27 v0.25.0 小图细线、GPU 显存/硬件属性/引擎图表与 Windows 原版性能页
+
+- **小图细线**：`ChartRenderer.DrawSparkline` 对高度 ≤64px 或宽度 ≤160px 的迷你图使用 1.0px 细线（原 1.8px），并调整 `DrawWidgetSparkline` 为 1.35px；CPU 核心网格与左侧轨道缩略图线条不再糊成一片。
+- **纯色面积填充**：`SeriesGeometry.AreaPaint` 从“顶部色 → 底部透明/白色”的纵向渐变改为单一纯色半透明填充（缓存仅由颜色与 alpha 决定）；折线图/迷你图不再出现渐变到白底像没画的情况，各图面积透明度统一为 0.10–0.17。
+- **GPU 不再左右抽搐**：根因是 `DeviceHistoryStore` 的设备历史只有值没有时间戳，而 GPU/磁盘/网络设备图错误复用了全局 60s `ChartScroll`，导致静态几何被每秒 ±1/60 宽度的 `scrollFraction` 平移并在新样本时回弹。现在 `DeviceHistoryStore.Series` 记录每个样本的 Unix ms 时间戳，提供按窗口截取的 `GetSeries(key, channel, windowMs, out times)` 与 `GetGpuEngineSeries`；`PerformancePage` 为每个设备/引擎图表构造匹配样本时间的 `ChartScroll`（`ScrollFor`），GPU、磁盘/网络子设备、左侧缩略图均使用自身时间轴，动画连续且无回跳。
+- **GPU 显存与硬件属性补齐**：
+  - `GpuHardwareInfo` 新增 `SharedMemoryBytes`、`DriverVersion/DriverDate/DirectXVersion`、PCI 总线/设备/功能与 `HardwareReservedBytes`；新增 `GpuHardwareDetails` 通过注册表显示类键读取驱动版本/日期，通过 `D3DKMTQueryAdapterInfo`（`GETSEGMENTSIZE`/`ADAPTERADDRESS`）读取共享显存总量、PCI 位置与硬件保留显存（KMT 专用总量 − DXGI 专用量），通过 `D3D12CreateDevice` 探测 DirectX Feature Level（本机 Intel UHD 730 实测 `32.0.101.6129 / 10-18-2024 / 12 (FL 12.1) / PCI 0-2-0 / 15.9 GB 共享`）。
+  - `GpuDeviceSample` 新增 `Engines`（8 个 PDH 引擎槽固定值结构，零堆分配）、`DedicatedTotalBytes/SharedTotalBytes`、`MemoryClockMHz/FanRpm`；`GpuTelemetryCollector.Query` 扩展从 WDDM perf data 读取显存频率与风扇 RPM。
+  - GPU 详情页新增 `gpu-stats-grid`，逐项展示：利用率、温度、功率、专用 GPU 内存 `used / max`、共享 GPU 内存 `used / max`、GPU 内存（合计 `used / max`）、显存频率、风扇转速、驱动版本、驱动日期、DirectX 版本、物理位置、为硬件保留的内存（不可用显示 `—`）。
+- **GPU 可选择图表**：`PdhTelemetry.GetGpuEngines` 暴露每个 GPU 的 8 类引擎利用率；`DeviceHistoryStore` 为 GPU 额外保存 8 通道引擎历史（`GpuEngineValues`），并新增 GPU 内存通道 4=共享 MB、5=合计 MB（`ChannelCount` 6）。现代 GPU 卡片标题行新增下拉按钮 `perf-gpu-engine-toggle` 与浮层菜单 `perf-gpu-engine-0..8`（总体、3D、Copy、视频解码、视频编码、视频处理、计算、叠加、其他），选中项切换图表序列并显示对应百分比；`Awam.Preview` 新增 `--classic` 用于原版视图截图。
+- **Windows 原版风格性能页**：`UserPreferences.PerformanceClassic` / `AwamStore.PerformanceClassic`（默认关闭）持久化到 `performanceClassic=`；性能页导航栏右侧新增「现代风格 / 原版风格」切换（`perf-style-modern` / `perf-style-windows`），设置页新增「性能页风格」开关。原版模式下：
+  - 左侧轨道缩略图移到文字左侧、Windows 风格小方图；
+  - CPU 卡片保留总利用率主图 + 紧凑核心网格 + 基础信息；
+  - GPU 卡片按 Windows 任务管理器布局展示 2 列引擎曲线网格（当前有数据的引擎，2 列 + 每图 `%` 与标签）、主显存使用量图（离散 GPU 显示专用显存，集成 GPU 显示共享显存，标题栏标 `used / max`）以及完整硬件属性网格；
+  - 现代模式下保留 Awam 现有卡片与新增 GPU 引擎下拉选择。
+- **左侧名称溢出**：`.rail-title` 增加 `overflow:hidden; text-overflow:ellipsis`（基础与覆盖样式两处），过长的磁盘/网络/GPU 名称不再压到缩略图上。
+- **测试与验证**：新增 `V0250MainTests` 5 项（纯色填充缓存、设备历史时间戳/引擎/显存通道、GPU 硬件属性与引擎切换、原版风格引擎网格/显存图与切换、偏好往返）；总测试 **478**。Release `scripts/verify.ps1` **exit 0**：**478 / 478 通过**（2m18s），构建 0 警告 0 错误；`perf-gate.ps1` PASSED（PDH **3.62 ms / 0 B 每样本**；原生 **15.91 ms / 82.1 B 每进程**，569 进程；引擎 **0.000 ms / 0 B**；设备历史 **0.001 ms / 0 B**）；50 张无头截图全部 `warnings=0 errors=0`。首轮全量测试命中已知环境噪声 `V0208FeatureTests` 稳态分配（进程数瞬时波动）失败，重跑通过。实机硬件探测确认 Intel UHD 730 属性读取正确。
+- **本地 NativeAOT 冒烟**：`artifacts/publish-v0250-aot/Awam.exe` **19,383,296 B**，FileVersion `0.25.0.0`，SHA-256 `49E53BB1458E72921B8183758C0767E8BBD120E93BD8D701CD1ED28F618866BF`；`--mcp` 返回 version `0.25.0` 且 `tools/list` 正常，exit 0；PerfProbe `collect --demo` 3 样本 exit 0。本地 Inno Setup 编译通过：`artifacts/Awam-Setup.exe` **10,857,774 B**，SHA-256 `3E8EAE850C781FB903854A2CA1BB478DC3188C8686B9B7EB9C4E38BC0C5C31BA`。

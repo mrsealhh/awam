@@ -266,6 +266,7 @@ internal static class HardwareInfoCollector
             if (discrete != 0) return discrete;
             return b.MemoryBytes.CompareTo(a.MemoryBytes);
         });
+        for (int i = 0; i < adapters.Count; i++) adapters[i] = GpuHardwareDetails.Enrich(adapters[i]);
         return adapters.ToArray();
     }
 
@@ -545,7 +546,9 @@ internal static class HardwareInfoCollector
                     bool intelIntegrated = desc.VendorId == 0x8086 && !name.Contains("Arc", StringComparison.OrdinalIgnoreCase);
                     bool discrete = !intelIntegrated && (memory >= 128L * 1024 * 1024 || desc.VendorId == 0x10DE || desc.VendorId == 0x1002);
                     ulong luid = ((ulong)(uint)desc.LuidHigh << 32) | desc.LuidLow;
-                    list.Add(new GpuHardwareInfo(name, memory, discrete, luid, desc.VendorId, desc.DeviceId));
+                    string directX = GpuHardwareDetails.TryQueryDirectX(adapter);
+                    list.Add(new GpuHardwareInfo(name, memory, discrete, luid, desc.VendorId, desc.DeviceId,
+                        (long)desc.SharedSystemMemory, DirectXVersion: directX));
                 }
                 finally { releaseAdapter(adapter); }
             }

@@ -433,7 +433,7 @@ public sealed class SeriesGeometry
     bool _smoothArea, _smoothLine, _extend, _hasData;
     Paint _areaPaint;
     Color _paintColor;
-    float _paintTop, _paintBottom, _paintTopAlpha, _paintBottomAlpha;
+    float _paintTopAlpha;
     bool _hasPaint;
 
     VectorPath? _area, _line;
@@ -530,15 +530,14 @@ public sealed class SeriesGeometry
 
     public Paint AreaPaint(in Rect plot, Color color, float topAlpha, float bottomAlpha)
     {
-        if (!_hasPaint || color != _paintColor || plot.Top != _paintTop || plot.Bottom != _paintBottom || topAlpha != _paintTopAlpha || bottomAlpha != _paintBottomAlpha)
+        _ = plot;
+        _ = bottomAlpha;
+        // Solid tinted area fill (no top-to-bottom gradient fading into the white page background).
+        if (!_hasPaint || color != _paintColor || topAlpha != _paintTopAlpha)
         {
-            GradientStop[] stops = [new GradientStop(0f, color.WithAlpha(topAlpha)), new GradientStop(1f, color.WithAlpha(bottomAlpha))];
-            _areaPaint = new Paint(new LinearGradientBrush(new Point(plot.Left, plot.Top), new Point(plot.Left, plot.Bottom), stops));
+            _areaPaint = new Paint(color.WithAlpha(topAlpha));
             _paintColor = color;
-            _paintTop = plot.Top;
-            _paintBottom = plot.Bottom;
             _paintTopAlpha = topAlpha;
-            _paintBottomAlpha = bottomAlpha;
             _hasPaint = true;
         }
         return _areaPaint;
@@ -551,7 +550,8 @@ public static class ChartRenderer
     static readonly Stroke s_line = new(1.8f, StrokeCap.Round, StrokeJoin.Round);
     static readonly Stroke s_lineStrong = new(2.1f, StrokeCap.Round, StrokeJoin.Round);
     static readonly Stroke s_lineThin = new(1.35f, StrokeCap.Round, StrokeJoin.Round);
-    static readonly Stroke s_widgetLine = new(1.55f, StrokeCap.Round, StrokeJoin.Round);
+    static readonly Stroke s_widgetLine = new(1.35f, StrokeCap.Round, StrokeJoin.Round);
+    static readonly Stroke s_sparkThin = new(1.0f, StrokeCap.Round, StrokeJoin.Round);
 
 
     public static Rect PlotArea(in Rect box, float insetTop = 4f, float insetBottom = 3f)
@@ -686,7 +686,8 @@ public static class ChartRenderer
         float shift = animated ? plot.Width * Math.Clamp(scrollFraction, -1f, 1f) : 0f;
         dc.Save();
         dc.ClipRect(bounds, false);
-        DrawGeometry(dc, geometry, plot, color, 0.30f, 0.0f, s_line, shift, cache?.Raster, scale, timeline);
+        var stroke = bounds.Height <= 64f || bounds.Width <= 160f ? s_sparkThin : s_line;
+        DrawGeometry(dc, geometry, plot, color, 0.17f, 0f, stroke, shift, cache?.Raster, scale, timeline);
         var p = EndPoint(geometry, plot, shift, animated);
         dc.FillRoundRect(new RoundRect(new Rect(p.X - 2.5f, p.Y - 2.5f, 5f, 6f), 2.5f), color);
         dc.FillRoundRect(new RoundRect(new Rect(p.X - 4.5f, p.Y - 4.5f, 9f, 10f), 4.5f), color.WithAlpha(0.22f));
@@ -705,7 +706,7 @@ public static class ChartRenderer
         float shift = animated ? plot.Width * Math.Clamp(scrollFraction, -1f, 1f) : 0f;
         dc.Save();
         dc.ClipRect(bounds, false);
-        DrawGeometry(dc, geometry, plot, color, 0.28f, 0.015f, s_widgetLine, shift, cache?.Raster, scale, timeline);
+        DrawGeometry(dc, geometry, plot, color, 0.17f, 0.17f, s_widgetLine, shift, cache?.Raster, scale, timeline);
         var p = EndPoint(geometry, plot, shift, animated);
         dc.FillRoundRect(new RoundRect(new Rect(p.X - 4.5f, p.Y - 4.5f, 9f, 9f), 4.5f), color.WithAlpha(0.20f));
         dc.FillRoundRect(new RoundRect(new Rect(p.X - 2f, p.Y - 2f, 4f, 5f), 2f), color);
@@ -779,7 +780,7 @@ public static class ChartRenderer
         }
 
         var stroke = strokeWidth >= 2f ? s_lineStrong : strokeWidth >= 1.7f ? s_line : s_lineThin;
-        float alphaFill = series.Length > 1 ? 0.13f : 4f / 17f;
+        float alphaFill = series.Length > 1 ? 0.10f : 0.16f;
         bool animated = timeline.SampleTimes is not null || scrollFraction > 0.0001f;
         float shift = animated ? plot.Width * Math.Clamp(scrollFraction, -1f, 1f) : 0f;
         dc.Save();

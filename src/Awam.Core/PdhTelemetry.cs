@@ -93,6 +93,24 @@ internal sealed unsafe class PdhTelemetry : IDisposable
     public int DiskDeviceCount => _diskDeviceCount;
     public int NetworkDeviceCount => _netDeviceCount;
 
+    public GpuEngineValues GetGpuEngines(int index)
+    {
+        if ((uint)index >= (uint)_gpuDeviceCount) return default;
+        int slot = _gpuOrder[index];
+        int b = slot * EngineTypeCount;
+        return new GpuEngineValues(
+            EnginePercent(_gpuEngineTotals[b]),
+            EnginePercent(_gpuEngineTotals[b + 1]),
+            EnginePercent(_gpuEngineTotals[b + 2]),
+            EnginePercent(_gpuEngineTotals[b + 3]),
+            EnginePercent(_gpuEngineTotals[b + 4]),
+            EnginePercent(_gpuEngineTotals[b + 5]),
+            EnginePercent(_gpuEngineTotals[b + 6]),
+            EnginePercent(_gpuEngineTotals[b + 7]));
+    }
+
+    static float EnginePercent(double value) => (float)Math.Clamp(double.IsFinite(value) ? value : 0, 0, 100);
+
     public bool TryGetGpuDevice(int index, out uint luidFirst, out uint luidSecond, out double percent, out long dedicatedBytes, out long sharedBytes)
     {
         luidFirst = luidSecond = 0;

@@ -128,6 +128,20 @@ public static class DemoSnapshotFactory
         double gpuTemp = Math.Round(52 + gpu * 0.24 + 2.2 * Math.Sin(t * 0.031), 0);
         double gpuPower = Math.Round(18 + gpu * 0.52 + 2.5 * Math.Sin(t * 0.047), 0);
         double gpu2 = Math.Clamp(1.8 + 1.1 * Math.Sin(t * 0.06 + 1.1), 0, 6);
+        var gpuEngines0 = new GpuEngineValues(
+            (float)Math.Clamp(gpu * 0.78, 0, 100),
+            (float)Math.Clamp(gpu * 0.14 + 2 * Math.Sin(t * 0.07), 0, 100),
+            (float)Math.Clamp(6 + 2 * Math.Sin(t * 0.08), 0, 100),
+            0,
+            (float)Math.Clamp(3 + 2 * Math.Sin(t * 0.06 + 1), 0, 100),
+            0, 0, 0);
+        var gpuEngines1 = new GpuEngineValues(
+            (float)Math.Clamp(gpu2, 0, 100),
+            (float)Math.Clamp(0.8 + 0.4 * Math.Sin(t * 0.09), 0, 100),
+            (float)Math.Clamp(1.4 + Math.Sin(t * 0.07 + 2), 0, 100),
+            0,
+            (float)Math.Clamp(1.2 + 0.8 * Math.Sin(t * 0.05), 0, 100),
+            0, 0, 0);
 
         // Distribute process CPU so the visible app rows sum to the host utilization.
         Span<double> raw = stackalloc double[s_specs.Length];
@@ -242,8 +256,10 @@ public static class DemoSnapshotFactory
             GpuPowerWatts = gpuPower,
             GpuDevices =
             [
-                new("demo-gpu-0", "GPU 0", DemoHardware.Gpus[0].Name, gpu, gpuDedicated, gpuShared, gpuTemp, gpuPower),
-                new("demo-gpu-1", "GPU 1", DemoHardware.Gpus[1].Name, gpu2, (long)(128.0 * 1024 * 1024), (long)(44.0 * 1024 * 1024), null, null),
+                new("demo-gpu-0", "GPU 0", DemoHardware.Gpus[0].Name, gpu, gpuDedicated, gpuShared, gpuTemp, gpuPower,
+                    gpuEngines0, DemoHardware.Gpus[0].MemoryBytes, DemoHardware.Gpus[0].SharedMemoryBytes, 8000, 1800),
+                new("demo-gpu-1", "GPU 1", DemoHardware.Gpus[1].Name, gpu2, (long)(128.0 * 1024 * 1024), (long)(44.0 * 1024 * 1024), 48, 12,
+                    gpuEngines1, DemoHardware.Gpus[1].MemoryBytes, DemoHardware.Gpus[1].SharedMemoryBytes, null, null),
             ],
             DiskDevices =
             [
@@ -317,8 +333,10 @@ public static class DemoSnapshotFactory
         GpuMemoryBytes = 8L * 1024 * 1024 * 1024,
         Gpus =
         [
-            new GpuHardwareInfo("NVIDIA GeForce RTX 4060 Laptop GPU", 8L * 1024 * 1024 * 1024, true, 0x000000010000D4E2UL, 0x10DE, 0x28E0),
-            new GpuHardwareInfo("Intel(R) UHD Graphics", 128L * 1024 * 1024, false, 0x000000010000D4E1UL, 0x8086, 0x46A8),
+            new GpuHardwareInfo("NVIDIA GeForce RTX 4060 Laptop GPU", 8L * 1024 * 1024 * 1024, true, 0x000000010000D4E2UL, 0x10DE, 0x28E0,
+                16L * 1024 * 1024 * 1024, "552.22", "04-10-2024", "12 (FL 12.1)", true, 1, 0, 0, 32L * 1024 * 1024),
+            new GpuHardwareInfo("Intel(R) UHD Graphics", 128L * 1024 * 1024, false, 0x000000010000D4E1UL, 0x8086, 0x46A8,
+                16L * 1024 * 1024 * 1024, "32.0.101.6129", "10-18-2024", "12 (FL 12.1)", true, 0, 2, 0, 0),
         ],
         Disks =
         [

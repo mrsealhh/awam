@@ -651,6 +651,14 @@ public sealed class AwamStore : IDisposable
     }
     /// <summary>CPU device page: per-core small multiples (true) or the single total-utilisation chart (false).</summary>
     public State<bool> PerformanceShowCores { get; } = new(true);
+    /// <summary>Windows Task Manager style Performance page (false = Awam modern cards).</summary>
+    public State<bool> PerformanceClassic { get; } = new(false);
+    public void SetPerformanceClassic(bool enabled)
+    {
+        if (PerformanceClassic.Peek() == enabled) return;
+        PerformanceClassic.Value = enabled;
+        SavePreferences();
+    }
     public State<bool> ShowHardwarePanel { get; } = new(true);
     public void ToggleHardwarePanel() => ShowHardwarePanel.Value = !ShowHardwarePanel.Peek();
     /// <summary>Process page top overview strip (CPU/memory/disk/network/GPU). Default: shown.</summary>
@@ -726,7 +734,7 @@ public sealed class AwamStore : IDisposable
     public State<int> ServiceReloadVersion { get; } = new(0);
     public State<int> StartupReloadVersion { get; } = new(0);
     public State<string> SelectedServiceName { get; } = new(string.Empty);
-    public const string AppVersion = "0.24.0";
+    public const string AppVersion = "0.25.0";
     public State<bool> IsMaximized { get; } = new(false);
     public State<bool> IsTopmost { get; } = new(false);
 
@@ -1017,6 +1025,7 @@ public sealed class AwamStore : IDisposable
         PluginVersion.Value = PluginVersion.Peek() + 1;
         ReduceMotion.Value = preferences.ReduceMotion;
         ShowProcessOverview.Value = preferences.ShowProcessOverview;
+        PerformanceClassic.Value = preferences.PerformanceClassic;
         FontScale.Value = Math.Clamp(Math.Round(preferences.FontScale, 2), 0.85, 1.4);
         ApplyFontScaleToHosts(FontScale.Value);
         UpdateAutoUpdate.Value = preferences.AutoUpdate;
@@ -1082,6 +1091,7 @@ public sealed class AwamStore : IDisposable
         _preferences.PluginThemeBackgroundOpacity = PluginThemeBackgroundOpacity.Peek();
         _preferences.ReduceMotion = ReduceMotion.Peek();
         _preferences.ShowProcessOverview = ShowProcessOverview.Peek();
+        _preferences.PerformanceClassic = PerformanceClassic.Peek();
         _preferences.FontScale = FontScale.Peek();
         _preferences.AutoUpdate = UpdateAutoUpdate.Peek();
         _preferences.AllowPrerelease = UpdateAllowPrerelease.Peek();
@@ -3680,6 +3690,7 @@ public sealed class AwamStore : IDisposable
         _pluginThresholdMonitor.Reset();
         ReduceMotion.Value = false;
         ShowProcessOverview.Value = true;
+        PerformanceClassic.Value = false;
         _collapsedGroups.Clear();
         _collapsedGroups.Add("group:sys");
         _expandedAppGroups.Clear();
