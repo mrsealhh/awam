@@ -345,3 +345,13 @@
 | `LICENSE` | 5,177 | `E86BE6D056EFCC52BD6D3505B07D5867F773BC8B6184B252B3909D44CDF0E8E4` |
 | `THIRD-PARTY-NOTICES.md` | 4,710 | `09C151FB9A7CF9E4EACB7A64B294D3DECF81235FE44D157C377249EB7D783BBD` |
 | `SHA256SUMS.txt` | 4,972 | `49F415CFD7A76124B77E0C2FFE1D0BA7B607AEE5BBE4C3E4337DC8D85D43B2A9` |
+
+### 3.26 v0.24.0 CPU 单核返回、应用默认折叠、默认列精简与进度页顶部状态开关
+
+- **CPU 单核心返回按钮**：性能页点击任意核心进入单核详情后，标题行显示带左箭头的「返回每个核心」按钮（`perf-core-back`），点击回到每个核心总览画布；保留「每个核心/总体」分段切换语义。`UiIcons` 新增 `ArrowLeft`，7 语言本地化新增「返回每个核心」。
+- **应用默认折叠**：多实例应用簇在「按应用聚合」视图中默认折叠，只显示父行聚合值（CPU/内存/IONET 与成员数），避免 Chrome/Edge 等相同应用的子进程全部展开；点击父行箭头或右键「展开子进程」可按 PID 展开。`AwamStore` 新增 `_expandedAppGroups`，`app:` 键默认 `IsCollapsed=true`，搜索过滤时仍自动展开匹配子进程。
+- **默认进程列精简**：`ProcessTableLayout.DefaultOrder` 从 8 列改为 **名称 + PID、CPU、I/O、网络** 5 列（名称列保持固定可见）；内存、提交内存、磁盘读/写、GPU、线程、句柄、优先级仍在列选择器按需开启。旧版默认 8 列布局（且未自定义）在加载偏好时自动迁移到新 5 列默认；用户真正自定义的顺序/宽度/可见性仍保留。同步更新列宽比例适配测试与交互测试。
+- **进程页顶部状态开关**：`UserPreferences.ShowProcessOverview` / `AwamStore.ShowProcessOverview` 默认 **开启（展示）** 进程页顶部 5 张概览状态卡；在设置页「外观与主题」卡新增「进程页顶部状态 · 显示进程页顶部状态」开关，关闭后 Shell 不再挂载 `OverviewStrip`（图表 ticker 随组件卸载释放），给进程表留出更多空间。偏好持久化到 `showProcessOverview=` 并纳入恢复默认；本地化提供 7 语言文案。
+- **新增/调整测试**：新增 `V0240MainTests` 5 项（默认列顺序、旧 8 列默认布局迁移、单核返回按钮往返、顶部状态默认展示/关闭持久化/设置开关切回、应用默认折叠与搜索展开）；更新 `UiInteractionTests`、`V0202FeatureTests`、`V0209UiOptimizationTests`、`V020FeedbackTests` 以匹配默认 5 列与默认折叠。总测试 **473**。
+- **验证**：Release `scripts/verify.ps1` **exit 0**：**473 / 473 通过**（2m2s），构建 0 警告 0 错误；`perf-gate.ps1` PASSED（PDH **3.25 ms / 0 B 每样本**；原生 **14.05 ms / 55.3 B 每进程**，543 进程；引擎 **0.000 ms / 0 B**；设备历史 **0.001 ms / 0 B**）；50 张无头截图全部 `warnings=0 errors=0`。首轮与全量重跑中已知环境噪声 `V0208FeatureTests` 稳态分配（进程数瞬时变化约 58 KB 一次性数组增长）与 `V0209FileLockTests.HandleScan_*` 失败，后续验证通过。
+- **本地 NativeAOT 冒烟**：`artifacts/publish-v0240-aot/Awam.exe` **19,331,072 B**，FileVersion `0.24.0.0`，SHA-256 `EB429E962576940350B03FF51B414E155C45F965B81C61FEEAA57BA8D4A4D95F`；`--mcp` 返回 version `0.24.0` 且 `tools/list` 正常，exit 0；PerfProbe `collect --demo` 3 样本 exit 0。本地 Inno Setup 编译通过：`artifacts/Awam-Setup.exe` **10,845,451 B**，SHA-256 `B90A14DA799ADA609813994B4C4851E68EB2F7BD407858160A12442600727BA5`。

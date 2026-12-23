@@ -150,6 +150,7 @@ public sealed class AwamStore : IDisposable
     ];
 
     readonly HashSet<string> _collapsedGroups = [with(StringComparer.Ordinal), "group:sys"];
+    readonly HashSet<string> _expandedAppGroups = [with(StringComparer.Ordinal)];
     readonly HashSet<int> _selectedPids = [with(capacity: 16)];
     int _selectionAnchorPid;
     readonly List<ProcessRule> _rules = [with(capacity: 4)];
@@ -652,6 +653,14 @@ public sealed class AwamStore : IDisposable
     public State<bool> PerformanceShowCores { get; } = new(true);
     public State<bool> ShowHardwarePanel { get; } = new(true);
     public void ToggleHardwarePanel() => ShowHardwarePanel.Value = !ShowHardwarePanel.Peek();
+    /// <summary>Process page top overview strip (CPU/memory/disk/network/GPU). Default: shown.</summary>
+    public State<bool> ShowProcessOverview { get; } = new(true);
+    public void SetShowProcessOverview(bool enabled)
+    {
+        if (ShowProcessOverview.Peek() == enabled) return;
+        ShowProcessOverview.Value = enabled;
+        SavePreferences();
+    }
     public State<bool> ReduceMotion { get; } = new(false);
     public State<double> FontScale { get; } = new(1.0);
     public State<bool> IsLight { get; } = new(true);
@@ -717,7 +726,7 @@ public sealed class AwamStore : IDisposable
     public State<int> ServiceReloadVersion { get; } = new(0);
     public State<int> StartupReloadVersion { get; } = new(0);
     public State<string> SelectedServiceName { get; } = new(string.Empty);
-    public const string AppVersion = "0.23.9";
+    public const string AppVersion = "0.24.0";
     public State<bool> IsMaximized { get; } = new(false);
     public State<bool> IsTopmost { get; } = new(false);
 
@@ -1007,6 +1016,7 @@ public sealed class AwamStore : IDisposable
         }
         PluginVersion.Value = PluginVersion.Peek() + 1;
         ReduceMotion.Value = preferences.ReduceMotion;
+        ShowProcessOverview.Value = preferences.ShowProcessOverview;
         FontScale.Value = Math.Clamp(Math.Round(preferences.FontScale, 2), 0.85, 1.4);
         ApplyFontScaleToHosts(FontScale.Value);
         UpdateAutoUpdate.Value = preferences.AutoUpdate;
@@ -1031,7 +1041,8 @@ public sealed class AwamStore : IDisposable
         if (preferences.ColumnLayouts.TryGetValue("process", out string? processLayoutText) &&
             ProcessTableLayout.TryParse(processLayoutText, out var restoredProcessLayout))
         {
-            TableLayout.Value = restoredProcessLayout;
+            // Upgrade the old 8-column default layout to the new compact default; keep genuine user customizations.
+            TableLayout.Value = ProcessTableLayout.IsLegacyDefault(restoredProcessLayout) ? ProcessTableLayout.Default : restoredProcessLayout;
             LayoutVersion.Value = LayoutVersion.Peek() + 1;
         }
         OnboardingOpen.Value = !preferences.OnboardingSeen;
@@ -1070,6 +1081,7 @@ public sealed class AwamStore : IDisposable
         _preferences.PluginPetCustomPath = PluginPetCustomPath.Peek();
         _preferences.PluginThemeBackgroundOpacity = PluginThemeBackgroundOpacity.Peek();
         _preferences.ReduceMotion = ReduceMotion.Peek();
+        _preferences.ShowProcessOverview = ShowProcessOverview.Peek();
         _preferences.FontScale = FontScale.Peek();
         _preferences.AutoUpdate = UpdateAutoUpdate.Peek();
         _preferences.AllowPrerelease = UpdateAllowPrerelease.Peek();
@@ -3009,7 +3021,10 @@ public sealed class AwamStore : IDisposable
         });
     }
 
-    public bool IsCollapsed(string groupKey) => _collapsedGroups.Contains(groupKey);
+    public bool IsCollapsed(string groupKey) =>
+        groupKey.StartsWith("app:", StringComparison.Ordinal)
+            ? !_expandedAppGroups.Contains(groupKey)
+            : _collapsedGroups.Contains(groupKey);
 
     public bool IsFavoriteGroupExpanded(string groupKey) => _favoriteExpanded.Contains(groupKey);
 
@@ -3018,6 +3033,10 @@ public sealed class AwamStore : IDisposable
         if (groupKey.StartsWith("fav:", StringComparison.Ordinal))
         {
             if (!_favoriteExpanded.Remove(groupKey)) _favoriteExpanded.Add(groupKey);
+        }
+        else if (groupKey.StartsWith("app:", StringComparison.Ordinal))
+        {
+            if (!_expandedAppGroups.Remove(groupKey)) _expandedAppGroups.Add(groupKey);
         }
         else if (!_collapsedGroups.Remove(groupKey))
         {
@@ -3660,6 +3679,10 @@ public sealed class AwamStore : IDisposable
         PluginPetDragging.Value = false;
         _pluginThresholdMonitor.Reset();
         ReduceMotion.Value = false;
+        ShowProcessOverview.Value = true;
+        _collapsedGroups.Clear();
+        _collapsedGroups.Add("group:sys");
+        _expandedAppGroups.Clear();
         FontScale.Value = 1.0;
         ApplyFontScaleToHosts(1.0);
         ArcDesign.Apply(this);

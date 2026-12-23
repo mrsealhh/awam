@@ -37,8 +37,8 @@ public class V020FeedbackTests
         var process = ProcessTableLayout.Default;
         Assert.True(process.NameFlexible);
         Assert.Contains("minmax(120px, 240fr)", process.GridTemplate);
-        Assert.Equal(Math.Ceiling((double)(120 + 7 * 42 + 7 * 3 + 22)), process.MinTableWidth, 3);
-        foreach (var optional in new[] { ProcessSortColumn.Commit, ProcessSortColumn.Gpu, ProcessSortColumn.Threads, ProcessSortColumn.Handles, ProcessSortColumn.Priority })
+        Assert.Equal(Math.Ceiling((double)(120 + 4 * 42 + 4 * 3 + 22)), process.MinTableWidth, 3);
+        foreach (var optional in new[] { ProcessSortColumn.Memory, ProcessSortColumn.Commit, ProcessSortColumn.DiskRead, ProcessSortColumn.DiskWrite, ProcessSortColumn.Gpu, ProcessSortColumn.Threads, ProcessSortColumn.Handles, ProcessSortColumn.Priority })
             process = process.WithVisible(optional, true);
         Assert.Equal(Math.Ceiling((double)(120 + 12 * 42 + 12 * 3 + 22)), process.MinTableWidth, 3);
         Assert.Equal(13, process.GridTemplate.Split("minmax(").Length - 1);

@@ -178,6 +178,7 @@ public class UiInteractionTests
     public void ApplicationsView_ParentRow_CarriesAggregatedMemory_AndRightClickMenuWorks()
     {
         using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
+        store.SetColumnVisible(ProcessSortColumn.Memory, true);
         using var session = HeadlessSession.Start(store, AwamPage.Processes, light: true, frames: 5);
 
         var edgeParent = session.Descendants().First(e =>
@@ -228,7 +229,18 @@ public class UiInteractionTests
         using var session = HeadlessSession.Start(store, AwamPage.Processes, light: true, frames: 5);
         var parent = session.Descendants().First(e =>
             e.GetAttribute("data-app-parent") == "true" && e.GetAttribute("data-process-id") == "11020");
+        // Multi-instance applications start collapsed by default.
+        Assert.Equal("true", parent.GetAttribute("data-collapsed"));
+        Assert.DoesNotContain(session.Descendants(), e => e.GetAttribute("data-process-id") == "12040");
 
+        session.RightClick(parent);
+        Assert.NotNull(session.FindById("ctx-expand"));
+        session.Click(session.FindById("ctx-expand")!);
+        Assert.Null(store.ContextMenu.Peek());
+        Assert.False(store.IsCollapsed("app:11020"));
+        Assert.Contains(session.Descendants(), e => e.GetAttribute("data-process-id") == "12040");
+
+        parent = session.Descendants().First(e => e.GetAttribute("data-process-id") == "11020" && e.GetAttribute("data-app-parent") == "true");
         session.RightClick(parent);
         Assert.NotNull(session.FindById("ctx-collapse"));
         session.Click(session.FindById("ctx-collapse")!);
@@ -343,14 +355,15 @@ public class UiInteractionTests
     {
         using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
         using var session = HeadlessSession.Start(store, AwamPage.Processes, light: true, frames: 5);
-        // Default view shows eight columns; the column picker (real clicks) re-enables the optional five.
-        Assert.Equal(8, store.TableLayout.Peek().Order.Count);
+        // Default view shows name + PID, CPU, I/O and network; the column picker reveals the other eight.
+        Assert.Equal(5, store.TableLayout.Peek().Order.Count);
         Assert.Null(session.FindById("sort-commit"));
         Assert.NotNull(session.FindById("sort-io"));
         Assert.NotNull(session.FindById("sort-net"));
         Assert.Null(session.FindById("sort-handles"));
+        Assert.Null(session.FindById("sort-memory"));
         session.Click(session.FindById("open-columns")!);
-        foreach (var id in new[] { "col-toggle-commit", "col-toggle-gpu", "col-toggle-threads", "col-toggle-handles", "col-toggle-priority" })
+        foreach (var id in new[] { "col-toggle-memory", "col-toggle-commit", "col-toggle-read", "col-toggle-write", "col-toggle-gpu", "col-toggle-threads", "col-toggle-handles", "col-toggle-priority" })
             session.Click(session.FindById(id)!);
         Assert.Equal(13, store.TableLayout.Peek().Order.Count);
         store.CloseMenu();
@@ -414,8 +427,8 @@ public class UiInteractionTests
     public void ProcessTable_CommitColumnSorts_AndOverflowProvidesHorizontalScrollContainer()
     {
         using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
-        // Show every optional column (the default view has eight) so widened columns overflow the viewport.
-        foreach (var optional in new[] { ProcessSortColumn.Commit, ProcessSortColumn.Gpu, ProcessSortColumn.Threads, ProcessSortColumn.Handles, ProcessSortColumn.Priority })
+        // Show every optional column (the default view has five) so widened columns overflow the viewport.
+        foreach (var optional in new[] { ProcessSortColumn.Memory, ProcessSortColumn.Commit, ProcessSortColumn.DiskRead, ProcessSortColumn.DiskWrite, ProcessSortColumn.Gpu, ProcessSortColumn.Threads, ProcessSortColumn.Handles, ProcessSortColumn.Priority })
             store.SetColumnVisible(optional, true);
         using var session = HeadlessSession.Start(store, AwamPage.Processes, light: true, frames: 5);
         var commitHeader = session.FindById("sort-commit");

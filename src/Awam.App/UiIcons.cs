@@ -22,6 +22,7 @@ public static class UiIcons
     public static SvgDocument ChevronDown => LucideIcons.ChevronDown;
     public static SvgDocument ChevronRight => LucideIcons.ChevronRight;
     public static SvgDocument ChevronUp => LucideIcons.ChevronUp;
+    public static SvgDocument ArrowLeft { get; } = Stroke("<path d=\"M19 12H5M11 18l-6-6 6-6\"/>");
     public static SvgDocument Copy => LucideIcons.Copy;
     public static SvgDocument Folder => LucideIcons.Folder;
     public static SvgDocument Alert => LucideIcons.TriangleAlert;

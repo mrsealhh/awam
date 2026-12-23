@@ -109,12 +109,15 @@ public sealed partial class AwamApp : Component
         bool hasOnboarding = _store.OnboardingOpen.Value;
         bool hasShortcutHelp = _store.ShortcutHelpOpen.Value;
 
+        var processChildren = new NodeList();
+        if (_store.ShowProcessOverview.Value) processChildren.Add(new OverviewStrip());
+        processChildren.Add(new ProcessPage());
         Node body = page switch
         {
             AwamPage.Processes => new Div
             {
                 Class = (AwAUI.UI.ClassValue)"content-page",
-                Children = [new OverviewStrip(), new ProcessPage()],
+                Children = processChildren,
             },
             AwamPage.Performance => new PerformancePage(),
             AwamPage.Services => new ServicesPage(),

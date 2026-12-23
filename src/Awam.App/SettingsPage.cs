@@ -261,6 +261,14 @@ public sealed partial class SettingsPage : Component
                     },
                     new Text(Loc.T("Windows 11 22H2+：隐藏自带背景层，标题栏、导航与页脚透出系统 Mica 材质。")) { Class = (ClassValue)"settings-desc" },
                 ]),
+                Row(Loc.T("进程页顶部状态"), [
+                    new AwA.Arc.Switch
+                    {
+                        Id = "settings-process-overview", Label = Loc.T("显示进程页顶部状态"),
+                        Checked = store.ShowProcessOverview.Value, CheckedChanged = store.SetShowProcessOverview,
+                    },
+                    new Text(Loc.T("显示进程页顶部的 CPU、内存、磁盘、网络与 GPU 概览状态卡片；关闭后进程表获得更多空间，默认开启。")) { Class = (ClassValue)"settings-desc" },
+                ]),
             ],
             "span-12"));
 

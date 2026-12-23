@@ -27,8 +27,18 @@ public sealed record ProcessTableLayout
         ProcessSortColumn.Priority,
     ];
 
-    /// <summary>Columns shown by default: name plus the five figures most users look at. The rest live in the column picker.</summary>
+    /// <summary>Columns shown by default: name plus PID, CPU, I/O and network. The rest live in the column picker.</summary>
     public static readonly ProcessSortColumn[] DefaultOrder =
+    [
+        ProcessSortColumn.Name,
+        ProcessSortColumn.Pid,
+        ProcessSortColumn.Cpu,
+        ProcessSortColumn.Io,
+        ProcessSortColumn.Net,
+    ];
+
+    /// <summary>Previous 8-column default order, used to migrate old default layouts to the compact default.</summary>
+    static readonly ProcessSortColumn[] s_legacyDefaultOrder =
     [
         ProcessSortColumn.Name,
         ProcessSortColumn.Pid,
@@ -39,6 +49,14 @@ public sealed record ProcessTableLayout
         ProcessSortColumn.Io,
         ProcessSortColumn.Net,
     ];
+
+    public static bool IsLegacyDefault(ProcessTableLayout layout)
+    {
+        if (!layout.NameFlexible || layout.Order.Count != s_legacyDefaultOrder.Length) return false;
+        for (int i = 0; i < s_legacyDefaultOrder.Length; i++)
+            if (layout.Order[i] != s_legacyDefaultOrder[i]) return false;
+        return true;
+    }
 
     static readonly Dictionary<ProcessSortColumn, double> s_defaultWidths = new()
     {

@@ -17,6 +17,7 @@ public sealed class UserPreferences
     public AppLanguage Language { get; set; } = AppLanguage.ZhHans;
     public bool IsLight { get; set; } = true;
     public bool ReduceMotion { get; set; }
+    public bool ShowProcessOverview { get; set; } = true;
     public double FontScale { get; set; } = 1.0;
     public bool AutoUpdate { get; set; } = true;
     public bool AllowPrerelease { get; set; } = true;
@@ -124,6 +125,7 @@ public sealed class UserPreferences
                             prefs.BackgroundDim = Math.Clamp(dim, 0, 0.85);
                             break;
                         case "reduceMotion" when bool.TryParse(value, out var reduce): prefs.ReduceMotion = reduce; break;
+                        case "showProcessOverview" when bool.TryParse(value, out var showOverview): prefs.ShowProcessOverview = showOverview; break;
                         case "fontScale" when double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var fontScale) && double.IsFinite(fontScale):
                             prefs.FontScale = Math.Clamp(Math.Round(fontScale, 2), 0.85, 1.4);
                             break;
@@ -257,6 +259,7 @@ public sealed class UserPreferences
                 "pluginBgOpacity=" + PluginThemeBackgroundOpacity.ToString("0.###", CultureInfo.InvariantCulture),
                 "pluginPetCustom=" + PluginPetCustomPath.Replace('\r', ' ').Replace('\n', ' '),
                 "reduceMotion=" + (ReduceMotion ? "true" : "false"),
+                "showProcessOverview=" + (ShowProcessOverview ? "true" : "false"),
                 "fontScale=" + FontScale.ToString("0.##", CultureInfo.InvariantCulture),
                 "autoUpdate=" + (AutoUpdate ? "true" : "false"),
                 "allowPrerelease=" + (AllowPrerelease ? "true" : "false"),

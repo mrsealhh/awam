@@ -152,7 +152,7 @@ public class V0202FeatureTests
             reloaded.ResetUiDefaults();
             var reset = UserPreferences.Load(path);
             Assert.Equal(ProcessTableLayout.Default.Serialize(), reset.ColumnLayouts["process"]);
-            Assert.Equal(8, reloaded.TableLayout.Peek().Order.Count);
+            Assert.Equal(5, reloaded.TableLayout.Peek().Order.Count);
         }
         finally
         {

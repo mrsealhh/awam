@@ -95,8 +95,9 @@ public class V0209UiOptimizationTests
             var snapshot = store.Snapshot.Peek();
             Assert.Equal(41, snapshot.Processes.Length);
 
-            // Default Applications view: app group + 9 application clusters (17 processes) + bg group + 6 bg rows + sys group.
-            Assert.Equal(26, RowCount(session));
+            // Default Applications view: multi-instance application clusters start collapsed.
+            // app group + 11 application clusters + bg group + 6 bg rows + sys group = 20 rows.
+            Assert.Equal(20, RowCount(session));
             Assert.NotNull(session.FindByAttribute("data-group", "group:app"));
             var sysGroup = session.FindByAttribute("data-group", "group:sys");
             Assert.NotNull(sysGroup);
@@ -104,6 +105,9 @@ public class V0209UiOptimizationTests
             var msedgeRoot = session.Descendants().First(e => e.GetAttribute("data-process-id") == "11020");
             Assert.Equal("true", msedgeRoot.GetAttribute("data-app-parent"));
             Assert.Equal("4", msedgeRoot.GetAttribute("data-member-count"));
+            Assert.Equal("true", msedgeRoot.GetAttribute("data-collapsed"));
+            Assert.True(store.IsCollapsed("app:11020"));
+            Assert.DoesNotContain(RenderedProcessRows(session), e => e.GetAttribute("data-process-id") == "12040");
 
             // Search filters rows and the empty-state clear button restores the full table.
             store.SetQuery("msedge");
@@ -121,7 +125,7 @@ public class V0209UiOptimizationTests
             Assert.NotNull(clear);
             session.Click(clear!);
             Assert.Equal(string.Empty, store.Query.Peek());
-            Assert.Equal(26, RowCount(session));
+            Assert.Equal(20, RowCount(session));
 
             // List and Tree views rebuild with different row models while keeping every process.
             store.SetViewMode(ProcessViewMode.List);
@@ -138,7 +142,7 @@ public class V0209UiOptimizationTests
 
             store.SetViewMode(ProcessViewMode.Applications);
             session.Settle(3);
-            Assert.Equal(26, RowCount(session));
+            Assert.Equal(20, RowCount(session));
 
             // Collapse toggles must invalidate the cached row model (both standalone groups and app roots).
             store.ToggleGroup("group:app");
@@ -150,22 +154,26 @@ public class V0209UiOptimizationTests
             store.ToggleGroup("group:app");
             session.Settle(3);
             Assert.False(store.IsCollapsed("group:app"));
-            Assert.Equal(26, RowCount(session));
+            Assert.Equal(20, RowCount(session));
             Assert.Contains(RenderedProcessRows(session), e => e.GetAttribute("data-process-id") == "11020");
 
             session.Click(session.FindByAttribute("data-app-toggle", "11020")!);
+            session.Settle(3);
             Assert.Equal(23, RowCount(session));
-            Assert.Equal("true", session.Descendants().First(e => e.GetAttribute("data-process-id") == "11020").GetAttribute("data-collapsed"));
-            Assert.DoesNotContain(RenderedProcessRows(session), e => e.GetAttribute("data-process-id") == "12040");
-            session.Click(session.FindByAttribute("data-app-toggle", "11020")!);
-            Assert.Equal(26, RowCount(session));
+            Assert.False(store.IsCollapsed("app:11020"));
+            Assert.Equal("false", session.Descendants().First(e => e.GetAttribute("data-process-id") == "11020").GetAttribute("data-collapsed"));
             Assert.Contains(RenderedProcessRows(session), e => e.GetAttribute("data-process-id") == "12040");
+            session.Click(session.FindByAttribute("data-app-toggle", "11020")!);
+            session.Settle(3);
+            Assert.Equal(20, RowCount(session));
+            Assert.True(store.IsCollapsed("app:11020"));
+            Assert.DoesNotContain(RenderedProcessRows(session), e => e.GetAttribute("data-process-id") == "12040");
 
             // Selection rebuilds row styling and opens the detail pane without changing rows.
             session.Click(session.Descendants().First(e => e.GetAttribute("data-process-id") == "11020"));
             Assert.Equal(11020, store.SelectedPid.Peek());
             Assert.NotNull(session.FindById("process-detail-panel"));
-            Assert.Equal(26, RowCount(session));
+            Assert.Equal(20, RowCount(session));
             Assert.Equal("true", session.Descendants().First(e => e.GetAttribute("data-process-id") == "11020").GetAttribute("data-selected"));
 
             // A fresh snapshot invalidates the cache and displays the new process set.

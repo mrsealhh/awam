@@ -229,24 +229,28 @@ public sealed partial class PerformancePage : Component
                 bool single = showCores && selected >= 0 && selected < coreCount;
                 string title = single ? Loc.F("核心 {0}", selected) : "CPU";
                 var card = new Div { Class = (ClassValue)"card perf-card perf-device" };
+                var titleChildren = new NodeList();
+                if (single)
+                {
+                    titleChildren.Add(Ui.IconTextButton("perf-core-back", UiIcons.ArrowLeft, Loc.T("返回每个核心"),
+                        _ => { _selectedCore.Value = -1; }, "btn sm ghost", iconSize: "12px"));
+                }
+                titleChildren.Add(new Text(title) { Class = (ClassValue)"perf-device-title" });
+                titleChildren.Add(new Div
+                {
+                    Class = (ClassValue)"seg",
+                    Children =
+                    [
+                        Ui.Button("perf-cpu-cores", Loc.T("每个核心"), _ => { _selectedCore.Value = -1; store.PerformanceShowCores.Value = true; }, showCores && !single ? "seg-btn is-active" : "seg-btn"),
+                        Ui.Button("perf-cpu-total", Loc.T("总体"), _ => store.PerformanceShowCores.Value = false, showCores ? "seg-btn" : "seg-btn is-active"),
+                    ],
+                });
+                titleChildren.Add(new Div { Class = (ClassValue)"spacer" });
+                titleChildren.Add(new Text(Loc.T(hardware.CpuName)) { Class = (ClassValue)"perf-model" });
                 card.Children.Add(new Div
                 {
                     Class = (ClassValue)"perf-title-row",
-                    Children =
-                    [
-                        new Text(title) { Class = (ClassValue)"perf-device-title" },
-                        new Div
-                        {
-                            Class = (ClassValue)"seg",
-                            Children =
-                            [
-                                Ui.Button("perf-cpu-cores", Loc.T("每个核心"), _ => { _selectedCore.Value = -1; store.PerformanceShowCores.Value = true; }, showCores && !single ? "seg-btn is-active" : "seg-btn"),
-                                Ui.Button("perf-cpu-total", Loc.T("总体"), _ => store.PerformanceShowCores.Value = false, showCores ? "seg-btn" : "seg-btn is-active"),
-                            ],
-                        },
-                        new Div { Class = (ClassValue)"spacer" },
-                        new Text(Loc.T(hardware.CpuName)) { Class = (ClassValue)"perf-model" },
-                    ],
+                    Children = titleChildren,
                 });
                 if (showCores && coreCount > 0)
                     scroll = scroll with { SampleTimes = store.CoreHistory.GetSampleTimes() };
