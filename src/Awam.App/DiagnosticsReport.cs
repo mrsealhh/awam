@@ -70,6 +70,7 @@ public static class DiagnosticsReport
             sb.Append("gpu_percent=").AppendLine(snap.GpuPercent.ToString("0.##", inv));
             sb.Append("gpu_available=").AppendLine(snap.GpuAvailable ? "true" : "false");
             sb.Append("gpu_dedicated_bytes=").AppendLine(snap.GpuDedicatedBytes.ToString(inv));
+            sb.Append("gpu_shared_bytes=").AppendLine(snap.GpuSharedBytes.ToString(inv));
             sb.Append("last_sample_ms=").AppendLine(snap.SampleDurationMs.ToString("0.###", inv));
             int gpuProcesses = 0;
             for (int i = 0; i < snap.Processes.Length; i++) if (snap.Processes[i].GpuPercent > 0) gpuProcesses++;

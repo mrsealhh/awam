@@ -30,15 +30,15 @@ internal sealed unsafe class PdhTelemetry : IDisposable
     nint _slowQuery;
     int _coreSampleCount;
     nint _diskRead, _diskWrite, _diskIdle, _cacheBytes, _netRecv, _netSend;
-    nint _gpuEngine, _gpuMemory;
+    nint _gpuEngine, _gpuMemory, _gpuShared;
 
-    nint _gpuEngineBuffer, _gpuMemoryBuffer, _diskReadBuffer, _diskWriteBuffer, _diskIdleBuffer, _netRecvBuffer, _netSendBuffer, _cacheBuffer;
-    uint _gpuEngineBufferSize, _gpuMemoryBufferSize, _diskReadBufferSize, _diskWriteBufferSize, _diskIdleBufferSize, _netRecvBufferSize, _netSendBufferSize, _cacheBufferSize;
+    nint _gpuEngineBuffer, _gpuMemoryBuffer, _gpuSharedBuffer, _diskReadBuffer, _diskWriteBuffer, _diskIdleBuffer, _netRecvBuffer, _netSendBuffer, _cacheBuffer;
+    uint _gpuEngineBufferSize, _gpuMemoryBufferSize, _gpuSharedBufferSize, _diskReadBufferSize, _diskWriteBufferSize, _diskIdleBufferSize, _netRecvBufferSize, _netSendBufferSize, _cacheBufferSize;
     nint _cpuPerformance, _cpuPerformanceCores, _thermalTemperature, _energyMeterPower;
     nint _cpuPerformanceBuffer, _thermalTemperatureBuffer, _energyMeterBuffer;
     uint _cpuPerformanceBufferSize, _thermalTemperatureBufferSize, _energyMeterBufferSize;
 
-    bool _hasDiskRead, _hasDiskWrite, _hasDiskIdle, _hasGpuEngine, _hasGpuMemory, _hasNetRecv, _hasNetSend, _hasCache,
+    bool _hasDiskRead, _hasDiskWrite, _hasDiskIdle, _hasGpuEngine, _hasGpuMemory, _hasGpuShared, _hasNetRecv, _hasNetSend, _hasCache,
         _hasCpuPerformance, _hasCpuPerformanceCores, _hasThermalTemperature, _hasEnergyMeterPower;
     readonly double[] _engineTotals = new double[EngineTypeCount];
     readonly Dictionary<ulong, double> _pidEngineSums = new(512);
@@ -47,6 +47,7 @@ internal sealed unsafe class PdhTelemetry : IDisposable
     readonly (uint First, uint Second)[] _gpuLuids = new (uint, uint)[MaxGpus];
     readonly double[] _gpuEngineTotals = new double[MaxGpus * EngineTypeCount];
     readonly double[] _gpuMemoryBytes = new double[MaxGpus];
+    readonly double[] _gpuSharedBytes = new double[MaxGpus];
     readonly double[] _gpuPercents = new double[MaxGpus];
     readonly bool[] _gpuSeen = new bool[MaxGpus];
     readonly int[] _gpuOrder = new int[MaxGpus];
@@ -76,6 +77,7 @@ internal sealed unsafe class PdhTelemetry : IDisposable
 
     public double GpuPercent { get; private set; }
     public long GpuDedicatedBytes { get; private set; }
+    public long GpuSharedBytes { get; private set; }
     public double DiskReadBytesPerSec { get; private set; }
     public double DiskWriteBytesPerSec { get; private set; }
     public double DiskActivePercent { get; private set; }
@@ -91,18 +93,23 @@ internal sealed unsafe class PdhTelemetry : IDisposable
     public int DiskDeviceCount => _diskDeviceCount;
     public int NetworkDeviceCount => _netDeviceCount;
 
-    public bool TryGetGpuDevice(int index, out uint luidFirst, out uint luidSecond, out double percent, out long dedicatedBytes)
+    public bool TryGetGpuDevice(int index, out uint luidFirst, out uint luidSecond, out double percent, out long dedicatedBytes, out long sharedBytes)
     {
         luidFirst = luidSecond = 0;
         percent = 0;
         dedicatedBytes = 0;
+        sharedBytes = 0;
         if ((uint)index >= (uint)_gpuDeviceCount) return false;
         int slot = _gpuOrder[index];
         (luidFirst, luidSecond) = _gpuLuids[slot];
         percent = Math.Clamp(_gpuPercents[slot], 0, 100);
-        dedicatedBytes = (long)Math.Max(0, _gpuMemoryBytes[slot]);
+        dedicatedBytes = BytesFromDouble(_gpuMemoryBytes[slot]);
+        sharedBytes = BytesFromDouble(_gpuSharedBytes[slot]);
         return true;
     }
+
+    static long BytesFromDouble(double value) =>
+        !double.IsFinite(value) || value <= 0 ? 0 : value >= long.MaxValue ? long.MaxValue : (long)value;
 
     public bool TryGetDiskDevice(int index, out string name, out double read, out double write, out double active)
     {
@@ -173,7 +180,8 @@ internal sealed unsafe class PdhTelemetry : IDisposable
         {
             _hasGpuEngine = Add(_gpuQuery, @"\GPU Engine(*)\Utilization Percentage", out _gpuEngine);
             _hasGpuMemory = Add(_gpuQuery, @"\GPU Adapter Memory(*)\Dedicated Usage", out _gpuMemory);
-            if (!_hasGpuEngine && !_hasGpuMemory)
+            _hasGpuShared = Add(_gpuQuery, @"\GPU Adapter Memory(*)\Shared Usage", out _gpuShared);
+            if (!_hasGpuEngine && !_hasGpuMemory && !_hasGpuShared)
             {
                 Native.PdhCloseQuery(_gpuQuery);
                 _gpuQuery = 0;
@@ -232,8 +240,10 @@ internal sealed unsafe class PdhTelemetry : IDisposable
         Array.Clear(_gpuEngineTotals);
         Array.Clear(_gpuPercents);
         Array.Clear(_gpuMemoryBytes);
+        Array.Clear(_gpuSharedBytes);
         if (_hasGpuEngine) SampleGpuEngine();
-        if (_hasGpuMemory) SampleGpuMemory();
+        GpuDedicatedBytes = _hasGpuMemory ? SampleGpuMemoryCounter(_gpuMemory, ref _gpuMemoryBuffer, ref _gpuMemoryBufferSize, _gpuMemoryBytes) : 0;
+        GpuSharedBytes = _hasGpuShared ? SampleGpuMemoryCounter(_gpuShared, ref _gpuSharedBuffer, ref _gpuSharedBufferSize, _gpuSharedBytes) : 0;
         _gpuDeviceCount = 0;
         for (int i = 0; i < _gpuKnown && _gpuDeviceCount < MaxGpus; i++)
             if (_gpuSeen[i]) _gpuOrder[_gpuDeviceCount++] = i;
@@ -675,20 +685,15 @@ internal sealed unsafe class PdhTelemetry : IDisposable
         return i > 4 && i < name.Length && name[i] == '_' ? value : -1;
     }
 
-    void SampleGpuMemory()
+    long SampleGpuMemoryCounter(nint counter, ref nint buffer, ref uint bufferSize, double[] perGpu)
     {
-        Array.Clear(_gpuMemoryBytes);
-        if (!ReadArray(_gpuMemory, ref _gpuMemoryBuffer, ref _gpuMemoryBufferSize, out uint count, out nint buffer))
-        {
-            GpuDedicatedBytes = 0;
-            return;
-        }
+        if (!ReadArray(counter, ref buffer, ref bufferSize, out uint count, out nint data)) return 0;
         int stride = IntPtr.Size == 8 ? InstanceStride64 : InstanceStride32;
         int valueOffset = IntPtr.Size == 8 ? ValueOffset64 : ValueOffset32;
         double sum = 0;
         for (int i = 0; i < count; i++)
         {
-            nint item = buffer + i * stride;
+            nint item = data + i * stride;
             double value = *(double*)(item + valueOffset);
             if (!double.IsFinite(value) || value <= 0) continue;
             sum += value;
@@ -700,12 +705,12 @@ internal sealed unsafe class PdhTelemetry : IDisposable
                 int gpu = FindOrAddGpuSlot(luidFirst, luidSecond);
                 if (gpu >= 0)
                 {
-                    _gpuMemoryBytes[gpu] += value;
+                    perGpu[gpu] += value;
                     _gpuSeen[gpu] = true;
                 }
             }
         }
-        GpuDedicatedBytes = (long)sum;
+        return BytesFromDouble(sum);
     }
 
     int FindOrAddGpuSlot(uint first, uint second)
@@ -717,13 +722,24 @@ internal sealed unsafe class PdhTelemetry : IDisposable
         return _gpuKnown++;
     }
 
-    static bool TryParseGpuLuid(ReadOnlySpan<char> name, out uint first, out uint second)
+    internal static bool TryParseGpuLuid(ReadOnlySpan<char> name, out uint first, out uint second)
     {
         first = second = 0;
         ReadOnlySpan<char> marker = "_luid_";
         int index = IndexOfIgnoreCase(name, marker);
-        if (index < 0) return false;
-        int pos = index + marker.Length;
+        int pos;
+        if (index >= 0)
+        {
+            pos = index + marker.Length; // GPU Engine: pid_1234_luid_high_low_phys_0_...
+        }
+        else if (name.Length > 5 && name[..5].Equals("luid_", StringComparison.OrdinalIgnoreCase))
+        {
+            pos = 5; // GPU Adapter Memory: luid_high_low_phys_0 (no leading underscore)
+        }
+        else
+        {
+            return false;
+        }
         if (!TryParseHexUInt(name, ref pos, out first)) return false;
         if (pos < name.Length && name[pos] == '_') pos++;
         if (!TryParseHexUInt(name, ref pos, out second)) return false;
@@ -795,6 +811,7 @@ internal sealed unsafe class PdhTelemetry : IDisposable
     {
         if (_gpuEngineBuffer != 0) Marshal.FreeHGlobal(_gpuEngineBuffer);
         if (_gpuMemoryBuffer != 0) Marshal.FreeHGlobal(_gpuMemoryBuffer);
+        if (_gpuSharedBuffer != 0) Marshal.FreeHGlobal(_gpuSharedBuffer);
         if (_diskReadBuffer != 0) Marshal.FreeHGlobal(_diskReadBuffer);
         if (_diskWriteBuffer != 0) Marshal.FreeHGlobal(_diskWriteBuffer);
         if (_diskIdleBuffer != 0) Marshal.FreeHGlobal(_diskIdleBuffer);
@@ -804,7 +821,7 @@ internal sealed unsafe class PdhTelemetry : IDisposable
         if (_cpuPerformanceBuffer != 0) Marshal.FreeHGlobal(_cpuPerformanceBuffer);
         if (_thermalTemperatureBuffer != 0) Marshal.FreeHGlobal(_thermalTemperatureBuffer);
         if (_energyMeterBuffer != 0) Marshal.FreeHGlobal(_energyMeterBuffer);
-        _gpuEngineBuffer = _gpuMemoryBuffer = _diskReadBuffer = _diskWriteBuffer = _diskIdleBuffer = _netRecvBuffer = _netSendBuffer = _cacheBuffer = 0;
+        _gpuEngineBuffer = _gpuMemoryBuffer = _gpuSharedBuffer = _diskReadBuffer = _diskWriteBuffer = _diskIdleBuffer = _netRecvBuffer = _netSendBuffer = _cacheBuffer = 0;
         _cpuPerformanceBuffer = _thermalTemperatureBuffer = _energyMeterBuffer = 0;
         if (_coreQuery != 0) Native.PdhCloseQuery(_coreQuery);
         if (_gpuQuery != 0) Native.PdhCloseQuery(_gpuQuery);

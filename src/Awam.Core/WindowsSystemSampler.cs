@@ -28,7 +28,7 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
     bool[] _gpuUsedScratch = [];
     GpuHardwareInfo[]? _discoveredGpuScratch;
     string? _gpuFallbackId;
-    readonly record struct GpuMetric(uint First, uint Second, double Percent, long Memory);
+    readonly record struct GpuMetric(uint First, uint Second, double Percent, long Memory, long SharedMemory);
 
     readonly record struct PrevProcess(long CpuTime, long CreateTime, long ReadTransfer, long WriteTransfer, long OtherTransfer, string Name, ProcessMetadata Meta);
 
@@ -182,7 +182,7 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
             NetSendBytesPerSec = _pdh.NetSendBytesPerSec,
             GpuPercent = primaryGpu?.UtilizationPercent ?? (_pdh.HasGpu ? _pdh.GpuPercent : 0),
             GpuDedicatedBytes = primaryGpu?.DedicatedBytes ?? _pdh.GpuDedicatedBytes,
-            GpuSharedBytes = primaryGpu?.SharedBytes ?? 0,
+            GpuSharedBytes = primaryGpu?.SharedBytes ?? _pdh.GpuSharedBytes,
             GpuAvailable = _pdh.HasGpu || gpuDevices.Length > 0,
             GpuTemperatureC = primaryGpu?.TemperatureC,
             GpuPowerWatts = primaryGpu?.PowerWatts,
@@ -462,8 +462,8 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
         if (_gpuUsedScratch.Length < pdhCount) _gpuUsedScratch = new bool[Math.Max(pdhCount, 4)];
         for (int i = 0; i < pdhCount; i++)
         {
-            _ = _pdh.TryGetGpuDevice(i, out uint first, out uint second, out double percent, out long memory);
-            _gpuMetricsScratch[i] = new GpuMetric(first, second, percent, memory);
+            _ = _pdh.TryGetGpuDevice(i, out uint first, out uint second, out double percent, out long memory, out long shared);
+            _gpuMetricsScratch[i] = new GpuMetric(first, second, percent, memory, shared);
             _gpuUsedScratch[i] = false;
         }
         var hwGpus = _hardware.Gpus;
@@ -490,11 +490,17 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
             }
             double percent = match >= 0 ? _gpuMetricsScratch[match].Percent : 0;
             long dedicated = match >= 0 ? _gpuMetricsScratch[match].Memory : 0;
+            long shared = match >= 0 ? _gpuMetricsScratch[match].SharedMemory : 0;
             if (match >= 0) _gpuUsedScratch[match] = true;
+            if (GpuMemoryProbe.TryRead(hwGpu.Luid, out long wddmDedicated, out long wddmShared))
+            {
+                dedicated = Math.Max(dedicated, wddmDedicated);
+                shared = Math.Max(shared, wddmShared);
+            }
             double? temp = null, power = null;
             _gpuTelemetry?.Query(gpuIndex, hwGpu, out temp, out power);
             if (IsIntegratedIntel(hwGpu) && _pdh.IntegratedGraphicsPowerWatts is { } integratedPower) power = integratedPower;
-            _gpuDeviceScratch.Add(new GpuDeviceSample(GetGpuId(hwGpu.Luid, slot), GetGpuSlotLabel(slot), hwGpu.Name, percent, dedicated, 0, temp, power));
+            _gpuDeviceScratch.Add(new GpuDeviceSample(GetGpuId(hwGpu.Luid, slot), GetGpuSlotLabel(slot), hwGpu.Name, percent, dedicated, shared, temp, power));
             slot++;
         }
         for (int j = 0; j < pdhCount; j++)
@@ -513,14 +519,24 @@ public sealed unsafe class WindowsSystemSampler : IMonitorSampler
                     break;
                 }
             }
-            _gpuDeviceScratch.Add(new GpuDeviceSample(GetPdhGpuId(slot), GetGpuSlotLabel(slot), name, _gpuMetricsScratch[j].Percent, _gpuMetricsScratch[j].Memory, 0, temp, power));
+            long secondDedicated = _gpuMetricsScratch[j].Memory;
+            long secondShared = _gpuMetricsScratch[j].SharedMemory;
+            double secondPercent = _gpuMetricsScratch[j].Percent;
+            if (secondPercent <= 0 && secondDedicated <= 0 && secondShared < 1_048_576) continue; // skip idle/basic-render memory-only slots
+            ulong secondLuid = ((ulong)_gpuMetricsScratch[j].First << 32) | _gpuMetricsScratch[j].Second;
+            if (GpuMemoryProbe.TryRead(secondLuid, out long secondWddmDedicated, out long secondWddmShared))
+            {
+                secondDedicated = Math.Max(secondDedicated, secondWddmDedicated);
+                secondShared = Math.Max(secondShared, secondWddmShared);
+            }
+            _gpuDeviceScratch.Add(new GpuDeviceSample(GetPdhGpuId(slot), GetGpuSlotLabel(slot), name, secondPercent, secondDedicated, secondShared, temp, power));
             slot++;
         }
         if (_gpuDeviceScratch.Count == 0)
         {
             double? temp = null, power = null;
             _gpuTelemetry?.QueryByName(_hardware.GpuName, out temp, out power);
-            _gpuDeviceScratch.Add(new GpuDeviceSample(_gpuFallbackId ??= "gpu:0", GetGpuSlotLabel(0), _hardware.GpuName, _pdh.GpuPercent, _pdh.GpuDedicatedBytes, 0, temp, power));
+            _gpuDeviceScratch.Add(new GpuDeviceSample(_gpuFallbackId ??= "gpu:0", GetGpuSlotLabel(0), _hardware.GpuName, _pdh.GpuPercent, _pdh.GpuDedicatedBytes, _pdh.GpuSharedBytes, temp, power));
         }
         int resultCount = _gpuDeviceScratch.Count;
         var result = _gpuPool.Rent(resultCount);

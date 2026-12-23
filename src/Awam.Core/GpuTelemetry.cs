@@ -342,6 +342,64 @@ internal sealed unsafe class GpuTelemetryCollector : IDisposable
     }
 }
 
+/// <summary>
+/// Kernel-mode WDDM residency query (D3DKMTQueryStatistics) — the same source Task Manager uses
+/// for GPU memory. Sums <c>BytesResident</c> per adapter segment and classifies aperture segments
+/// as shared memory, local segments as dedicated memory. Independent of PDH's GPU Adapter Memory
+/// counters, which can report 0 on some drivers (notably hybrid/NVIDIA setups).
+/// </summary>
+internal static unsafe class GpuMemoryProbe
+{
+    const int QuerySize = 808;
+    const int TypeAdapter = 0;
+    const int TypeSegment = 3;
+    const int LuidOffset = 4;            // D3DKMT_QUERYSTATISTICS: Type(4), LUID @4 (two DWORDs), pad, hProcess @16
+    const int ResultOffset = 24;
+    const int AdapterNbSegmentsOffset = ResultOffset + 0;
+    const int SegmentBytesResidentOffset = ResultOffset + 16;
+    const int SegmentApertureOffset = ResultOffset + 40;
+    const int QuerySegmentOffset = 800;  // after the 776-byte D3DKMT_QUERYSTATISTICS_RESULT union
+
+    [DllImport("gdi32.dll")]
+    static extern int D3DKMTQueryStatistics(byte* query);
+
+    /// <summary>Reads live dedicated/shared residency for an adapter LUID. Returns false if WDDM denied the query.</summary>
+    public static bool TryRead(ulong luid, out long dedicatedBytes, out long sharedBytes)
+    {
+        dedicatedBytes = 0;
+        sharedBytes = 0;
+        if (!OperatingSystem.IsWindows() || IntPtr.Size != 8 || luid == 0) return false;
+        byte* query = stackalloc byte[QuerySize];
+        uint low = (uint)luid, high = (uint)(luid >> 32);
+        new Span<byte>(query, QuerySize).Clear();
+        *(int*)query = TypeAdapter;
+        *(uint*)(query + LuidOffset) = low;
+        *(uint*)(query + LuidOffset + 4) = high;
+        if (D3DKMTQueryStatistics(query) < 0) return false;
+        uint segments = *(uint*)(query + AdapterNbSegmentsOffset);
+        if (segments == 0 || segments > 64) return false;
+        bool any = false;
+        for (uint segment = 0; segment < segments; segment++)
+        {
+            new Span<byte>(query, QuerySize).Clear();
+            *(int*)query = TypeSegment;
+            *(uint*)(query + LuidOffset) = low;
+            *(uint*)(query + LuidOffset + 4) = high;
+            *(uint*)(query + QuerySegmentOffset) = segment;
+            if (D3DKMTQueryStatistics(query) < 0) continue;
+            any = true;
+            ulong resident = *(ulong*)(query + SegmentBytesResidentOffset);
+            uint aperture = *(uint*)(query + SegmentApertureOffset);
+            long bytes = resident >= long.MaxValue ? long.MaxValue : (long)resident;
+            if (aperture != 0) sharedBytes = SaturatingAdd(sharedBytes, bytes);
+            else dedicatedBytes = SaturatingAdd(dedicatedBytes, bytes);
+        }
+        return any;
+    }
+
+    static long SaturatingAdd(long a, long b) => a >= long.MaxValue - b ? long.MaxValue : a + b;
+}
+
 internal static unsafe class VendorLibrary
 {
     internal const uint LoadLibrarySearchSystem32 = 0x00000800;

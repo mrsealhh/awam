@@ -9,7 +9,7 @@
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D4)
 
-![Awam process page in the default light theme](https://github.com/mrsealhh/awam/releases/download/v0.23.8/processes-light.png)
+![Awam process page in the default light theme](https://github.com/mrsealhh/awam/releases/download/v0.23.9/processes-light.png)
 
 ## Why Awam
 
@@ -39,17 +39,17 @@ Get the latest build from **[Releases](https://github.com/mrsealhh/awam/releases
 
 | Performance monitoring | Process page (dark theme) |
 | --- | --- |
-| ![Performance monitoring](https://github.com/mrsealhh/awam/releases/download/v0.23.8/performance-cpu.png) | ![Dark theme](https://github.com/mrsealhh/awam/releases/download/v0.23.8/processes-dark.png) |
+| ![Performance monitoring](https://github.com/mrsealhh/awam/releases/download/v0.23.9/performance-cpu.png) | ![Dark theme](https://github.com/mrsealhh/awam/releases/download/v0.23.9/processes-dark.png) |
 
-| Accessories center (v0.23.8) | Settings page (v0.23.8 card refresh) |
+| Accessories center (v0.23.9) | Settings page (v0.23.9 card refresh) |
 | --- | --- |
-| ![Accessories center](https://github.com/mrsealhh/awam/releases/download/v0.23.8/plugins.png) | ![Settings page](https://github.com/mrsealhh/awam/releases/download/v0.23.8/settings.png) |
+| ![Accessories center](https://github.com/mrsealhh/awam/releases/download/v0.23.9/plugins.png) | ![Settings page](https://github.com/mrsealhh/awam/releases/download/v0.23.9/settings.png) |
 
 | Transparent animated desktop pet | Bento tray hover card |
 | --- | --- |
-| ![Desktop pet](https://github.com/mrsealhh/awam/releases/download/v0.23.8/plugin-pet.png) | ![Tray card](https://github.com/mrsealhh/awam/releases/download/v0.23.8/tray-card.png) |
+| ![Desktop pet](https://github.com/mrsealhh/awam/releases/download/v0.23.9/plugin-pet.png) | ![Tray card](https://github.com/mrsealhh/awam/releases/download/v0.23.9/tray-card.png) |
 
-More screenshots (50 in total) are attached to the [v0.23.8 Release](https://github.com/mrsealhh/awam/releases/tag/v0.23.8).
+More screenshots (50 in total) are attached to the [v0.23.9 Release](https://github.com/mrsealhh/awam/releases/tag/v0.23.9).
 
 ## Quick start
 

@@ -30,8 +30,9 @@ public sealed partial class PerformancePage : Component
         if (_grid.Current is not { IsAttached: true } grid || _plots.Length == 0) return;
         var width = grid.BoundingRect.Width;
         if (width <= 0) return;
-        // Balance the last row without exceeding the available tile width.
-        int capacity = Math.Clamp((int)((width + 8) / 132), 1, 10);
+        // Balance the last row within a bounded canvas: smaller tiles fit more cores per row,
+        // while the viewport scrolls internally instead of pushing CPU basics off the page.
+        int capacity = Math.Clamp((int)((width + 6) / 86), 1, 12);
         int rows = (_plots.Length + capacity - 1) / capacity;
         int columns = (_plots.Length + rows - 1) / rows;
         if (_columns.Peek() != columns) _columns.Value = columns;
@@ -287,7 +288,7 @@ public sealed partial class PerformancePage : Component
                             ],
                         });
                     }
-                    card.Children.Add(grid);
+                    card.Children.Add(new Div { Class = (ClassValue)"cores-viewport", Children = [grid] });
                 }
                 else
                 {

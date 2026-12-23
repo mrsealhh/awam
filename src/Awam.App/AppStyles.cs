@@ -966,11 +966,12 @@ public static partial class AppStyles
         .perf-model { color: var(--text-2); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .perf-chart-wrap { height: 250px; padding: 0; }
         .perf-legend { padding: 0 0 8px 0; }
+        .cores-viewport { max-height: 304px; overflow-y: auto; padding-right: 2px; scrollbar-width: thin; }
         .core-tile:hover .core-box { border-color: var(--accent); background-color: var(--accent-soft); }
-        .cores-grid { gap: 8px; padding: 0 0 4px 0; }
-        .core-tile { cursor: pointer; min-width: 0; height: auto; gap: 4px; padding: 0; border: none; background-color: transparent; }
-        .core-head { font-size: 11.5px; }
-        .core-box { height: 76px; border: 1px solid var(--border); border-radius: 3px; overflow: hidden; }
+        .cores-grid { gap: 6px; padding: 0 4px 4px 0; }
+        .core-tile { cursor: pointer; min-width: 0; height: auto; gap: 2px; padding: 0; border: none; background-color: transparent; }
+        .core-head { font-size: 10.5px; line-height: 13px; }
+        .core-box { height: 46px; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
         .core-spark { width: 100%; height: 100%; }
         .perf-stats-block { flex-shrink: 0; margin-top: 18px; padding-bottom: 2px; }
         .perf-statgrid { min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 20px; }

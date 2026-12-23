@@ -310,3 +310,24 @@
 - **经验沉淀**：已更新全局 `awaui-high-performance` skill，新增 `references/awam-case-study.md`，记录 Awam 采样/快照/虚拟化/图表分层/直绑/内存与发布门禁的实战模式，并在 SKILL 引用列表关联。
 
 - **发布验证（v0.23.8）**：`36b2d5d`（main / annotated tag `v0.23.8`）；GitHub Actions `ci` main **51032770215**、`ci` v0.23.8 **51032781700**、`platforms` v0.23.8 **51032781459** 全部 success（六平台 NativeAOT 产物 + MCP smoke + Linux Xvfb smoke 通过）。Release <https://github.com/mrsealhh/awam/releases/tag/v0.23.8> 已设为 **Latest**，共 **59 资产** = 6 平台产物 + 50 截图 + `LICENSE` + `THIRD-PARTY-NOTICES.md` + `SHA256SUMS.txt`（离线与下载后均 **58 verified / 0 error**；API 59 资产 digest 与下载文件 **0 mismatch**）。下载验证：`Awam.exe` **19,323,904 B**、SHA-256 `86F5B62C60649F2AAD817695C3FFA34D61D04092F56A42A1914734AA8C2F2C07`，`--mcp` 返回版本 `0.23.8` 且 exit 0，PerfProbe 4 样本 exit 0；`Awam-Setup.exe` **10,845,509 B**、SHA-256 `D73E70E11C02FFCFABC88A40E0B98FD6CBA46F9C9069913EB53B2E35F731AB6D`，静默安装/卸载 exit 0 且安装目录清理完成，安装目录包含 `Awam.exe`（0.23.8.0）、`LICENSE.txt`、`THIRD-PARTY-NOTICES.md`；`releases/latest/download/Awam.exe` 302 指向 `v0.23.8`。
+
+### 3.25 v0.23.9 GPU 显存读取修复与 CPU 每核心格子画布收敛
+
+- **问题**：
+  - 性能页 GPU 卡片在 NVIDIA GeForce RTX 4090 上显示「专用显存 0 B / 共享显存 0 B」，但利用率、温度、功率均有读数（用户截图）。
+  - CPU 性能页「每个核心」视图把 30 个逻辑核心格子铺满整张卡片，把下方更重要的 CPU 基本信息（利用率、速度、进程/线程/句柄、正常运行时间、物理/逻辑核心、基准速度、架构、温度及磁盘/网络速率）推到首屏之外；Windows 任务管理器会限制核心格子画布并在内部收敛平铺。
+- **显存根因与修复**：
+  - `PdhTelemetry.TryParseGpuLuid` 只识别 GPU Engine 实例中的 `_luid_` 片段（`pid_..._luid_...`），但 `GPU Adapter Memory` 实例名以 `luid_` 开头、没有前导下划线，导致两个 `GPU Adapter Memory` 计数器虽然能求和出总显存，却无法映射到任何具体适配器，`_gpuMemoryBytes[slot]` 永远为 0；同时此前压根没有注册 `\GPU Adapter Memory(*)\Shared Usage`。
+  - 修复 `TryParseGpuLuid` 同时接受 `_luid_` 与行首 `luid_` 两种格式（忽略大小写），并新增 `\GPU Adapter Memory(*)\Shared Usage` 计数器、按 LUID 的 `_gpuSharedBytes` 累计、每设备 `TryGetGpuDevice(..., out dedicatedBytes, out sharedBytes)`，`GpuDedicatedBytes/GpuSharedBytes` 与 `GpuDeviceSample.DedicatedBytes/SharedBytes` 全部贯通（诊断报告新增 `gpu_shared_bytes`）。
+  - 新增 `GpuMemoryProbe.TryRead(luid, out dedicated, out shared)`：直接调用内核态 `D3DKMTQueryStatistics` 查询适配器段表，逐 segment 读取 `BytesResident` 并按 `Aperture` 区分共享/专用显存（与任务管理器同源，独立于 PDH 计数器的驱动差异），`WindowsSystemSampler.BuildGpuDevices` 与 PDH 结果取逐项较大值回退；对只有极小共享占用且无引擎活动的虚拟/基础渲染适配器（`percent<=0 && dedicated<=0 && shared<1MiB`）不再生成幽灵 GPU 条目。
+- **CPU 核心格子画布**：
+  - 每核心格子更紧凑：`.core-box` 76px→46px、字号 11.5→10.5、间距 8→6、最小列宽 132→80px（容量上限 12 列），同样宽度下 20 核排成 3 行、30/32 核排成 4 行。
+  - 新增 `.cores-viewport` 固定 `max-height:304px; overflow-y:auto`，核心更多时在内部滚动；下方 `perf-stats-block` 与磁盘/网络基本信息始终保持在画布下方首屏可见（1054×709 实测 20 核 7×3 完整显示且统计区完整可见）。
+  - `tools/Awam.Preview` 新增 `--cores` 开关用于无头截图验证每个核心视图。
+- **测试与验证**：
+  - 新增 `tests/Awam.Tests/V0239MainTests.cs` 11 项：覆盖两种 GPU 实例名 LUID 解析、非法实例名拒绝、PDH 逐设备显存与聚合一致性、D3DKMT 无效 LUID 拒绝与实机适配器驻留读取、以及 32 核下画布高度≤310px/格子宽度<130px/统计区在画布下方的布局断言。
+  - Release `scripts/verify.ps1` **exit 0**：**468 / 468 测试通过**（2m22s），构建 0 警告 0 错误；`perf-gate.ps1` PASSED（PDH **4.15 ms / 0 B 每样本**；原生 **11.12 ms / 0.5 B 每进程**，558 进程；引擎 **0.000 ms / 0 B**；设备历史 **0.001 ms / 0 B**）；50 张无头截图全部 `warnings=0 errors=0`。首轮 CI 式全量测试曾命中已知环境噪声（`V0209FileLockTests.HandleScan_MatchesHardLinkAliasByFileId` 与 `V0208FeatureTests` 进程数瞬时波动分配门禁），单独复跑与后续全量均通过。
+  - 本机 GPU 实测（Intel UHD 730）：PDH 每设备共享显存从 0 变为约 2.0 GB，D3DKMT 驻留约 2.2 GB，快照 `GpuSharedBytes` 与 `GpuDevices[0].SharedBytes` 均有值；NVIDIA RTX 4090 的专用显存由同路径 PDH + D3DKMT 读取（本地无该硬件，逻辑由单测与同源 API 覆盖）。
+- **本地 NativeAOT 冒烟**：
+  - `artifacts/publish-v0239-aot/Awam.exe` **19,325,952 B**，FileVersion `0.23.9.0`，SHA-256 `99FC04AFF30E6BFA5FC455EFD6195792DD9F086CC297B219D96BF72194DE3082`；`--mcp` 返回 version `0.23.9` 且 `tools/list` 正常，exit 0；PerfProbe `collect --demo` 3 样本 exit 0。
+  - 本地 Inno Setup 编译通过：`Awam-Setup.exe` **10,846,155 B**，SHA-256 `8CBAB78A9B4588878AFBA39AD30ED0A734504F72590842C3266FF2549575B40F`。
