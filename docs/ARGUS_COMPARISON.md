@@ -388,3 +388,17 @@
 - **左侧名称溢出**：`.rail-title` 增加 `overflow:hidden; text-overflow:ellipsis`（基础与覆盖样式两处），过长的磁盘/网络/GPU 名称不再压到缩略图上。
 - **测试与验证**：新增 `V0250MainTests` 5 项（纯色填充缓存、设备历史时间戳/引擎/显存通道、GPU 硬件属性与引擎切换、原版风格引擎网格/显存图与切换、偏好往返）；总测试 **478**。Release `scripts/verify.ps1` **exit 0**：**478 / 478 通过**（2m18s），构建 0 警告 0 错误；`perf-gate.ps1` PASSED（PDH **3.62 ms / 0 B 每样本**；原生 **15.91 ms / 82.1 B 每进程**，569 进程；引擎 **0.000 ms / 0 B**；设备历史 **0.001 ms / 0 B**）；50 张无头截图全部 `warnings=0 errors=0`。首轮全量测试命中已知环境噪声 `V0208FeatureTests` 稳态分配（进程数瞬时波动）失败，重跑通过。实机硬件探测确认 Intel UHD 730 属性读取正确。
 - **本地 NativeAOT 冒烟**：`artifacts/publish-v0250-aot/Awam.exe` **19,383,296 B**，FileVersion `0.25.0.0`，SHA-256 `49E53BB1458E72921B8183758C0767E8BBD120E93BD8D701CD1ED28F618866BF`；`--mcp` 返回 version `0.25.0` 且 `tools/list` 正常，exit 0；PerfProbe `collect --demo` 3 样本 exit 0。本地 Inno Setup 编译通过：`artifacts/Awam-Setup.exe` **10,857,774 B**，SHA-256 `3E8EAE850C781FB903854A2CA1BB478DC3188C8686B9B7EB9C4E38BC0C5C31BA`。
+
+- **发布验证（v0.25.0）**：`8a50b05`（main / annotated tag `v0.25.0`）；GitHub Actions `ci` main **51309170507**、`ci` v0.25.0 **51309189071** 成功；`platforms` v0.25.0 **51309189020** 首轮 macOS arm64 runner 排队取消，`gh run rerun --failed` 重跑后成功并产出 `Awam-macos-arm64.zip`（其余 4 平台首轮已成功）。Release <https://github.com/mrsealhh/awam/releases/tag/v0.25.0> 已设为 **Latest**，共 **59 资产** = 6 平台产物 + 50 截图 + `LICENSE` + `THIRD-PARTY-NOTICES.md` + `SHA256SUMS.txt`（离线 `verify-release-assets.ps1` **58 verified / 0 error**；API 59 资产 digest 与文件 SHA-256 全量比对 **0 mismatch**）。发布资产验证：`Awam.exe` **19,384,320 B**、SHA-256 `9965C36F6B2F02C66B78FFE1FD19CFE7ED373476FF9106FF474DE09505B2B7EF`，`--mcp` 返回 version `0.25.0` 且 `tools/list` 正常，exit 0，PerfProbe 3 样本 exit 0；`Awam-Setup.exe` **10,862,351 B**、SHA-256 `8158C0C3DB62DA068475249430FD9096EF1CBA0F561990D7C65FD81980BF3AD5`，静默安装 exit 0，目录含 `Awam.exe`（19,384,320 B）、`LICENSE.txt`、`THIRD-PARTY-NOTICES.md`，静默卸载 exit 0 且目录清理完成。其余资产：`Awam-win-arm64.exe` 19,102,208 B `CD091680EA99540F55A6D8AA5B27487D23455BB8A4E5DE9596EFCA1C1B042B60`；`Awam-linux-x64.tar.gz` 10,623,965 B `97CEA8D751DEC4E47D33F342C95DF9DE78E486CE6B564EEA5626C58EC2597FC4`；`Awam-macos-x64.zip` 17,147,310 B `D30F8EE5ECFD0C6391746B92772837B0F801D8087955B6B95B0DE2D29DA86C28`；`Awam-macos-arm64.zip` 15,591,855 B `7CF515351AB8B44D80BAF1AF6662B912132C0C61CE9DA22D3FFF13924240CF10`；`SHA256SUMS.txt` 4,972 B `089D5ED9DDDB5B9788393993D941EF120A30DC22260C19549E11F06B96D2FEE7`。`LICENSE` 保持 MITNC-1.0（MIT + NO CLAUDE）；Windows 可执行文件仍未做 Authenticode 签名；macOS 为 ad-hoc 签名且未公证。
+
+| 资产 | 大小 (B) | SHA-256 |
+| --- | ---: | --- |
+| `Awam.exe` | 19,384,320 | `9965C36F6B2F02C66B78FFE1FD19CFE7ED373476FF9106FF474DE09505B2B7EF` |
+| `Awam-Setup.exe` | 10,862,351 | `8158C0C3DB62DA068475249430FD9096EF1CBA0F561990D7C65FD81980BF3AD5` |
+| `Awam-win-arm64.exe` | 19,102,208 | `CD091680EA99540F55A6D8AA5B27487D23455BB8A4E5DE9596EFCA1C1B042B60` |
+| `Awam-linux-x64.tar.gz` | 10,623,965 | `97CEA8D751DEC4E47D33F342C95DF9DE78E486CE6B564EEA5626C58EC2597FC4` |
+| `Awam-macos-arm64.zip` | 15,591,855 | `7CF515351AB8B44D80BAF1AF6662B912132C0C61CE9DA22D3FFF13924240CF10` |
+| `Awam-macos-x64.zip` | 17,147,310 | `D30F8EE5ECFD0C6391746B92772837B0F801D8087955B6B95B0DE2D29DA86C28` |
+| `LICENSE` | 5,177 | `E86BE6D056EFCC52BD6D3505B07D5867F773BC8B6184B252B3909D44CDF0E8E4` |
+| `THIRD-PARTY-NOTICES.md` | 4,710 | `09C151FB9A7CF9E4EACB7A64B294D3DECF81235FE44D157C377249EB7D783BBD` |
+| `SHA256SUMS.txt` | 4,972 | `089D5ED9DDDB5B9788393993D941EF120A30DC22260C19549E11F06B96D2FEE7` |
