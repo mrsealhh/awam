@@ -9,7 +9,7 @@
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D4)
 
-![Awam process page in the default light theme](https://github.com/mrsealhh/awam/releases/download/v0.25.1/processes-light.png)
+![Awam process page in the default light theme](docs/images/processes-light.png)
 
 ## Why Awam
 
@@ -39,17 +39,15 @@ Get the latest build from **[Releases](https://github.com/mrsealhh/awam/releases
 
 | Performance monitoring | Process page (dark theme) |
 | --- | --- |
-| ![Performance monitoring](https://github.com/mrsealhh/awam/releases/download/v0.25.1/performance-cpu.png) | ![Dark theme](https://github.com/mrsealhh/awam/releases/download/v0.25.1/processes-dark.png) |
+| ![Performance monitoring](docs/images/performance-cpu.png) | ![Dark theme](docs/images/processes-dark.png) |
 
-| Accessories center (v0.25.1) | Settings page (v0.25.1 card refresh) |
+| Accessories center | Settings page (card refresh) |
 | --- | --- |
-| ![Accessories center](https://github.com/mrsealhh/awam/releases/download/v0.25.1/plugins.png) | ![Settings page](https://github.com/mrsealhh/awam/releases/download/v0.25.1/settings.png) |
+| ![Accessories center](docs/images/plugins.png) | ![Settings page](docs/images/settings.png) |
 
 | Transparent animated desktop pet | Bento tray hover card |
 | --- | --- |
-| ![Desktop pet](https://github.com/mrsealhh/awam/releases/download/v0.25.1/plugin-pet.png) | ![Tray card](https://github.com/mrsealhh/awam/releases/download/v0.25.1/tray-card.png) |
-
-More screenshots (50 in total) are attached to the [v0.25.1 Release](https://github.com/mrsealhh/awam/releases/tag/v0.25.1).
+| ![Desktop pet](docs/images/plugin-pet.png) | ![Tray card](docs/images/tray-card.png) |
 
 ## Quick start
 
@@ -83,7 +81,7 @@ dotnet publish src/Awam.App/Awam.App.csproj -c Release -r win-x64 -p:PublishAot=
 
 - macOS package: `./scripts/package-macos.sh`
 - Linux publish: `dotnet publish src/Awam.App -c Release -r linux-x64 -p:PublishAot=true`
-- Current quality gate: **450 / 450 tests passed** in Release / Debug with 0 warnings and 0 errors; `scripts/verify.ps1` also runs the allocation budget gate and renders **50 headless screenshots** (all 0 warnings, 0 errors).
+- Current quality gate: **483 / 483 tests passed** in Release / Debug with 0 warnings and 0 errors; `scripts/verify.ps1` also runs the allocation budget gate and renders **50 headless screenshots** (all 0 warnings, 0 errors).
 
 ## Tech stack and layout
 

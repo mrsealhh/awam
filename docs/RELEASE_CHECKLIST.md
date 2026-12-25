@@ -9,7 +9,7 @@
   - `src/Awam.App/Awam.App.csproj`：`<Version>`、`<InformationalVersion>`
   - `src/Awam.App/AwamStore.cs`：`AppVersion`
   - `installer/Awam.iss`：默认 `AwamVersion`（CI 会传入 `-DAwamVersion`，默认值仍应同步）
-  - `README.md`、`README.en.md`、`README.ko.md`：截图链接、版本/测试数/截图数描述
+  - `README.md`、`README.en.md`、`README.ko.md`：版本/测试数描述；截图固定引用仓库内 `docs/images/` 相对路径，不再随版本改标签或挂到 Release
   - 需要时同步 `docs/ARGUS_COMPARISON.md`（历史版本说明保留原样）
 - [ ] `Directory.Packages.props` 中 `<AwAUIVersion>` 与 `external/AwAUI/Directory.Build.props`、README、关于页口径一致（当前基准为 `0.2.22`）；`AwA.Arc` 版本保持 `0.1.9`。
 - [ ] 新增/变更依赖、图标、字体、桌宠或其他第三方素材时，更新 `THIRD-PARTY-NOTICES.md` 并保留上游 `LICENSE` / `NOTICE` 文件；不得引入 Argus 的源码、图标或图片资源。
@@ -41,7 +41,7 @@
 
 ## 3. 推送标签并等待 CI
 
-- [ ] 提交并推送最终代码到 `main`，确认 `ci.yml`（`main` push）绿色：build/test/perf gate/50 张截图全通过。
+- [ ] 提交并推送最终代码到 `main`，确认 `ci.yml`（`main` push）绿色：build/test/perf gate/本地 50 张视觉回归截图全通过。
 - [ ] 打标签并推送（标签格式 `vX.Y.Z`，例如 `v0.21.0`）。
 - [ ] 等待 `ci.yml`（tag）与 `platforms.yml`（tag）均完成：
   - `ci.yml`：`build-test` 与 `native-aot`（含本地校验和生成/验证示例）成功。
@@ -53,15 +53,15 @@
   - `awam-linux-x64` → `Awam-linux-x64.tar.gz`
   - `awam-macos-arm64` → `Awam-macos-arm64.zip`
   - `awam-macos-x64` → `Awam-macos-x64.zip`
-- [ ] 从同一标签的 `ci.yml` 运行页下载 `awam-screenshots-and-perf`，取出 `render-screenshots.ps1` 定义的 **50 张 PNG**（与 `artifacts/*.png` 命名一致；不要混入调试截图）。
+- [ ] Release 不再附带截图；`render-screenshots.ps1` 的 50 张截图仅作为本地/CI 视觉回归门禁，无需下载或上传。
 
-## 4. 组装 `artifacts/release/`（56 个发布资产）
+## 4. 组装 `artifacts/release/`（8 个发布文件）
 
-在本地创建干净的 `artifacts/release/` 目录（不要包含旧版本文件），放入：
+在本地创建干净的 `artifacts/release/` 目录（不要包含旧版本文件），只放入发布包与许可文件：
 
 - [ ] 6 个平台产物：`Awam.exe`、`Awam-Setup.exe`、`Awam-win-arm64.exe`、`Awam-linux-x64.tar.gz`、`Awam-macos-arm64.zip`、`Awam-macos-x64.zip`
-- [ ] 50 张截图：`about.png`、`connections.png`、`favorites-glass-rose.png`、`files.png`、`history.png`、`performance-cpu.png`、`performance-disk.png`、`performance-gpu.png`、`performance-memory.png`、`performance-network.png`、`plugin-pet-dark.png`、`plugin-pet-drag.png`、`plugin-pet-happy.png`、`plugin-pet-menu.png`、`plugin-pet-poke.png`、`plugin-pet-quiet.png`、`plugin-pet-right.png`、`plugin-pet-think.png`、`plugin-pet-unread-badge.png`、`plugin-pet.png`、`plugins-glass-rose.png`、`plugins-pet-closed.png`、`plugins-pet-dismissed.png`、`plugins.png`、`processes-1360.png`、`processes-context-bottom-right.png`、`processes-context-glass.png`、`processes-context.png`、`processes-dark.png`、`processes-en.png`、`processes-glass-aurora.png`、`processes-glass-obsidian.png`、`processes-glass-ocean-grid.png`、`processes-ko.png`、`processes-leak.png`、`processes-light.png`、`processes-plugin-bg.png`、`processes-selected.png`、`services.png`、`settings-glass-frost.png`、`settings-glass-mint.png`、`settings-glass-rose.png`、`settings-ko.png`、`settings.png`、`startup.png`、`tray-card.png`、`tray-menu-dark.png`、`tray-menu.png`、`update-center.png`、`favorites.png`
-- [ ] 核对数量：`(Get-ChildItem artifacts/release -File).Count` 在生成校验和之前应输出 `56`。
+- [ ] 2 个许可文件：`LICENSE`、`THIRD-PARTY-NOTICES.md`
+- [ ] 核对数量：`(Get-ChildItem artifacts/release -File).Count` 在生成校验和之前应输出 `8`。截图不随 Release 发布。
 
 ## 5. 签名（可选，仅在有真实证书时）
 
@@ -87,21 +87,21 @@ foreach ($name in @('Awam.exe', 'Awam-Setup.exe', 'Awam-win-arm64.exe')) {
 ```powershell
 ./scripts/generate-release-checksums.ps1 -Directory artifacts/release
 ./scripts/verify-release-assets.ps1 -Directory artifacts/release `
-  -RequireAssets Awam.exe,Awam-Setup.exe,Awam-win-arm64.exe,Awam-linux-x64.tar.gz,Awam-macos-arm64.zip,Awam-macos-x64.zip `
+  -RequireAssets Awam.exe,Awam-Setup.exe,Awam-win-arm64.exe,Awam-linux-x64.tar.gz,Awam-macos-arm64.zip,Awam-macos-x64.zip,LICENSE,THIRD-PARTY-NOTICES.md `
   -RejectExtraFiles
 ```
 
-- [ ] 生成脚本退出码 0，写出 `artifacts/release/SHA256SUMS.txt`：UTF-8 无 BOM、LF、按文件名排序、每行 `<64位小写hex>  <文件名>`，且不包含自身/临时文件；行数应为 `56`。
-- [ ] 验证脚本退出码 0，摘要显示 `56 verified, 0 missing, 0 mismatched, 0 invalid, 0 unlisted required, 0 extra`（或等价全通过）。
+- [ ] 生成脚本退出码 0，写出 `artifacts/release/SHA256SUMS.txt`：UTF-8 无 BOM、LF、按文件名排序、每行 `<64位小写hex>  <文件名>`，且不包含自身/临时文件；行数应为 `8`。
+- [ ] 验证脚本退出码 0，摘要显示 `8 verified, 0 missing, 0 mismatched, 0 invalid, 0 unlisted required, 0 extra`（或等价全通过）。
 - [ ] `SHA256SUMS.txt` 是完整性清单而非签名；只在签名完成后生成。
 
-## 7. 发布 GitHub Release（56 个资产 + 校验清单）
+## 7. 发布 GitHub Release（9 个资产，精简无截图）
 
-- [ ] 创建/更新对应 tag 的 Release（标题如 `Awam vX.Y.Z`），Release Notes 包含变更、已知限制、平台矩阵链接、署名/许可说明，且无未替换占位符。
-- [ ] 上传 6 个平台产物 + 50 张截图 = **56 个发布资产**，并**一并上传 `SHA256SUMS.txt`**（Release 页面共 57 个文件；校验清单不计入 56 个资产，历史 56 资产上传脚本需允许该附加文件）。
-- [ ] 上传后检查 Release 页面资产名与大小：`Awam.exe`、`Awam-Setup.exe`、`Awam-win-arm64.exe`、`Awam-linux-x64.tar.gz`、`Awam-macos-arm64.zip`、`Awam-macos-x64.zip`、50 张 PNG、`SHA256SUMS.txt`。
+- [ ] 创建/更新对应 tag 的 Release（标题如 `Awam vX.Y.Z`），Release Notes 包含变更、已知限制、平台矩阵链接、署名/许可说明，且无未替换占位符；不附截图，也不写“截图见 Release”。
+- [ ] 上传 6 个平台产物 + `LICENSE` + `THIRD-PARTY-NOTICES.md` = **8 个发布资产**，并**一并上传 `SHA256SUMS.txt`**（Release 页面共 9 个文件；截图不上传）。
+- [ ] 上传后检查 Release 页面资产名与大小：`Awam.exe`、`Awam-Setup.exe`、`Awam-win-arm64.exe`、`Awam-linux-x64.tar.gz`、`Awam-macos-arm64.zip`、`Awam-macos-x64.zip`、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`SHA256SUMS.txt`；确认没有任何 PNG 截图资产。
 - [ ] 确认最新 Release 标记正确（非预发布/预发布状态符合预期），tag 指向的提交与 CI 通过提交一致。
-- [ ] 若更新了 README 中的 `releases/latest/download/...` 链接，确认新 Release 已生效后链接可访问（截图链接按版本标签固定）。
+- [ ] 若更新了 README 中的 `releases/latest/download/...` 链接，确认新 Release 已生效后链接可访问；README 内截图使用仓库相对路径 `docs/images/`，不依赖 Release 资产。
 
 ## 8. 发布后：重新下载并验证
 
@@ -109,15 +109,15 @@ foreach ($name in @('Awam.exe', 'Awam-Setup.exe', 'Awam-win-arm64.exe')) {
 
 ```powershell
 ./scripts/verify-release-assets.ps1 -Directory artifacts/release-downloaded `
-  -RequireAssets Awam.exe,Awam-Setup.exe,Awam-win-arm64.exe,Awam-linux-x64.tar.gz,Awam-macos-arm64.zip,Awam-macos-x64.zip `
+  -RequireAssets Awam.exe,Awam-Setup.exe,Awam-win-arm64.exe,Awam-linux-x64.tar.gz,Awam-macos-arm64.zip,Awam-macos-x64.zip,LICENSE,THIRD-PARTY-NOTICES.md `
   -RejectExtraFiles
 ```
 
-- [ ] 校验脚本退出码 0（56 verified、0 missing/mismatched/invalid/extra）。
+- [ ] 校验脚本退出码 0（8 verified、0 missing/mismatched/invalid/extra）。
 - [ ] 平台产物 smoke（下载后的文件，而非构建产物）：
   - [ ] Windows x64：`Awam.exe --mcp` 发送 `initialize` + `tools/list`，退出码 0 且输出含 `jsonrpc`/`serverInfo`/`tools`；`--demo --no-history` 启动正常；`Awam-Setup.exe` 静默或交互安装 → 启动 → 从“设置 > 应用”或 `unins000.exe /VERYSILENT` 卸载，确认开始菜单/可选桌面快捷方式、安装目录与卸载登记被清理；另测 `scripts/install.ps1 -Source <下载的 Awam.exe>` 安装与 `-Uninstall` 卸载。
   - [ ] Windows ARM64（如条件允许/有 ARM64 设备）：运行 `Awam-win-arm64.exe --mcp` 同样检查；否则以 tag 对应 `windows-arm64` smoke 日志为准并在 Release Notes 标注预览。
   - [ ] Linux x64：解压 `Awam-linux-x64.tar.gz`，`chmod +x Awam && ./Awam --mcp` 检查同样 JSON-RPC 输出；桌面环境 `--demo --no-history` 启动检查（CI Xvfb smoke 已覆盖无崩溃）。
   - [ ] macOS arm64 / x64：解压 `.zip`，检查 `Awam.app/Contents/MacOS/Awam --mcp` 输出；`codesign --verify --deep --strict Awam.app` 仅验证 ad-hoc 签名成功；首次打开如被 Gatekeeper 拦截，记录当前未公证状态（不要宣称已公证）。
-- [ ] 在 Release 页面确认 README 截图链接、`releases/latest/download` 链接指向的新版本正确。
+- [ ] 在 Release 页面确认 `releases/latest/download` 链接指向的新版本正确，且 Release 资产只有安装包/压缩包 + 许可文件 + `SHA256SUMS.txt`（无截图 PNG）；README 图片通过仓库 `docs/images/` 正常显示。
 - [ ] 若发现资产缺失/哈希不匹配/版本不一致：修复后重新上传对应资产、重新生成并上传 `SHA256SUMS.txt`，再次执行第 8 节验证。

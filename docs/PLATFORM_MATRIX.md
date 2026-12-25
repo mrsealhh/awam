@@ -57,9 +57,9 @@
 
 ## CI 流程与产物来源
 
-- `ci.yml`（push `main` / tag `v*` / PR / 手动）：Release 构建 → 全量测试 → 分配预算门禁 `scripts/perf-gate.ps1` → 50 张确定性截图 `scripts/render-screenshots.ps1`（0 warning / 0 error，任一非零即失败）→ 上传截图与性能门禁输出；`native-aot` 作业额外发布 win-x64 AOT 并演示本地生成/校验发布校验和，上传 `awam-win-x64-aot` artifact。
+- `ci.yml`（push `main` / tag `v*` / PR / 手动）：Release 构建 → 全量测试 → 分配预算门禁 `scripts/perf-gate.ps1` → 本地 50 张确定性视觉回归截图 `scripts/render-screenshots.ps1`（0 warning / 0 error，任一非零即失败；截图不作为上传产物）→ 上传性能门禁输出 `awam-perf-gate`；`native-aot` 作业额外发布 win-x64 AOT 并演示本地生成/校验发布校验和，上传 `awam-win-x64-aot` artifact。
 - `platforms.yml`（push tag `v*` / 手动）：6 个作业分别生成 `awam-win-x64`、`awam-windows-installer`、`awam-win-arm64`、`awam-linux-x64`、`awam-macos-arm64`、`awam-macos-x64` artifacts，并运行 MCP smoke（Windows x64/ARM64、Linux x64、macOS arm64/x64）与 Linux Xvfb 演示 smoke。
-- 发布用的 6 个平台产物需要从对应 tag 的 `platforms` 工作流 artifacts 下载并按 [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md) 重命名/收集：`Awam.exe`、`Awam-Setup.exe`、`Awam-win-arm64.exe`、`Awam-linux-x64.tar.gz`、`Awam-macos-arm64.zip`、`Awam-macos-x64.zip`。
+- 发布用的 6 个平台产物需要从对应 tag 的 `platforms` 工作流 artifacts 下载，并按 [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md) 与 `LICENSE`、`THIRD-PARTY-NOTICES.md` 一起收集为 8 个文件（再生成 `SHA256SUMS.txt` 共 9 个 Release 资产）：`Awam.exe`、`Awam-Setup.exe`、`Awam-win-arm64.exe`、`Awam-linux-x64.tar.gz`、`Awam-macos-arm64.zip`、`Awam-macos-x64.zip`。截图不再随 Release 发布，README 图片使用仓库内 `docs/images/`。
 
 ## v0.22 界面/诊断增强补记
 

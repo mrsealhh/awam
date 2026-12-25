@@ -48,14 +48,12 @@ jobs:
       - name: Render deterministic screenshots
         shell: pwsh
         run: ./scripts/render-screenshots.ps1 -Configuration Release -NoBuild
-      - name: Upload screenshots and perf gate output
+      - name: Upload perf gate output
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: awam-screenshots-and-perf
-          path: |
-            artifacts/*.png
-            artifacts/bench-profile-gate.txt
+          name: awam-perf-gate
+          path: artifacts/bench-profile-gate.txt
           if-no-files-found: warn
 
   native-aot:
