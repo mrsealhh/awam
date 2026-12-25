@@ -202,6 +202,9 @@ public sealed class AwamStore : IDisposable
     Timer? _pluginPetBubbleTimer;
     int _pluginPetBubbleVersion;
     bool _pluginPetHovered;
+    long _lastSnapshotTickMs;
+    /// <summary>Environment.TickCount64 of the last non-empty snapshot published to the UI store (0 before first live sample).</summary>
+    internal long LastSnapshotTickMs => Volatile.Read(ref _lastSnapshotTickMs);
     int _pluginPetReactionVersion;
     int _pluginPetReactionIndex;
     int _pluginPetAnticIndex;
@@ -227,6 +230,7 @@ public sealed class AwamStore : IDisposable
         if (initial.IsDemo && engine.History.Count > 0)
             DeviceHistory.SeedDemo(engine.History.Query(TimeSpan.FromSeconds(60), 60));
         Snapshot = new State<MonitorSnapshot>(initial);
+        if (!initial.IsEmpty) Volatile.Write(ref _lastSnapshotTickMs, Environment.TickCount64);
         engine.SnapshotProduced += OnEngineSnapshot;
         ProcessIcons.OnResolved = ScheduleIconRefresh;
     }
@@ -734,7 +738,7 @@ public sealed class AwamStore : IDisposable
     public State<int> ServiceReloadVersion { get; } = new(0);
     public State<int> StartupReloadVersion { get; } = new(0);
     public State<string> SelectedServiceName { get; } = new(string.Empty);
-    public const string AppVersion = "0.25.1";
+    public const string AppVersion = "0.25.2";
     public State<bool> IsMaximized { get; } = new(false);
     public State<bool> IsTopmost { get; } = new(false);
 
@@ -1341,6 +1345,7 @@ public sealed class AwamStore : IDisposable
                 _publishing = snapshot;
                 try { Reactive.Batch(_publishSnapshot ??= PublishSnapshot); }
                 finally { _publishing = null; }
+                if (!snapshot.IsEmpty) Volatile.Write(ref _lastSnapshotTickMs, Environment.TickCount64);
                 ApplyProcessRules(snapshot);
                 _journal?.Enqueue(snapshot);
                 _tray?.Update(snapshot);

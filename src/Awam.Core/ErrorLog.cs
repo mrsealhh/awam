@@ -54,6 +54,9 @@ public static class ErrorLog
     /// <summary>Resolved full path of the local plain-text error log.</summary>
     public static string LogFilePath => Path.Combine(ResolveStorageDirectory(), "errors.log");
 
+    /// <summary>Resolved full path of the AwAUI Win32 window-procedure exception log (set via AWAUI_WIN32_LOG).</summary>
+    public static string Win32LogFilePath => Path.Combine(ResolveStorageDirectory(), "awaui-win32.log");
+
     static string ResolveStorageDirectory()
     {
         string? over = Volatile.Read(ref s_storageDirectoryOverride);

@@ -521,8 +521,14 @@ public sealed partial class SettingsPage : Component
                 Row(Loc.T("采样控制"), [
                     Ui.IconTextButton("settings-pause-toggle", paused ? UiIcons.Play : UiIcons.Pause, paused ? Loc.T("恢复采样") : Loc.T("暂停采样"), _ => store.SetPaused(!paused), paused ? "btn primary sm" : "btn sm", iconSize: "12px"),
                     Ui.IconTextButton("settings-sample-now", UiIcons.Refresh, Loc.T("立即采样一次"), _ => store.RefreshNow(), "btn sm", iconSize: "12px"),
-                    Ui.IconTextButton("settings-export-diagnostics", UiIcons.Download, Loc.T("导出诊断信息"), _ => BeginExportDiagnostics(store), "btn sm", iconSize: "12px"),
                 ]),
+                Row(Loc.T("日志与诊断"), [
+                    Ui.IconTextButton("settings-export-diagnostics", UiIcons.Download, Loc.T("导出诊断信息"), _ => BeginExportDiagnostics(store), "btn sm", iconSize: "12px"),
+                    Ui.IconTextButton("settings-copy-log-path", UiIcons.Copy, Loc.T("复制日志路径"), _ => BeginCopyLogPath(store), "btn sm", iconSize: "12px"),
+                    Ui.IconTextButton("settings-open-log-dir", UiIcons.Folder, Loc.T("打开日志目录"), _ => OpenLogDirectory(store), "btn sm", iconSize: "12px"),
+                ]),
+                new Text(Loc.F("日志目录：{0}", ErrorLog.StorageDirectory)) { Id = "settings-log-path", Class = (ClassValue)"settings-desc mono" },
+                new Text(Loc.T("遇到问题请导出诊断信息，或上传日志目录中的 errors.log 与 awaui-win32.log 以协助定位。")) { Class = (ClassValue)"settings-desc" },
                 new SettingsSamplingStatsView(),
             ],
             "span-12"));
@@ -666,6 +672,39 @@ public sealed partial class SettingsPage : Component
     }
 
     void BeginExportDiagnostics(AwamStore store) => _ = ExportDiagnosticsAsync(store);
+    void BeginCopyLogPath(AwamStore store) => _ = CopyLogPathAsync(store);
+
+    async Task CopyLogPathAsync(AwamStore store)
+    {
+        var clipboard = Root?.Input.Clipboard;
+        bool ok = false;
+        try
+        {
+            if (clipboard is not null) ok = await clipboard.SetTextAsync(ErrorLog.StorageDirectory).ConfigureAwait(true);
+        }
+        catch
+        {
+        }
+        store.Notify(ok ? Loc.T("已复制日志路径。") : Loc.T("复制失败：当前平台不支持剪贴板。"), ok ? NoticeKind.Success : NoticeKind.Error);
+    }
+
+    void OpenLogDirectory(AwamStore store)
+    {
+        try
+        {
+            System.IO.Directory.CreateDirectory(ErrorLog.StorageDirectory);
+            System.Diagnostics.ProcessStartInfo psi = OperatingSystem.IsWindows()
+                ? new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{ErrorLog.StorageDirectory}\"") { UseShellExecute = true }
+                : OperatingSystem.IsMacOS()
+                    ? new System.Diagnostics.ProcessStartInfo("/usr/bin/open", $"\"{ErrorLog.StorageDirectory}\"")
+                    : new System.Diagnostics.ProcessStartInfo("xdg-open") { ArgumentList = { ErrorLog.StorageDirectory } };
+            using var _ = System.Diagnostics.Process.Start(psi);
+        }
+        catch (Exception ex)
+        {
+            store.Notify(Loc.F("打开文件位置失败：{0}", ex.Message), NoticeKind.Error);
+        }
+    }
 
     async Task ExportDiagnosticsAsync(AwamStore store)
     {

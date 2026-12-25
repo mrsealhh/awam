@@ -21,6 +21,25 @@ namespace Awam.App;
 public static class Program
 {
     static int s_errorHandlersRegistered;
+    static long s_mainFrameTickMs;
+
+    internal static long MainWindowFrameTickMs => Volatile.Read(ref s_mainFrameTickMs);
+
+    static void ConfigureLogCapture()
+    {
+        try
+        {
+            Directory.CreateDirectory(ErrorLog.StorageDirectory);
+            Environment.SetEnvironmentVariable("AWAUI_WIN32_LOG", ErrorLog.Win32LogFilePath);
+            ErrorLog.Record("app",
+                $"Starting Awam {AwamStore.AppVersion} ({System.Runtime.InteropServices.RuntimeInformation.OSDescription}; " +
+                $"{System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture})");
+        }
+        catch
+        {
+            // Local diagnostics must never prevent startup.
+        }
+    }
 
     public static int Main(string[] args)
     {
@@ -28,6 +47,15 @@ public static class Program
         // Explicit opt-in local read-only MCP stdio server: never starts the UI or a network listener.
         if (Array.IndexOf(args, "--mcp") >= 0)
             return McpServer.RunStandardIo(AwamStore.AppVersion);
+        if (Array.IndexOf(args, "--export-diagnostics") >= 0)
+        {
+            ConfigureLogCapture();
+            int index = Array.IndexOf(args, "--export-diagnostics");
+            string? output = index + 1 < args.Length && !args[index + 1].StartsWith("--", StringComparison.Ordinal)
+                ? args[index + 1] : null;
+            return DiagnosticsReport.WriteBundle(output);
+        }
+        ConfigureLogCapture();
         // Apple Silicon uses Metal for animated charts. Keep ClearType and the low-memory
         // software backend on Windows; an explicit --software wins on every platform.
         bool appleSilicon = OperatingSystem.IsMacOS() &&
@@ -96,12 +124,19 @@ public static class Program
             {
                 host.UseFluentTheme();
                 host.Root.Images.MaxRetainedDecodedBytes = 4L << 20;
+                host.Root.Diagnostic += d =>
+                {
+                    if (d.Severity == DiagnosticSeverity.Error) ErrorLog.Record("ui", d.Code + ": " + d.Message);
+                };
+                host.Root.UnhandledError += e =>
+                    ErrorLog.Record("ui", "Unhandled UI error (" + e.Phase + "): " + e, e.Exception);
                 // Drop idle renderer pools after the first complete frame of a new page.
                 if (host.TopLevel == store.HostWindow)
                 {
                     var lastPage = store.Page.Peek();
                     host.FrameCompleted += h =>
                     {
+                        Volatile.Write(ref s_mainFrameTickMs, Environment.TickCount64);
                         if (!h.LastFrame.Rendered || lastPage == store.Page.Peek()) return;
                         lastPage = store.Page.Peek();
                         ctx.Renderer.TrimMemory(false);
@@ -581,6 +616,8 @@ public sealed class AwamDesktopApplication : Application
     TrayMenuHost? _trayMenuHost;
     DesktopWidgetHost? _desktopWidgetHost;
     PluginPetHost? _pluginPetHost;
+    Timer? _renderWatchdogTimer;
+    RenderStallWatchdog? _renderWatchdog;
 
     public AwamDesktopApplication(AwamStore store, bool autoStart = true, bool probeStartHidden = false, bool probeVisible = false, bool startHidden = false)
     {
@@ -653,6 +690,9 @@ public sealed class AwamDesktopApplication : Application
                     if (window.IsVisible) MacDock.SetMenuBarOnly(false);
                     _store.SetMainWindowBackground(false);
                     ChartMotionTicker.WakeAll();
+                    // A software-rendered window can miss the last paint wake-up while the app was covered; make
+                    // activation always mark the window dirty once so live data appears immediately.
+                    WindowRepaint.Invalidate(window);
                 };
                 window.ClosingRequested += e =>
                 {
@@ -691,6 +731,7 @@ public sealed class AwamDesktopApplication : Application
                 };
                 window.Content = contentHost;
                 desktop.MainWindow = window;
+                StartRenderWatchdog(window);
                 break;
             case SingleViewApplicationLifetime singleView:
                 singleView.MainView = new AwamApp(_store, autoStart: _autoStart);
@@ -698,8 +739,32 @@ public sealed class AwamDesktopApplication : Application
         }
     }
 
+    void StartRenderWatchdog(Window window)
+    {
+        _renderWatchdog = new RenderStallWatchdog(
+            () => Environment.TickCount64,
+            () => _store.LastSnapshotTickMs,
+            () => Program.MainWindowFrameTickMs,
+            () => !window.IsClosed && window.Host is not null && window.IsVisible && window.WindowState != WindowState.Minimized,
+            () =>
+            {
+                var dispatcher = window.Host?.Dispatcher ?? _store.Dispatcher;
+                if (dispatcher is null) return;
+                if (dispatcher.CheckAccess()) WindowRepaint.Force(window);
+                else dispatcher.Post(() => WindowRepaint.Force(window));
+            },
+            message => ErrorLog.Record("render", message));
+        _renderWatchdogTimer = new Timer(_ =>
+        {
+            try { _renderWatchdog?.Check(); } catch { }
+        }, null, 1000, 1000);
+    }
+
     public override void OnExit(int exitCode)
     {
+        try { _renderWatchdogTimer?.Dispose(); } catch { }
+        _renderWatchdogTimer = null;
+        _renderWatchdog = null;
         _store.PrepareMainWindowContent = null;
         _store.OnMainWindowHidden = null;
         if (_cardHost is not null)

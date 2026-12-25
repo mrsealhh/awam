@@ -166,8 +166,88 @@ public static class DiagnosticsReport
         string recentErrors = ErrorLog.FormatRecent(20);
         sb.AppendLine(recentErrors.Length > 0 ? recentErrors : "none");
         sb.AppendLine();
+        AppendLogSection(sb);
+        sb.AppendLine();
         sb.AppendLine("[notes]");
         sb.AppendLine("All counters are collected locally. Saving this file only writes the path you choose in the native save dialog.");
         return sb.ToString();
+    }
+
+    static void AppendLogSection(StringBuilder sb)
+    {
+        sb.AppendLine("[logs]");
+        sb.Append("log_directory=").AppendLine(ErrorLog.StorageDirectory);
+        sb.Append("error_log=").AppendLine(ErrorLog.LogFilePath);
+        sb.Append("win32_log=").AppendLine(ErrorLog.Win32LogFilePath);
+        string errors = ReadTail(ErrorLog.LogFilePath, 16000);
+        string win32 = ReadTail(ErrorLog.Win32LogFilePath, 12000);
+        sb.Append("error_log_exists=").AppendLine(errors.Length > 0 ? "true" : "false");
+        sb.Append("win32_log_exists=").AppendLine(win32.Length > 0 ? "true" : "false");
+        sb.AppendLine();
+        sb.AppendLine("[error_log_contents]");
+        sb.AppendLine(errors.Length > 0 ? errors : "none");
+        sb.AppendLine();
+        sb.AppendLine("[win32_window_errors]");
+        sb.AppendLine(win32.Length > 0 ? win32 : "none");
+    }
+
+    static string ReadTail(string path, int maxChars)
+    {
+        try
+        {
+            if (!File.Exists(path)) return string.Empty;
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            long length = stream.Length;
+            int bytes = (int)Math.Min(length, maxChars * 4L);
+            stream.Seek(-bytes, SeekOrigin.End);
+            var buffer = new byte[bytes];
+            int read = stream.Read(buffer, 0, bytes);
+            string text = Encoding.UTF8.GetString(buffer, 0, read).Trim();
+            return text.Length <= maxChars ? text : text[^maxChars..];
+        }
+        catch
+        {
+            return string.Empty;
+        }
+    }
+
+    /// <summary>
+    /// UI-less capture for field failures (including a window that cannot open): writes a self-contained text
+    /// bundle with version/OS info, log locations and raw error logs, and prints the path for attaching to an issue.
+    /// </summary>
+    public static int WriteBundle(string? outputPath = null)
+    {
+        try
+        {
+            string path = string.IsNullOrWhiteSpace(outputPath)
+                ? Path.Combine(ErrorLog.StorageDirectory, "awam-diagnostics.txt")
+                : Path.GetFullPath(outputPath);
+            string? directory = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+            var inv = CultureInfo.InvariantCulture;
+            var sb = new StringBuilder(4096);
+            sb.AppendLine("Awam (Awa Task Manager) diagnostics bundle (CLI capture)");
+            sb.Append("generated_utc=").AppendLine(DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", inv));
+            sb.Append("version=").AppendLine(AwamStore.AppVersion);
+            sb.Append("os=").AppendLine(System.Runtime.InteropServices.RuntimeInformation.OSDescription);
+            sb.Append("os_architecture=").AppendLine(System.Runtime.InteropServices.RuntimeInformation.OSArchitecture.ToString());
+            sb.Append("process_architecture=").AppendLine(System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString());
+            sb.Append("framework=").AppendLine(System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription);
+            sb.Append("base_directory=").AppendLine(AppContext.BaseDirectory);
+            sb.Append("preferences_file=").AppendLine(UserPreferences.DefaultPath());
+            sb.AppendLine();
+            AppendLogSection(sb);
+            sb.AppendLine();
+            sb.AppendLine("[notes]");
+            sb.AppendLine("Attach this file (and the logs folder if available) to the issue report. No network upload is performed by Awam.");
+            File.WriteAllText(path, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            Console.WriteLine("Diagnostics exported: " + path);
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("Diagnostics export failed: " + ex.Message);
+            return 1;
+        }
     }
 }
