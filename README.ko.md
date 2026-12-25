@@ -58,6 +58,12 @@
 - **macOS**: `.zip` 압축을 풀고 `Awam.app`을 엽니다.
 - **읽기 전용 MCP(선택)**: `Awam.exe --mcp`를 명시적으로 실행하면 stdio에서 한 줄 JSON-RPC 읽기 전용 서비스를 제공합니다. 총 13개 도구(기록 지표/시리즈/이벤트/시점 조회 포함)이며 경로·계정·명령줄 인수·원격 주소는 기본적으로 마스킹되고 `includeSensitive: true`일 때만 원본을 반환합니다. 기본 UI 실행에서는 시작되지 않으며 네트워크 포트를 수신하지 않습니다.
 
+### 문제 보고 및 로그
+
+- 로그 폴더: `%LOCALAPPDATA%\Awam\logs\` (`errors.log`, `awaui-win32.log` 및 내보낸 진단 파일).
+- 설정 → 샘플링 및 성능 → 로그 및 진단에서 로그 경로 복사, 로그 폴더 열기, 진단 정보 내보내기를 사용할 수 있습니다.
+- 창이 열리지 않으면 `Awam.exe --export-diagnostics`를 실행해 `%LOCALAPPDATA%\Awam\logs\awam-diagnostics.txt`(또는 지정한 경로)를 생성한 뒤 해당 파일과 로그 폴더를 issue에 첨부해 주세요.
+
 ### 소스에서 실행
 
 **.NET 11 SDK**(C# 15, 대상 프레임워크 `net10.0`)가 필요하며, macOS에서는 Xcode Command Line Tools(`xcode-select --install`)도 설치해야 합니다.

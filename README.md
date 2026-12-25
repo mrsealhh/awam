@@ -58,6 +58,12 @@
 - **macOS**：解压 `.zip` 后打开 `Awam.app`。
 - **只读 MCP（可选）**：显式运行 `Awam.exe --mcp` 时在 stdio 上提供单行 JSON-RPC 只读服务，共 13 个只读工具（含历史指标/序列/事件/时刻查询），默认对路径、账户、命令行参数与远端地址脱敏，`includeSensitive: true` 才返回原始值；默认界面启动不会开启、不监听网络端口。
 
+### 问题反馈与日志
+
+- 日志目录：`%LOCALAPPDATA%\Awam\logs\`（包含 `errors.log`、`awaui-win32.log` 与导出的诊断文件）。
+- 在「设置 → 采样与性能 → 日志与诊断」可以复制日志路径、打开日志目录或导出诊断信息。
+- 若窗口无法打开：运行 `Awam.exe --export-diagnostics`，将生成 `%LOCALAPPDATA%\Awam\logs\awam-diagnostics.txt`（也可传入自定义输出路径），把该文件与日志目录一起附到 issue 即可。
+
 ### 从源码运行
 
 需要 **.NET 11 SDK**（C# 15，目标框架 `net10.0`）；macOS 还需安装 Xcode Command Line Tools（`xcode-select --install`）。

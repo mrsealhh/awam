@@ -58,6 +58,12 @@ Get the latest build from **[Releases](https://github.com/mrsealhh/awam/releases
 - **macOS**: unzip and open `Awam.app`.
 - **Read-only MCP (optional)**: run `Awam.exe --mcp` to serve newline-delimited JSON-RPC read-only tools on stdio, now 13 tools including history metrics/series/events/moment queries; paths, accounts, command arguments and remote addresses are redacted by default unless `includeSensitive: true` is passed; normal UI launches never start it and it listens on no network port.
 
+### Issue reports and logs
+
+- Logs folder: `%LOCALAPPDATA%\Awam\logs\` (`errors.log`, `awaui-win32.log` and exported diagnostics).
+- Settings → Sampling & performance → Logs & diagnostics has buttons to copy the log path, open the logs folder, or export diagnostics.
+- If the window cannot open, run `Awam.exe --export-diagnostics` to write `%LOCALAPPDATA%\Awam\logs\awam-diagnostics.txt` (or pass an output path), then attach that file and the logs folder to the issue.
+
 ### Run from source
 
 Requires the **.NET 11 SDK** (C# 15, targeting `net10.0`); on macOS also install Xcode Command Line Tools (`xcode-select --install`).
