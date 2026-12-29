@@ -466,3 +466,14 @@
 - **实测**：本机同环境 AOT live 启动 Private 约 **80.1 MB**（v0.26.0 同机约 81–83 MB，约降 1–3 MB；软件渲染缓存本身有上限，收益小于历史常驻移除）；提交内存仍明显低于 C++ 对比版本。
 - **验证**：本地 `scripts/verify.ps1` **exit 0**：Release 构建、**501** 项测试、性能分配门禁 PASSED（PDH 4.03 ms / 0 B；原生 15.21 ms / 55.5 B 每进程，522 进程；engine 0.000 ms / 0 B；device history 0.001 ms / 0 B），50 张无头视觉回归截图全 `warnings=0 errors=0`。GitHub Actions `ci` main **52540585037**、`ci` v0.26.1 **52540593469**、`platforms` v0.26.1 **52540593446** 全部 success。
 - **发布验证（v0.26.1）**：annotated tag `v0.26.1`（`534e967`）；Release <https://github.com/mrsealhh/awam/releases/tag/v0.26.1> 已设为 **Latest**，共 **2 个资产**：`Awam-Setup.exe` **10,882,042 B** `E6AE06F6308955828575C1AE9249E1C65894BCA6E7EC1033B7CCD156001926A5`；`Awam.exe`（v0.25.2 自动更新兼容过渡，仍建议后续择机移除）**19,472,384 B** `41D9A6CFC7B11D1422793BB35A38146A10AA6B6CC100E1EDD7C3599BDBE3591D`。GitHub API digest 与本地一致。
+
+### 3.32 v0.26.2 静置分配抖动治理与常驻增长收紧
+
+- **监控结论（当前运行实例 6 分钟采样，22:43:23–22:49:24）**：Awam v0.26.1 提交内存 96.4→77.1 MB（22:43:43 一次 GC 释放约 16 MB，此后 75.8–79.3 MB 波动），Working Set 136.3→115.6 MB，句柄 763–770、线程 17–19 稳定，空闲 CPU 4.4% 单核；同窗口 KTaskManager 提交内存 107.8→110.6 MB、Working Set 125.1→128.2 MB、句柄 796–814、线程 16–21、CPU 9.3% 单核。结论：Awam 稳态绝对值已低于 C++ 对标程序，但每秒全量重建进程行/视图及 UI 节点带来明显的托管堆锯齿；另有数处小时级缓慢常驻增长。
+- **实施优化**：
+  - **失焦低功耗**：`Program.MainWindow` 新增 `window.Deactivated` 处理，窗口可见但失去激活（被其他窗口遮挡）时复用 `BackgroundLowPower` 的 5 秒采样节奏；重新激活立即恢复，减少静置时每秒 UI 重建。
+  - **进程视图临时缓冲复用**：`ProcessViewLogic.ProcessViewScratch` 复用 PID 字典、`parentOf/appRoot/clusterOf` 数组、过滤排序缓冲、`clusterMembers` 列表池、`AppCluster` 对象池和 `appRows` 列表；`ProcessPage` 持有实例传入 `BuildRows`，避免每秒重复分配这些大数组/字典/列表。
+  - **`LeakTracker` 样本压缩**：30 秒样本记录改为 `CommitBytes(long)+TimeSec(int)+Handles(int)` 16 字节（相对 `Instance.TimeBaseMs` 秒偏移），较原 24 字节降低约 33%，减少首小时每进程 60 分钟历史的常驻增长。
+  - **`ProcessCatalog` 缓存上限 512**：仅在未命中工厂内检查容量并清理，命中热路径不增加 `ConcurrentDictionary.Count` 开销（实现期间曾把 Count 放在命中路径上导致测试初始化 850k 次查询显著变慢，已立即修正）。
+- **验证**：本地 Debug 全量 **502 / 502** 通过；`scripts/verify.ps1` **exit 0**：Release 构建、502 项测试、性能分配门禁 PASSED、50 张无头视觉回归截图全 `warnings=0 errors=0`。
+- **发布验证（v0.26.2）**：commit `7dcf508`，annotated tag `v0.26.2`；GitHub Actions `ci` main **52554816696**、`ci` v0.26.2 **52554826011** 成功。Release <https://github.com/mrsealhh/awam/releases/tag/v0.26.2> 已设为 **Latest**，共 **2 个资产**：`Awam-Setup.exe` **10,885,213 B** `56B38FF75ABBACC9D645CE65138C3E23A3F996BB7B1CC9860A172E2488E9737C`；`Awam.exe`（v0.25.2 自动更新兼容过渡）**19,474,432 B** `1B001A34ADCCA51CD9B9CFB7345155BD5B09F9CB35C37B9C2FAADED31CCBCCEB`。`platforms` v0.26.2 **52554826016** 中 Windows x64/ARM64、Linux x64、macOS x64 成功，macOS arm64 首次 runner 被取消后已触发重跑。
