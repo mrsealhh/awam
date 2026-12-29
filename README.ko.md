@@ -28,7 +28,7 @@
 | --- | --- | --- |
 | Windows 10 22H2+ / 11 (x64) | [`Awam-Setup.exe`](https://github.com/mrsealhh/awam/releases/latest/download/Awam-Setup.exe) | Inno Setup 설치 프로그램: 사용자별 설치, 시작 메뉴/선택적 바탕 화면 바로 가기, 제거 항목; 인앱 업데이트도 이 설치 프로그램 사용 |
 
-> 릴리스는 Windows 설치 프로그램 `Awam-Setup.exe`를 기준으로 제공됩니다. v0.26.0은 v0.25.2 자동 업데이트 호환을 위해 동일 버전 `Awam.exe` 브리지 자산을 임시로 함께 제공하며(후속 버전에서는 단일 exe 제외), Linux / macOS / Windows ARM64 빌드는 CI의 `platforms` 워크플로에서 생성됩니다. Windows가 가장 완전한 기능을 제공합니다. Linux는 `/proc`를 직접 읽으며(GPU·온도 없음, 서비스 / 시작 항목 / 연결 / 파일 페이지는 지원 안내만 표시) macOS 공개 배포에는 Developer ID 서명과 Apple 공증이 필요합니다.
+> 릴리스는 Windows 설치 프로그램 `Awam-Setup.exe`를 기준으로 제공됩니다. v0.25.2 자동 업데이트 호환을 위해 동일 버전 `Awam.exe` 브리지 자산을 임시로 함께 제공하며(구버전 사용자 이전 후 제외), Linux / macOS / Windows ARM64 빌드는 CI의 `platforms` 워크플로에서 생성됩니다. Windows가 가장 완전한 기능을 제공합니다. Linux는 `/proc`를 직접 읽으며(GPU·온도 없음, 서비스 / 시작 항목 / 연결 / 파일 페이지는 지원 안내만 표시) macOS 공개 배포에는 Developer ID 서명과 Apple 공증이 필요합니다.
 
 ## 스크린샷
 
