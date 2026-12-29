@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -26,6 +27,150 @@ public class V026UpdateOptimizationTests
     }
 
     static string Sha256Hex(byte[] data) => Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
+
+    [Fact]
+    public void ParseLatestRelease_PrefersInstaller_AndFallsBackToLegacyPortableExe()
+    {
+        const string both = """
+        [
+          {
+            "tag_name": "v0.26.0",
+            "name": "Awam 0.26.0",
+            "body": "notes",
+            "html_url": "https://example.test/releases/v0.26.0",
+            "published_at": "2026-12-29T00:00:00Z",
+            "prerelease": false,
+            "draft": false,
+            "assets": [
+              { "name": "Awam.exe", "browser_download_url": "https://example.test/Awam.exe", "size": 100, "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+              { "name": "Awam-Setup.exe", "browser_download_url": "https://example.test/Awam-Setup.exe", "size": 200, "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" }
+            ]
+          }
+        ]
+        """;
+        var installer = UpdateService.ParseLatestRelease(both, allowPrerelease: true);
+        Assert.NotNull(installer);
+        Assert.Equal("Awam-Setup.exe", installer!.AssetName);
+        Assert.Equal("https://example.test/Awam-Setup.exe", installer.AssetUrl);
+        Assert.Equal(200, installer.AssetSize);
+        Assert.True(UpdateInstaller.UsesInstaller(installer));
+        Assert.Equal("Awam-Setup-v0.26.0.exe", UpdateService.PackageFileName(installer));
+
+        const string installFirst = """
+        [
+          {
+            "tag_name": "v0.26.0",
+            "name": "Awam 0.26.0",
+            "body": "notes",
+            "html_url": "https://example.test/releases/v0.26.0",
+            "published_at": "2026-12-29T00:00:00Z",
+            "prerelease": false,
+            "draft": false,
+            "assets": [
+              { "name": "Awam-Setup.exe", "browser_download_url": "https://example.test/Awam-Setup.exe", "size": 200 },
+              { "name": "Awam.exe", "browser_download_url": "https://example.test/Awam.exe", "size": 100 }
+            ]
+          }
+        ]
+        """;
+        Assert.Equal("Awam-Setup.exe", UpdateService.ParseLatestRelease(installFirst, allowPrerelease: true)!.AssetName);
+
+        const string legacy = """
+        [
+          {
+            "tag_name": "v0.25.2",
+            "name": "Awam 0.25.2",
+            "body": "notes",
+            "html_url": "https://example.test/releases/v0.25.2",
+            "published_at": "2026-12-25T00:00:00Z",
+            "prerelease": false,
+            "draft": false,
+            "assets": [
+              { "name": "Awam.exe", "browser_download_url": "https://example.test/Awam.exe", "size": 100 }
+            ]
+          }
+        ]
+        """;
+        var portable = UpdateService.ParseLatestRelease(legacy, allowPrerelease: true);
+        Assert.NotNull(portable);
+        Assert.Equal("Awam.exe", portable!.AssetName);
+        Assert.False(UpdateInstaller.UsesInstaller(portable));
+        Assert.Equal("Awam-v0.25.2.exe", UpdateService.PackageFileName(portable));
+
+        const string atom = """
+        <feed xmlns="http://www.w3.org/2005/Atom">
+          <entry>
+            <updated>2026-12-29T00:00:00Z</updated>
+            <link rel="alternate" type="text/html" href="https://github.com/mrsealhh/awam/releases/tag/v0.26.0"/>
+            <title>Awam v0.26.0</title>
+            <content type="html">Notes</content>
+          </entry>
+        </feed>
+        """;
+        var atomRelease = UpdateService.ParseLatestRelease(atom, allowPrerelease: true)!;
+        Assert.Equal("Awam-Setup.exe", atomRelease.AssetName);
+        Assert.EndsWith("/v0.26.0/Awam-Setup.exe", atomRelease.AssetUrl);
+    }
+
+    [Fact]
+    public void UpdateInstaller_BuildSetupApplyScript_RunsSilentInstallerAndPreservesRollback()
+    {
+        string script = UpdateInstaller.BuildSetupApplyScript(
+            @"C:\Users\O'Brien\AppData\Local\Awam\updates\Awam-Setup-v0.26.0.exe",
+            @"C:\Users\O'Brien\Downloads\Awam.exe",
+            @"C:\Users\O'Brien\AppData\Local\Programs\Awam",
+            4321, "zh-tw", "sha256:" + new string('A', 64), 12345,
+            @"C:\logs\update-error.log", @"C:\updates\update-status.txt");
+        Assert.Contains("$source = 'C:\\Users\\O''Brien\\AppData\\Local\\Awam\\updates\\Awam-Setup-v0.26.0.exe'", script);
+        Assert.Contains("$installDir = 'C:\\Users\\O''Brien\\AppData\\Local\\Programs\\Awam'", script);
+        Assert.Contains("$target = $installDir + '\\Awam.exe'", script);
+        Assert.Contains("/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS /DIR=", script);
+        Assert.Contains("Start-Process -FilePath $source -ArgumentList $installerArgs -PassThru -Wait", script);
+        Assert.Contains("$setupProc.ExitCode", script);
+        Assert.Contains("Get-FileHash -LiteralPath $source -Algorithm SHA256", script);
+        Assert.Contains(".update-backup", script);
+        Assert.Contains("已恢复旧版本", script);
+        Assert.Contains("Start-Process -FilePath $target -ArgumentList $argLine -PassThru", script);
+        Assert.Contains("$waitPid = 4321", script);
+        Assert.Contains("$lang = 'zh-tw'", script);
+        Assert.Contains("$expectedSha256 = '" + new string('a', 64) + "'", script);
+        Assert.Contains("Remove-Item -LiteralPath $source -Force", script);
+    }
+
+    [Fact]
+    public void UpdateInstaller_SetupApplyScript_ParsesAsValidPowerShell()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        string script = UpdateInstaller.BuildSetupApplyScript(
+            @"C:\download\Awam-Setup.exe", @"C:\download\Awam.exe",
+            @"C:\Users\Test\AppData\Local\Programs\Awam",
+            1234, "en", null, 0,
+            @"C:\logs\update-error.log", @"C:\updates\update-status.txt");
+        string dir = Path.Combine(Path.GetTempPath(), "awam-ps-parse-setup-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        string path = Path.Combine(dir, "apply-setup.ps1");
+        try
+        {
+            File.WriteAllText(path, script, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            string command = "$t=$null;$e=$null;[void][System.Management.Automation.Language.Parser]::ParseFile('" +
+                path.Replace("'", "''") + "',[ref]$t,[ref]$e); if ($e.Count -gt 0) { $e | ForEach-Object { Write-Error $_.Message }; exit 1 }; exit 0";
+            using var process = Process.Start(new ProcessStartInfo("powershell.exe",
+                "-NoProfile -NonInteractive -Command \"" + command + "\"")
+            {
+                CreateNoWindow = true,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            })!;
+            string stderr = process.StandardError.ReadToEnd();
+            Assert.True(process.WaitForExit(15000), "powershell parser timed out");
+            Assert.True(process.ExitCode == 0, "generated setup update script has PowerShell syntax errors: " + stderr);
+        }
+        finally
+        {
+            try { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); } catch { }
+        }
+    }
 
     [Fact]
     public void CachedDownload_IsReusedOnlyWhenMetadataStillMatches()
@@ -185,6 +330,114 @@ public class V026UpdateOptimizationTests
         Assert.Contains("50%", text!.TextContent ?? "");
         Assert.Contains("2.0 MB / 4.0 MB", text.TextContent ?? "");
         Assert.Equal(0, session.ErrorCount);
+    }
+
+    [Fact]
+    public void ParseLatestRelease_PrefersInstallerAsset_AndFallsBackToLegacyExe()
+    {
+        const string both = """
+        [
+          {
+            "tag_name": "v0.26.0", "name": "Awam 0.26.0", "body": "notes",
+            "html_url": "https://example.test/releases/v0.26.0", "published_at": "2026-12-29T00:00:00Z",
+            "draft": false, "prerelease": false,
+            "assets": [
+              { "name": "Awam.exe", "browser_download_url": "https://example.test/Awam.exe", "size": 100, "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+              { "name": "Awam-Setup.exe", "browser_download_url": "https://example.test/Awam-Setup.exe", "size": 50, "digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" }
+            ]
+          }
+        ]
+        """;
+        var preferred = UpdateService.ParseLatestRelease(both, allowPrerelease: false);
+        Assert.NotNull(preferred);
+        Assert.Equal("Awam-Setup.exe", preferred!.AssetName);
+        Assert.Equal("https://example.test/Awam-Setup.exe", preferred.AssetUrl);
+        Assert.Equal(50, preferred.AssetSize);
+        Assert.Equal("Awam-Setup-v0.26.0.exe", UpdateService.PackageFileName(preferred));
+        Assert.True(UpdateInstaller.UsesInstaller(preferred));
+
+        const string legacyOnly = """
+        [
+          {
+            "tag_name": "v0.26.0", "name": "Awam 0.26.0", "body": "notes",
+            "html_url": "https://example.test/releases/v0.26.0", "published_at": "2026-12-29T00:00:00Z",
+            "draft": false, "prerelease": false,
+            "assets": [
+              { "name": "Awam.exe", "browser_download_url": "https://example.test/Awam.exe", "size": 100, "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }
+            ]
+          }
+        ]
+        """;
+        var legacy = UpdateService.ParseLatestRelease(legacyOnly, allowPrerelease: false);
+        Assert.NotNull(legacy);
+        Assert.Equal("Awam.exe", legacy!.AssetName);
+        Assert.Equal("Awam-v0.26.0.exe", UpdateService.PackageFileName(legacy));
+        Assert.False(UpdateInstaller.UsesInstaller(legacy));
+
+        var atom = UpdateService.ParseLatestRelease("""
+        <feed xmlns="http://www.w3.org/2005/Atom"><entry>
+          <updated>2026-12-29T00:00:00Z</updated>
+          <link rel="alternate" type="text/html" href="https://github.com/mrsealhh/awam/releases/tag/v0.26.0"/>
+          <title>Awam v0.26.0</title><content type="html">Notes</content>
+        </entry></feed>
+        """, allowPrerelease: false);
+        Assert.NotNull(atom);
+        Assert.Equal("Awam-Setup.exe", atom!.AssetName);
+        Assert.Equal("https://github.com/mrsealhh/awam/releases/download/v0.26.0/Awam-Setup.exe", atom.AssetUrl);
+    }
+
+    [Fact]
+    public void UpdateInstaller_BuildSetupApplyScript_VerifiesSilentlyInstallsAndRestarts()
+    {
+        string hash = Sha256Hex(Encoding.UTF8.GetBytes("setup payload"));
+        string script = UpdateInstaller.BuildSetupApplyScript(
+            @"C:\Users\O'Brien\AppData\Local\Awam\updates\Awam-Setup-v0.26.0.exe",
+            @"C:\Users\O'Brien\AppData\Local\Programs\Awam\Awam.exe",
+            @"C:\Users\O'Brien\AppData\Local\Programs\Awam",
+            1234, "zh", "sha256:" + hash.ToUpperInvariant(), 4321,
+            @"C:\Users\O'Brien\AppData\Local\Awam\logs\update-error.log",
+            @"C:\Users\O'Brien\AppData\Local\Awam\updates\update-status.txt");
+        Assert.Contains("$source = 'C:\\Users\\O''Brien\\AppData\\Local\\Awam\\updates\\Awam-Setup-v0.26.0.exe'", script);
+        Assert.Contains("$installDir = 'C:\\Users\\O''Brien\\AppData\\Local\\Programs\\Awam'", script);
+        Assert.Contains("$target = $installDir + '\\Awam.exe'", script);
+        Assert.Contains("Copy-Item -LiteralPath $target -Destination $backup -Force", script);
+        Assert.Contains("Get-FileHash -LiteralPath $source -Algorithm SHA256", script);
+        Assert.Contains("/VERYSILENT", script);
+        Assert.Contains("/SUPPRESSMSGBOXES", script);
+        Assert.Contains("/NORESTART", script);
+        Assert.Contains("/DIR=\"' + $installDir + '\"'", script);
+        Assert.Contains("Start-Process -FilePath $source -ArgumentList $installerArgs -PassThru -Wait", script);
+        Assert.Contains("[System.IO.File]::Move($backup, $target)", script);
+        Assert.Contains("新版本启动后立即退出", script);
+        Assert.Contains("Remove-Item -LiteralPath $source -Force", script);
+        Assert.Contains("$expectedSize = 4321", script);
+        Assert.Contains("$expectedSha256 = '" + hash + "'", script);
+        Assert.Contains("$waitPid = 1234", script);
+        Assert.Contains("$lang = 'zh'", script);
+
+        if (!OperatingSystem.IsWindows()) return;
+        string dir = Path.Combine(Path.GetTempPath(), "awam-v026-ps-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        string path = Path.Combine(dir, "setup.ps1");
+        try
+        {
+            File.WriteAllText(path, script, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            string command = "$t=$null;$e=$null;[void][System.Management.Automation.Language.Parser]::ParseFile('" +
+                path.Replace("'", "''") + "',[ref]$t,[ref]$e); if ($e.Count -gt 0) { $e | ForEach-Object { Write-Error $_.Message }; exit 1 }; exit 0";
+            using var process = Process.Start(new ProcessStartInfo("powershell.exe",
+                "-NoProfile -NonInteractive -Command \"" + command + "\"")
+            {
+                CreateNoWindow = true, UseShellExecute = false,
+                RedirectStandardOutput = true, RedirectStandardError = true,
+            })!;
+            string stderr = process.StandardError.ReadToEnd();
+            Assert.True(process.WaitForExit(15000), "powershell parser timed out");
+            Assert.True(process.ExitCode == 0, "generated setup script has PowerShell syntax errors: " + stderr);
+        }
+        finally
+        {
+            try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { }
+        }
     }
 
     [Fact]

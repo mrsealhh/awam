@@ -331,7 +331,11 @@ public static class UpdateService
     public const string RepoUrl = "https://github.com/mrsealhh/awam";
     public const string DefaultReleasesAtom = "https://github.com/mrsealhh/awam/releases.atom";
     public const string DefaultReleasesApi = "https://api.github.com/repos/mrsealhh/awam/releases?per_page=10";
+    // Legacy standalone executable and the installer-only release package (preferred since v0.26).
     public const string ReleaseAssetName = "Awam.exe";
+    public const string PortableAssetName = "Awam.exe";
+    public const string InstallerAssetName = "Awam-Setup.exe";
+    public const string PreferredAssetName = InstallerAssetName;
 
     public static int CompareVersions(string a, string b)
     {
@@ -475,8 +479,8 @@ public static class UpdateService
             string updated = XmlDecode(ReadXmlElement(entry, "updated"));
             string contentHtml = XmlDecode(ReadXmlElement(entry, "content"));
             string body = HtmlToPlainText(contentHtml);
-            string assetUrl = RepoUrl + "/releases/download/" + tag + "/" + ReleaseAssetName;
-            list.Add(new UpdateRelease(tag, title.Length > 0 ? title : tag, body, link, updated, assetUrl, ReleaseAssetName, 0));
+            string assetUrl = RepoUrl + "/releases/download/" + tag + "/" + PreferredAssetName;
+            list.Add(new UpdateRelease(tag, title.Length > 0 ? title : tag, body, link, updated, assetUrl, PreferredAssetName, 0));
         }
         return NewestRelease(list);
     }
@@ -646,7 +650,8 @@ public static class UpdateService
     {
         string safeTag = release.Tag.Length > 0 ? release.Tag : "latest";
         foreach (char c in Path.GetInvalidFileNameChars()) safeTag = safeTag.Replace(c, '_');
-        return "Awam-" + safeTag + ".exe";
+        bool installer = string.Equals(release.AssetName, InstallerAssetName, StringComparison.OrdinalIgnoreCase);
+        return (installer ? "Awam-Setup-" : "Awam-") + safeTag + ".exe";
     }
 
     public static string PackagePath(UpdateRelease release, string targetDirectory) =>
@@ -1068,7 +1073,12 @@ public static class UpdateService
                             break;
                         }
                     }
-                    if (assetName is null && name.Equals("Awam.exe", StringComparison.OrdinalIgnoreCase))
+                    // Prefer the installer package (current release policy); fall back to a standalone exe for
+                    // legacy releases that only uploaded Awam.exe. Asset order in the API response is arbitrary.
+                    bool isInstaller = name.Equals(InstallerAssetName, StringComparison.OrdinalIgnoreCase);
+                    bool isLegacyExe = name.Equals(ReleaseAssetName, StringComparison.OrdinalIgnoreCase);
+                    bool replaceLegacy = isInstaller && string.Equals(assetName, ReleaseAssetName, StringComparison.OrdinalIgnoreCase);
+                    if ((isInstaller || isLegacyExe) && (assetName is null || replaceLegacy))
                     {
                         assetName = name;
                         assetUrl = url;

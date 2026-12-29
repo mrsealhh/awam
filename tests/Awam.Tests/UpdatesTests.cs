@@ -87,8 +87,8 @@ public class UpdatesTests
         Assert.Equal("v0.10.0", stable!.Tag);
         Assert.Equal("Awam v0.10.0", stable.Name);
         Assert.Equal("https://github.com/mrsealhh/awam/releases/tag/v0.10.0", stable.HtmlUrl);
-        Assert.Equal("https://github.com/mrsealhh/awam/releases/download/v0.10.0/Awam.exe", stable.AssetUrl);
-        Assert.Equal("Awam.exe", stable.AssetName);
+        Assert.Equal("https://github.com/mrsealhh/awam/releases/download/v0.10.0/Awam-Setup.exe", stable.AssetUrl);
+        Assert.Equal("Awam-Setup.exe", stable.AssetName);
         Assert.Contains("Notes & fixes", stable.Body);
         Assert.Contains("- One: topmost", stable.Body);
         Assert.DoesNotContain("<strong>", stable.Body);
@@ -107,7 +107,7 @@ public class UpdatesTests
         Assert.True(newer.Success);
         Assert.False(newer.UpToDate);
         Assert.Equal("v0.10.0", newer.Release!.Tag);
-        Assert.Equal("https://github.com/mrsealhh/awam/releases/download/v0.10.0/Awam.exe", newer.Release.AssetUrl);
+        Assert.Equal("https://github.com/mrsealhh/awam/releases/download/v0.10.0/Awam-Setup.exe", newer.Release.AssetUrl);
 
         var upToDate = await UpdateService.CheckAsync("0.10.0", allowPrerelease: false, fetchText: Fetch);
         Assert.True(upToDate.Success);

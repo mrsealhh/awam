@@ -50,6 +50,18 @@ public static class UpdateInstaller
         }
     }
 
+    /// <summary>Installer-only release packages (Awam-Setup.exe) are applied by running the Inno Setup installer silently.</summary>
+    public static bool UsesInstaller(UpdateRelease? release) =>
+        release is not null && string.Equals(release.AssetName, UpdateService.InstallerAssetName, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Default per-user install directory used by installer/Awam.iss (PrivilegesRequired=lowest).</summary>
+    internal static string DefaultInstallDirectory()
+    {
+        string root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (string.IsNullOrWhiteSpace(root)) root = Path.GetTempPath();
+        return Path.Combine(root, "Programs", "Awam");
+    }
+
     /// <summary>Backward-compatible entry point; applies the package without digest/size metadata.</summary>
     public static string? ApplyAndRestart(string downloadedExe) => ApplyAndRestart(downloadedExe, null);
 
@@ -103,15 +115,33 @@ public static class UpdateInstaller
         {
             ClearStatus();
             string lang = RestartLanguageCode(Loc.Current);
-            string script = BuildApplyScript(
-                downloadedExe,
-                current,
-                Environment.ProcessId,
-                lang,
-                release?.AssetDigest,
-                release?.AssetSize ?? 0,
-                ErrorLogPath(),
-                StatusPath());
+            string script;
+            if (UsesInstaller(release))
+            {
+                string installDir = DefaultInstallDirectory();
+                script = BuildSetupApplyScript(
+                    downloadedExe,
+                    current,
+                    installDir,
+                    Environment.ProcessId,
+                    lang,
+                    release?.AssetDigest,
+                    release?.AssetSize ?? 0,
+                    ErrorLogPath(),
+                    StatusPath());
+            }
+            else
+            {
+                script = BuildApplyScript(
+                    downloadedExe,
+                    current,
+                    Environment.ProcessId,
+                    lang,
+                    release?.AssetDigest,
+                    release?.AssetSize ?? 0,
+                    ErrorLogPath(),
+                    StatusPath());
+            }
             string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
             Process.Start(new ProcessStartInfo("powershell.exe", "-NoProfile -WindowStyle Hidden -EncodedCommand " + encoded)
             {
@@ -399,6 +429,158 @@ exit 0
         return template
             .Replace("@@SOURCE@@", QuotePowerShellLiteral(downloadedExe))
             .Replace("@@TARGET@@", QuotePowerShellLiteral(targetExe))
+            .Replace("@@WAIT_PID@@", waitProcessId.ToString(CultureInfo.InvariantCulture))
+            .Replace("@@LANG@@", QuotePowerShellLiteral(lang))
+            .Replace("@@SHA@@", QuotePowerShellLiteral(normalizedDigest ?? string.Empty))
+            .Replace("@@SIZE@@", expectedSize.ToString(CultureInfo.InvariantCulture))
+            .Replace("@@LOG_PATH@@", QuotePowerShellLiteral(errorLogPath))
+            .Replace("@@STATUS_PATH@@", QuotePowerShellLiteral(statusPath));
+    }
+
+    /// <summary>
+    /// Builds the silent Inno Setup apply script for installer-only releases (Awam-Setup.exe). Kept pure/internal
+    /// for unit tests of the rollback and launch guards.
+    /// </summary>
+    internal static string BuildSetupApplyScript(
+        string installerPath,
+        string currentExe,
+        string installDir,
+        int waitProcessId,
+        string languageCode,
+        string? expectedSha256,
+        long expectedSize,
+        string errorLogPath,
+        string statusPath)
+    {
+        if (!UpdateIntegrity.TryNormalizeDigest(expectedSha256, out string? normalizedDigest, out string? digestError))
+            throw new ArgumentException(digestError ?? "无效的 SHA-256 摘要。", nameof(expectedSha256));
+        string lang = string.IsNullOrWhiteSpace(languageCode) ? RestartLanguageCode(AppLanguage.ZhHans) : languageCode.Trim();
+        if (expectedSize < 0) expectedSize = 0;
+
+        const string template = """
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$source = @@SOURCE@@
+$current = @@CURRENT@@
+$installDir = @@INSTALL_DIR@@
+$target = $installDir + '\Awam.exe'
+$waitPid = @@WAIT_PID@@
+$lang = @@LANG@@
+$expectedSha256 = @@SHA@@
+$expectedSize = @@SIZE@@
+$logPath = @@LOG_PATH@@
+$statusPath = @@STATUS_PATH@@
+$backup = $target + '.update-backup'
+
+function Write-UpdateError([string]$message) {
+    try {
+        $logDir = Split-Path -Parent $logPath
+        if ($logDir -and -not (Test-Path -LiteralPath $logDir)) { New-Item -ItemType Directory -Path $logDir -Force | Out-Null }
+        $line = ('[{0}] pid={1} target={2} error={3}' -f (Get-Date).ToString('o'), $PID, $target, $message)
+        Add-Content -LiteralPath $logPath -Value $line -Encoding UTF8
+    } catch { }
+    try {
+        $statusDir = Split-Path -Parent $statusPath
+        if ($statusDir -and -not (Test-Path -LiteralPath $statusDir)) { New-Item -ItemType Directory -Path $statusDir -Force | Out-Null }
+        Set-Content -LiteralPath $statusPath -Value ('error: ' + $message) -Encoding UTF8
+    } catch { }
+}
+
+$backedUp = $false
+$started = $false
+try {
+    # Wait (with timeout) for the old Awam process to exit before the installer replaces files.
+    $exitDeadline = (Get-Date).AddSeconds(20)
+    while ($true) {
+        $proc = Get-Process -Id $waitPid -ErrorAction SilentlyContinue
+        if (-not $proc) { break }
+        if ((Get-Date) -ge $exitDeadline) {
+            try { $proc.Kill() } catch { }
+            if (-not $proc.WaitForExit(5000)) { throw "旧进程未退出且无法结束（PID $waitPid）。" }
+            break
+        }
+        Start-Sleep -Milliseconds 200
+    }
+
+    if (-not (Test-Path -LiteralPath $source)) { throw "下载的更新安装器不存在。" }
+    $sourceInfo = Get-Item -LiteralPath $source
+    if ($expectedSize -gt 0 -and $sourceInfo.Length -ne $expectedSize) {
+        throw "更新安装器大小不符：期望 $expectedSize 字节，实际 $($sourceInfo.Length) 字节。"
+    }
+    if ($expectedSha256) {
+        $actualHash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($actualHash -ne $expectedSha256.ToLowerInvariant()) {
+            throw "更新安装器 SHA-256 摘要不符：期望 $expectedSha256，实际 $actualHash。"
+        }
+    }
+
+    if (Test-Path -LiteralPath $target) {
+        try { Copy-Item -LiteralPath $target -Destination $backup -Force; $backedUp = $true } catch { $backedUp = $false }
+    }
+
+    # Install silently into the per-user folder; /DIR overrides a previous or default location.
+    $installerArgs = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS /DIR="' + $installDir + '"'
+    $setupProc = Start-Process -FilePath $source -ArgumentList $installerArgs -PassThru -Wait
+    if ($setupProc -and $setupProc.ExitCode -ne 0 -and $setupProc.ExitCode -ne 3010) {
+        throw "更新安装器退出代码 $($setupProc.ExitCode)。"
+    }
+    if (-not (Test-Path -LiteralPath $target)) { throw "更新后未找到 Awam.exe。" }
+
+    $argLine = '--lang ' + $lang
+    $launchAttempts = 0
+    while ($true) {
+        $launchAttempts++
+        $newProc = Start-Process -FilePath $target -ArgumentList $argLine -PassThru
+        Start-Sleep -Milliseconds 900
+        if ($newProc -and -not $newProc.HasExited) { break }
+        if ($launchAttempts -ge 2) {
+            $exitCode = if ($newProc) { $newProc.ExitCode } else { -1 }
+            throw "新版本启动后立即退出（退出代码 $exitCode）。"
+        }
+        Start-Sleep -Milliseconds 300
+    }
+    $started = $true
+    try {
+        $statusDir = Split-Path -Parent $statusPath
+        if ($statusDir -and -not (Test-Path -LiteralPath $statusDir)) { New-Item -ItemType Directory -Path $statusDir -Force | Out-Null }
+        Set-Content -LiteralPath $statusPath -Value ('ok ' + $target) -Encoding UTF8
+    } catch { }
+    if ($source -ne $target) {
+        try { if (Test-Path -LiteralPath $source) { Remove-Item -LiteralPath $source -Force } } catch { }
+    }
+}
+catch {
+    $message = $_.Exception.Message
+    if (-not $started -and $backedUp -and (Test-Path -LiteralPath $backup)) {
+        try {
+            if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Force }
+            [System.IO.File]::Move($backup, $target)
+            $backedUp = $false
+            $message = $message + '（已恢复旧版本）'
+        } catch {
+            $message = $message + '（恢复旧版本失败：' + $_.Exception.Message + '）'
+        }
+    }
+    if (-not $started) {
+        $relaunch = if (Test-Path -LiteralPath $target) { $target } elseif (Test-Path -LiteralPath $current) { $current } else { '' }
+        if ($relaunch) {
+            try {
+                Start-Process -FilePath $relaunch -ArgumentList ('--lang ' + $lang) | Out-Null
+                $message = $message + '（已重新启动现有版本）'
+            } catch {
+                $message = $message + '（重新启动失败：' + $_.Exception.Message + '）'
+            }
+        }
+    }
+    Write-UpdateError $message
+    exit 1
+}
+exit 0
+""";
+        return template
+            .Replace("@@SOURCE@@", QuotePowerShellLiteral(installerPath))
+            .Replace("@@CURRENT@@", QuotePowerShellLiteral(currentExe))
+            .Replace("@@INSTALL_DIR@@", QuotePowerShellLiteral(installDir))
             .Replace("@@WAIT_PID@@", waitProcessId.ToString(CultureInfo.InvariantCulture))
             .Replace("@@LANG@@", QuotePowerShellLiteral(lang))
             .Replace("@@SHA@@", QuotePowerShellLiteral(normalizedDigest ?? string.Empty))

@@ -64,7 +64,7 @@ public class V0231UpdateProbeTests
         Assert.True(result.UpToDate);
         Assert.Null(result.Release);
         Assert.Null(result.Error);
-        Assert.Equal("https://github.com/mrsealhh/awam/releases/download/v0.24.0/Awam.exe", probed);
+        Assert.Equal("https://github.com/mrsealhh/awam/releases/download/v0.24.0/Awam-Setup.exe", probed);
     }
 
     [Fact]
