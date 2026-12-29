@@ -26,14 +26,9 @@
 
 | 플랫폼 | 배포 파일 | 비고 |
 | --- | --- | --- |
-| Windows 10 22H2+ / 11 (x64) | [`Awam.exe`](https://github.com/mrsealhh/awam/releases/latest/download/Awam.exe) | 설치 없는 단일 파일 |
-| Windows 설치 프로그램(x64) | [`Awam-Setup.exe`](https://github.com/mrsealhh/awam/releases/latest/download/Awam-Setup.exe) | Inno Setup 설치 프로그램: 사용자별 설치, 시작 메뉴/선택적 바탕 화면 바로 가기, 제거 항목 |
-| Windows 11 ARM64(미리보기) | [`Awam-win-arm64.exe`](https://github.com/mrsealhh/awam/releases/latest/download/Awam-win-arm64.exe) | NativeAOT 미리보기 빌드, x64와 동일한 기능 |
-| Linux x64 | [`Awam-linux-x64.tar.gz`](https://github.com/mrsealhh/awam/releases/latest/download/Awam-linux-x64.tar.gz) | X11 / Wayland + OpenGL ES 3 |
-| macOS Apple Silicon | [`Awam-macos-arm64.zip`](https://github.com/mrsealhh/awam/releases/latest/download/Awam-macos-arm64.zip) | 실기 검증 플랫폼 |
-| macOS Intel | [`Awam-macos-x64.zip`](https://github.com/mrsealhh/awam/releases/latest/download/Awam-macos-x64.zip) | 로컬 임시 서명 |
+| Windows 10 22H2+ / 11 (x64) | [`Awam-Setup.exe`](https://github.com/mrsealhh/awam/releases/latest/download/Awam-Setup.exe) | Inno Setup 설치 프로그램: 사용자별 설치, 시작 메뉴/선택적 바탕 화면 바로 가기, 제거 항목; 인앱 업데이트도 이 설치 프로그램 사용 |
 
-> Windows가 가장 완전한 기능을 제공합니다. Linux는 `/proc`를 직접 읽으며(GPU·온도 없음, 서비스 / 시작 항목 / 연결 / 파일 페이지는 지원 안내만 표시) macOS 공개 배포에는 Developer ID 서명과 Apple 공증이 필요합니다.
+> 릴리스 페이지에는 Windows 설치 프로그램만 제공됩니다. Linux / macOS / Windows ARM64 빌드는 CI의 `platforms` 워크플로에서 생성됩니다. Windows가 가장 완전한 기능을 제공합니다. Linux는 `/proc`를 직접 읽으며(GPU·온도 없음, 서비스 / 시작 항목 / 연결 / 파일 페이지는 지원 안내만 표시) macOS 공개 배포에는 Developer ID 서명과 Apple 공증이 필요합니다.
 
 ## 스크린샷
 

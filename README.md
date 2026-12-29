@@ -26,14 +26,9 @@
 
 | 平台 | 发布包 | 说明 |
 | --- | --- | --- |
-| Windows 10 22H2+ / 11 (x64) | [`Awam.exe`](https://github.com/mrsealhh/awam/releases/latest/download/Awam.exe) | 单文件，无需安装 |
-| Windows 安装包（x64） | [`Awam-Setup.exe`](https://github.com/mrsealhh/awam/releases/latest/download/Awam-Setup.exe) | Inno Setup 安装器：当前用户安装、开始菜单/可选桌面快捷方式与卸载项 |
-| Windows 11 ARM64（预览） | [`Awam-win-arm64.exe`](https://github.com/mrsealhh/awam/releases/latest/download/Awam-win-arm64.exe) | NativeAOT 预览构建，功能与 x64 相同 |
-| Linux x64 | [`Awam-linux-x64.tar.gz`](https://github.com/mrsealhh/awam/releases/latest/download/Awam-linux-x64.tar.gz) | X11 / Wayland + OpenGL ES 3 |
-| macOS Apple Silicon | [`Awam-macos-arm64.zip`](https://github.com/mrsealhh/awam/releases/latest/download/Awam-macos-arm64.zip) | 实机验证平台 |
-| macOS Intel | [`Awam-macos-x64.zip`](https://github.com/mrsealhh/awam/releases/latest/download/Awam-macos-x64.zip) | 本地临时签名 |
+| Windows 10 22H2+ / 11 (x64) | [`Awam-Setup.exe`](https://github.com/mrsealhh/awam/releases/latest/download/Awam-Setup.exe) | Inno Setup 安装器：当前用户安装、开始菜单/可选桌面快捷方式与卸载项；应用内更新也使用该安装包 |
 
-> Windows 功能最完整；Linux 直接读取 `/proc`（不含 GPU 与温度，服务 / 启动项 / 连接 / 文件页为只读提示）；macOS 公开分发仍需 Developer ID 签名与公证。
+> 发布页仅提供 Windows 安装包；Linux / macOS / Windows ARM64 构建由 CI 的 `platforms` 工作流产出。Windows 功能最完整；Linux 直接读取 `/proc`（不含 GPU 与温度，服务 / 启动项 / 连接 / 文件页为只读提示）；macOS 公开分发仍需 Developer ID 签名与公证。
 
 ## 界面预览
 
