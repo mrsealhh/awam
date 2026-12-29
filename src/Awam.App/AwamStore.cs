@@ -223,7 +223,7 @@ public sealed class AwamStore : IDisposable
         // Real mode restores retained disk-backed history before the first snapshot is published, so sparklines,
         // performance charts and the history page immediately continue from the previous session.
         if (_journal is not null && !engine.Sampler.IsDemo && engine.History.Count == 0)
-            _journal.Load(engine.History, DateTimeOffset.Now);
+            _journal.Load(engine.History, DateTimeOffset.Now, HistoryJournal.DefaultMemoryWindow);
         MonitorSnapshot initial = MonitorSnapshot.Empty;
         if (primeSnapshot) initial = engine.SampleOnce();
         if (initial.IsDemo) _demoLeak = BuildDemoLeak(initial);
@@ -738,7 +738,7 @@ public sealed class AwamStore : IDisposable
     public State<int> ServiceReloadVersion { get; } = new(0);
     public State<int> StartupReloadVersion { get; } = new(0);
     public State<string> SelectedServiceName { get; } = new(string.Empty);
-    public const string AppVersion = "0.25.2";
+    public const string AppVersion = "0.26.0";
     public State<bool> IsMaximized { get; } = new(false);
     public State<bool> IsTopmost { get; } = new(false);
 
@@ -817,6 +817,7 @@ public sealed class AwamStore : IDisposable
     int _updateCheckingFlag;
     int _updateDownloadingFlag;
     int _updateApplyingFlag;
+    int _updateStatusWatchFlag;
 
     ProcessSortColumn? _headerDragColumn;
     double _headerDragStartX;
@@ -1247,7 +1248,7 @@ public sealed class AwamStore : IDisposable
         var hardwareTask = Task.Run(SystemSamplerFactory.CollectHardware);
         var deferred = SystemSamplerFactory.CreateDeferred(false, () => hardwareTask.GetAwaiter().GetResult());
         if (deferred is DeferredSystemSampler deferredLive) deferredLive.StartWarmup(); // overlap PDH discovery/prime with UI + framework startup
-        var nativeEngine = new MonitorEngine(deferred);
+        var nativeEngine = new MonitorEngine(deferred, new HistoryStore(capacity: HistoryStore.DefaultMemoryCapacity));
         var store = new AwamStore(nativeEngine, SystemSamplerFactory.CreatePlaceholderHardware(), primeSnapshot: false, journal: journal);
         store.HardwareReady = false;
         store.BeginHardwareLoad(hardwareTask);
@@ -1281,7 +1282,7 @@ public sealed class AwamStore : IDisposable
     {
         var now = DateTimeOffset.Now;
         var sampler = new DemoSystemSampler(now, initialTick: DemoInitialTick);
-        var engine = new MonitorEngine(sampler, new HistoryStore());
+        var engine = new MonitorEngine(sampler, new HistoryStore(capacity: HistoryStore.DefaultMemoryCapacity));
         // 24 h overview at 5 s cadence, followed by a dense 64 s tail at 1 s cadence so the 60 s sparklines and
         // performance charts are fully populated the moment demo mode opens.
         const int recentCount = 64;
@@ -1633,7 +1634,7 @@ public sealed class AwamStore : IDisposable
                 if (native is DeferredSystemSampler deferredLive) deferredLive.StartWarmup();
                 var liveEngine = new MonitorEngine(native);
                 if (_journal is not null && liveEngine.History.Count == 0)
-                    _journal.Load(liveEngine.History, DateTimeOffset.Now);
+                    _journal.Load(liveEngine.History, DateTimeOffset.Now, HistoryJournal.DefaultMemoryWindow);
                 restoredSamples = liveEngine.History.Count;
                 Engine = liveEngine;
                 ApplyVendorGpuTelemetryToEngine();
@@ -4698,6 +4699,8 @@ public sealed class AwamStore : IDisposable
         UpdateAutoUpdate.Value = next;
         SavePreferences();
         Notify(next ? Loc.T("已开启默认自动更新。") : Loc.T("已关闭默认自动更新，仍可手动检查更新。"), NoticeKind.Info);
+        if (next && AvailableUpdate.Peek() is { } release && string.IsNullOrEmpty(UpdateDownloadPath.Peek()))
+            DownloadUpdateInternal(release, silent: true);
     }
 
     public void ToggleAllowPrerelease()
@@ -4737,6 +4740,9 @@ public sealed class AwamStore : IDisposable
             }
             if (result.Release is { } release)
             {
+                // Never race a manual re-check against an in-flight background download.
+                if (Volatile.Read(ref _updateDownloadingFlag) == 0)
+                    UpdateService.CleanupOldDownloads(UpdateCacheDirectory(), UpdateService.PackageFileName(release));
                 AvailableUpdate.Value = release;
                 UpdateError.Value = null;
                 UpdateStatus.Value = Loc.F("发现新版本 {0}。", release.Tag);
@@ -4748,6 +4754,8 @@ public sealed class AwamStore : IDisposable
             {
                 AvailableUpdate.Value = null;
                 UpdateDownloadPath.Value = null;
+                if (Volatile.Read(ref _updateDownloadingFlag) == 0)
+                    UpdateService.CleanupOldDownloads(UpdateCacheDirectory());
                 UpdateStatus.Value = Loc.F("当前已是最新版本（v{0}）。", AppVersion);
                 if (!silent) Notify(Loc.T("当前已是最新版本。"), NoticeKind.Success);
             }
@@ -4779,6 +4787,13 @@ public sealed class AwamStore : IDisposable
         _ = DownloadUpdateAsync(release, silent);
     }
 
+    static string UpdateCacheDirectory()
+    {
+        string root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (string.IsNullOrWhiteSpace(root)) root = Path.GetTempPath();
+        return Path.Combine(root, "Awam", "updates");
+    }
+
     async Task DownloadUpdateAsync(UpdateRelease release, bool silent)
     {
         UpdateDownloading.Value = true;
@@ -4788,13 +4803,33 @@ public sealed class AwamStore : IDisposable
         UpdateStatus.Value = Loc.F("正在下载 {0}…", release.Tag);
         try
         {
-            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Awam", "updates");
+            string dir = UpdateCacheDirectory();
+            // Reuse a previously downloaded package when it still matches release metadata; this avoids
+            // re-downloading the same ~19 MB exe on every launch before the user clicks Apply. Hashing is
+            // intentionally off the UI thread so cached startup checks stay smooth.
+            string? cached = await Task.Run(() => UpdateService.TryReuseVerifiedDownload(release, dir)).ConfigureAwait(true);
+            if (cached is not null)
+            {
+                var cachedInspection = await Task.Run(() => UpdateInstaller.InspectPackage(cached)).ConfigureAwait(true);
+                if (cachedInspection.Verdict != UpdatePackageVerdict.Rejected)
+                {
+                    UpdateSecurityNote.Value = cachedInspection.Status;
+                    UpdateDownloadPath.Value = cached;
+                    UpdateDownloadProgress.Value = 100;
+                    UpdateStatus.Value = Loc.F("更新 {0} 已下载，可应用并重启。", release.Tag);
+                    if (!silent)
+                        Notify(cachedInspection.Verdict == UpdatePackageVerdict.UnsignedPackage ? cachedInspection.Status : Loc.T("更新包已下载完成并通过签名校验。"), NoticeKind.Success);
+                    return;
+                }
+                UpdateService.DeleteDownload(cached);
+            }
             var progress = new Progress<double>(p => UpdateDownloadProgress.Value = p);
             string path = await UpdateService.DownloadAsync(release, dir, progress).ConfigureAwait(true);
             var inspection = await Task.Run(() => UpdateInstaller.InspectPackage(path)).ConfigureAwait(true);
             UpdateSecurityNote.Value = inspection.Status;
             if (inspection.Verdict == UpdatePackageVerdict.Rejected)
             {
+                UpdateService.DeleteDownload(path);
                 UpdateDownloadPath.Value = null;
                 UpdateDownloadProgress.Value = 0;
                 UpdateError.Value = inspection.Status;
@@ -4834,8 +4869,17 @@ public sealed class AwamStore : IDisposable
             Notify(waiting, NoticeKind.Info);
             return;
         }
+        if (Volatile.Read(ref _updateApplyingFlag) != 0) return;
         if (UpdateDownloadPath.Peek() is not { Length: > 0 } path) return;
-        var inspection = UpdateInstaller.InspectPackage(path);
+        var release = AvailableUpdate.Peek();
+        _ = InspectAndApplyUpdateAsync(path, release);
+    }
+
+    async Task InspectAndApplyUpdateAsync(string path, UpdateRelease? release)
+    {
+        // Authenticode inspection reads and hashes the full package; keep it off the UI thread.
+        var inspection = await Task.Run(() => UpdateInstaller.InspectPackage(path)).ConfigureAwait(true);
+        if (_disposed) return;
         UpdateSecurityNote.Value = inspection.Status;
         if (inspection.Verdict == UpdatePackageVerdict.Rejected)
         {
@@ -4850,13 +4894,13 @@ public sealed class AwamStore : IDisposable
                 Loc.T("下载的更新包没有可验证的 Authenticode 数字签名。请确认来源可信；应用后 Awam 将退出并替换当前可执行文件，此操作不可撤销。"),
                 Loc.T("仍要应用"),
                 destructive: true,
-                () => { CommitUpdate(path); return Task.CompletedTask; });
+                () => { CommitUpdate(path, release); return Task.CompletedTask; });
             return;
         }
-        CommitUpdate(path);
+        CommitUpdate(path, release);
     }
 
-    void CommitUpdate(string path)
+    void CommitUpdate(string path, UpdateRelease? release)
     {
         if (Interlocked.Exchange(ref _updateApplyingFlag, 1) == 1) return;
         if (UpdateDownloading.Peek())
@@ -4867,13 +4911,58 @@ public sealed class AwamStore : IDisposable
             Notify(waiting, NoticeKind.Info);
             return;
         }
-        string? error = UpdateInstaller.ApplyAndRestart(path, AvailableUpdate.Peek());
+        string? error = UpdateInstaller.ApplyAndRestart(path, release);
         if (error is not null)
         {
             Interlocked.Exchange(ref _updateApplyingFlag, 0);
             Notify(Loc.F("应用更新失败：{0}", error), NoticeKind.Error);
         }
         else Notify(Loc.T("正在重启应用以完成更新…"), NoticeKind.Info);
+    }
+
+    /// <summary>
+    /// Watches briefly for the post-restart marker written by the update helper. Failures after the helper
+    /// relaunches the previous build are surfaced as a toast instead of only living in a log file.
+    /// </summary>
+    public void BeginUpdateStatusWatch()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        if (Interlocked.Exchange(ref _updateStatusWatchFlag, 1) == 1) return;
+        _ = WatchUpdateStatusAsync();
+    }
+
+    async Task WatchUpdateStatusAsync()
+    {
+        await Task.Delay(2200).ConfigureAwait(false);
+        string? status = UpdateInstaller.ConsumeStatus();
+        if (string.IsNullOrEmpty(status)) return;
+        void ApplyStatus()
+        {
+            if (_disposed) return;
+            if (status.StartsWith("error:", StringComparison.OrdinalIgnoreCase))
+            {
+                string detail = status["error:".Length..].Trim();
+                string message = Loc.F("应用更新失败：{0}", detail);
+                UpdateError.Value = detail;
+                UpdateStatus.Value = message;
+                ErrorLog.Record("update", "Update helper reported failure: " + detail);
+                Notify(message, NoticeKind.Error);
+            }
+            else
+            {
+                ErrorLog.Record("update", "Update helper completed: " + status);
+            }
+        }
+        try
+        {
+            var dispatcher = _dispatcher;
+            if (dispatcher is not null && !dispatcher.CheckAccess()) dispatcher.Post(ApplyStatus);
+            else ApplyStatus();
+        }
+        catch
+        {
+            // The window may already be closing when the post-restart marker arrives.
+        }
     }
 
     public void Dispose()

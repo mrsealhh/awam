@@ -642,6 +642,74 @@ public static class UpdateService
         return string.Join("\n", lines);
     }
 
+    public static string PackageFileName(UpdateRelease release)
+    {
+        string safeTag = release.Tag.Length > 0 ? release.Tag : "latest";
+        foreach (char c in Path.GetInvalidFileNameChars()) safeTag = safeTag.Replace(c, '_');
+        return "Awam-" + safeTag + ".exe";
+    }
+
+    public static string PackagePath(UpdateRelease release, string targetDirectory) =>
+        Path.Combine(targetDirectory, PackageFileName(release));
+
+    /// <summary>
+    /// Returns an already-downloaded package for this release when its size/SHA-256 still match the release
+    /// metadata, so a restart without applying does not download the same package again.
+    /// </summary>
+    public static string? TryReuseVerifiedDownload(UpdateRelease release, string targetDirectory)
+    {
+        if (string.IsNullOrEmpty(release.AssetUrl) || string.IsNullOrEmpty(targetDirectory)) return null;
+        // Without a digest or size from the release metadata there is nothing to verify a cached file against;
+        // download it again rather than trusting an arbitrary local file with the expected name.
+        if (string.IsNullOrEmpty(release.AssetDigest) && release.AssetSize <= 0) return null;
+        string path = PackagePath(release, targetDirectory);
+        if (!File.Exists(path)) return null;
+        var check = UpdateIntegrity.Verify(path, release.AssetDigest, release.AssetSize);
+        if (check.Ok) return path;
+        TryDeleteFile(path);
+        return null;
+    }
+
+    /// <summary>Deletes stale downloaded update packages and partial downloads, keeping only <paramref name="keepFileName"/> when given.</summary>
+    public static int CleanupOldDownloads(string targetDirectory, string? keepFileName = null)
+    {
+        if (string.IsNullOrWhiteSpace(targetDirectory) || !Directory.Exists(targetDirectory)) return 0;
+        int removed = 0;
+        try
+        {
+            foreach (string file in Directory.EnumerateFiles(targetDirectory))
+            {
+                string name = Path.GetFileName(file);
+                bool prefixed = name.StartsWith("Awam-", StringComparison.OrdinalIgnoreCase);
+                bool partial = prefixed && (name.EndsWith(".download", StringComparison.OrdinalIgnoreCase)
+                    || name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase));
+                bool package = prefixed && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
+                if (!partial && !package) continue;
+                if (!string.IsNullOrEmpty(keepFileName) && string.Equals(name, keepFileName, StringComparison.OrdinalIgnoreCase)) continue;
+                try { File.Delete(file); removed++; } catch { }
+            }
+        }
+        catch
+        {
+        }
+        return removed;
+    }
+
+    public static bool DeleteDownload(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        try
+        {
+            if (!File.Exists(path)) return false;
+            File.Delete(path);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public static async Task<string> DownloadAsync(
         UpdateRelease release,
         string targetDirectory,
@@ -652,11 +720,21 @@ public static class UpdateService
         if (string.IsNullOrEmpty(release.AssetUrl))
             throw new InvalidOperationException(Localizer.T("该版本没有可下载的 Awam.exe 资产。"));
         Directory.CreateDirectory(targetDirectory);
-        string safeTag = release.Tag.Length > 0 ? release.Tag : "latest";
-        foreach (char c in Path.GetInvalidFileNameChars()) safeTag = safeTag.Replace(c, '_');
-        string target = Path.Combine(targetDirectory, "Awam-" + safeTag + ".exe");
-        downloader ??= DefaultDownloadAsync;
-        string produced = await downloader(release.AssetUrl, target, progress, cancellationToken).ConfigureAwait(false);
+        string target = PackagePath(release, targetDirectory);
+        string tempTarget = target + ".download";
+        downloader ??= (url, path, report, ct) => DefaultDownloadAsync(url, path, report, release.AssetSize, ct);
+        string produced;
+        try
+        {
+            produced = await downloader(release.AssetUrl, target, progress, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            // A failed downloader must not leave a partial package behind for a later reuse attempt.
+            TryDeleteFile(target);
+            TryDeleteFile(tempTarget);
+            throw;
+        }
         string actualPath = string.IsNullOrEmpty(produced) ? target : produced;
         var check = UpdateIntegrity.Verify(actualPath, release.AssetDigest, release.AssetSize);
         if (!check.Ok)
@@ -672,6 +750,7 @@ public static class UpdateService
         }
         string leftoverTemp = target + ".download";
         if (!string.Equals(actualPath, leftoverTemp, StringComparison.OrdinalIgnoreCase)) TryDeleteFile(leftoverTemp);
+        CleanupOldDownloads(targetDirectory, Path.GetFileName(actualPath));
         return actualPath;
     }
 
@@ -690,9 +769,9 @@ public static class UpdateService
     static Task<bool> DefaultProbeAssetAsync(string url, CancellationToken ct) =>
         Task.Run(() => WinHttp.Probe(url, ct), ct);
 
-    static async Task<string> DefaultDownloadAsync(string url, string targetPath, IProgress<double>? progress, CancellationToken ct)
+    static async Task<string> DefaultDownloadAsync(string url, string targetPath, IProgress<double>? progress, long expectedSize, CancellationToken ct)
     {
-        await Task.Run(() => WinHttp.Get(url, assetSize: 0, progress: progress, outputPath: targetPath, ct), ct).ConfigureAwait(false);
+        await Task.Run(() => WinHttp.Get(url, assetSize: expectedSize, progress: progress, outputPath: targetPath, ct), ct).ConfigureAwait(false);
         return targetPath;
     }
 
@@ -702,6 +781,7 @@ public static class UpdateService
         const uint AccessDefaultProxy = 0;
         const uint FlagSecure = 0x00800000;
         const uint FlagNumber = 0x20000000;
+        const uint QueryContentLength = 5;
         const uint QueryStatusCode = 19;
         const uint OptionRedirectPolicy = 108;
         const uint RedirectPolicyAlways = 2;
@@ -764,6 +844,15 @@ public static class UpdateService
                         if (status < 200 || status >= 300)
                             throw new InvalidOperationException("HTTP " + status);
                         long total = assetSize;
+                        if (total <= 0)
+                        {
+                            // Atom fallback releases do not carry an asset size; learn it from the response so the
+                            // dialog still shows determinate progress instead of a frozen 0%.
+                            uint contentLength = 0;
+                            uint contentLengthSize = sizeof(uint);
+                            if (WinHttpQueryHeaders(request, QueryContentLength | FlagNumber, IntPtr.Zero, &contentLength, ref contentLengthSize, IntPtr.Zero) && contentLength > 0)
+                                total = contentLength;
+                        }
                         string? tempPath = outputPath is null ? null : outputPath + ".download";
                         using var memory = outputPath is null ? new MemoryStream(256 * 1024) : null;
                         FileStream? file = null;

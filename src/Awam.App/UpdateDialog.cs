@@ -103,11 +103,20 @@ public sealed partial class UpdateDialogView : Component
                 () => store.ToggleAllowPrerelease()));
 
             if (checking || downloading)
-                content.Add(new AwA.Arc.Progress { Indeterminate = checking, Value = progress, Max = 100, Size = AwA.Arc.ControlSize.Small });
+                content.Add(new AwA.Arc.Progress { Indeterminate = checking || (downloading && progress <= 0), Value = progress, Max = 100, Size = AwA.Arc.ControlSize.Small });
             if (downloading)
-                content.Add(new Text(Loc.F("正在下载更新包 {0:0}%…", progress)) { Class = (ClassValue)"update-progress" });
+            {
+                string progressText = Loc.F("正在下载更新包 {0:0}%…", progress);
+                if (release is { AssetSize: > 0 })
+                {
+                    long totalBytes = release.AssetSize;
+                    long doneBytes = (long)Math.Round(totalBytes * Math.Clamp(progress, 0, 100) / 100.0);
+                    progressText += " · " + Formatting.Bytes(doneBytes) + " / " + Formatting.Bytes(totalBytes);
+                }
+                content.Add(new Text(progressText) { Id = "update-progress-text", Class = (ClassValue)"update-progress" });
+            }
             else if (!string.IsNullOrEmpty(downloadPath))
-                content.Add(new Text(Loc.F("已下载：{0}", downloadPath)) { Class = (ClassValue)"update-progress" });
+                content.Add(new Text(Loc.F("已下载：{0}", downloadPath)) { Id = "update-downloaded-path", Class = (ClassValue)"update-progress" });
 
             var actions = new NodeList
             {

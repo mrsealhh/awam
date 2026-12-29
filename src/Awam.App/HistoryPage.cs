@@ -21,6 +21,12 @@ public sealed partial class HistoryPage : Component
     HistoryFrame? _cachedFrame;
     int _cachedWindow;
     long _cachedVersion = -1;
+    HistoryFrame? _diskFrame;
+    int _diskFrameWindow = -1;
+    bool _diskLoading;
+    int _diskRequestedWindow = -1;
+    long _diskRequestedAtMs = long.MinValue;
+    readonly State<int> _diskRevision = new(0);
     HistoryThresholdEvent[]? _cachedEvents;
     long _cachedEventsVersion = -1;
     long _cachedEventsFrom;
@@ -38,6 +44,35 @@ public sealed partial class HistoryPage : Component
         _ticker?.Dispose();
         _ticker = null;
         base.OnUnmount();
+    }
+
+    void RequestDiskFrame(HistoryJournal journal, int windowSeconds, long nowMs, long windowMs, long refreshMs)
+    {
+        if (_diskLoading) return;
+        if (_diskRequestedWindow == windowSeconds && nowMs - _diskRequestedAtMs < Math.Max(500, refreshMs)) return;
+        _diskLoading = true;
+        _diskRequestedWindow = windowSeconds;
+        _diskRequestedAtMs = nowMs;
+        _ = LoadDiskFrameAsync(journal, windowSeconds, nowMs - windowMs, nowMs);
+    }
+
+    async Task LoadDiskFrameAsync(HistoryJournal journal, int windowSeconds, long fromMs, long toMs)
+    {
+        try
+        {
+            var frame = await Task.Run(() => journal.QueryFromDisk(fromMs, toMs, Buckets)).ConfigureAwait(false);
+            _diskFrame = frame;
+            _diskFrameWindow = windowSeconds;
+            _diskRevision.Value = _diskRevision.Peek() + 1;
+        }
+        catch
+        {
+            // A missing/corrupt shard must not break the page; keep showing the in-memory fallback.
+        }
+        finally
+        {
+            _diskLoading = false;
+        }
     }
 
     static readonly (int Seconds, string Label)[] s_windows =
@@ -71,6 +106,7 @@ public sealed partial class HistoryPage : Component
         int rankMode = _rankMode.Value;
         long requestedSelected = _selectedMs.Value;
         bool light = store.IsLight.Value;
+        _ = _diskRevision.Value;
         var palette = light ? ChartPalette.Light : ChartPalette.Dark;
 
         var window = TimeSpan.FromSeconds(windowSeconds);
@@ -84,7 +120,29 @@ public sealed partial class HistoryPage : Component
             long version = store.History.Version;
             long nowMs = snapshot.Timestamp.ToUnixTimeMilliseconds();
             long refreshMs = windowSeconds >= 2592000 ? 5000 : windowSeconds >= 604800 ? 2000 : 0;
-            if (_cachedFrame is not null && _cachedWindow == windowSeconds &&
+            long windowMs = (long)window.TotalMilliseconds;
+            var journal = store.Journal;
+            bool canReadArchive = nowMs > 0 && !snapshot.IsEmpty && journal is not null &&
+                store.HistoryPersistenceEnabled && !store.IsDemo.Peek();
+            // Only the most recent 24 h are materialized in memory on startup; older 7/30-day ranges are
+            // bucketed straight from the day shards so they do not permanently grow the working set.
+            bool archiveFallback = canReadArchive && windowSeconds > (int)HistoryJournal.DefaultMemoryWindow.TotalSeconds
+                && !store.History.CoversSince(nowMs - windowMs);
+            if (archiveFallback)
+            {
+                if (_diskFrame is not null && _diskFrameWindow == windowSeconds)
+                {
+                    frame = _diskFrame;
+                    if (refreshMs > 0 && nowMs > _diskFrame.EndMs && nowMs - _diskFrame.EndMs >= refreshMs)
+                        RequestDiskFrame(journal!, windowSeconds, nowMs, windowMs, refreshMs);
+                }
+                else
+                {
+                    RequestDiskFrame(journal!, windowSeconds, nowMs, windowMs, refreshMs);
+                    frame = store.History.Query(window, Buckets);
+                }
+            }
+            else if (_cachedFrame is not null && _cachedWindow == windowSeconds &&
                 (_cachedVersion == version ||
                  (refreshMs > 0 && nowMs > _cachedFrame.EndMs && nowMs - _cachedFrame.EndMs < refreshMs)))
             {

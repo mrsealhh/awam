@@ -10,7 +10,25 @@ namespace Awam.App;
 /// </summary>
 public static class Loc
 {
-    public static State<AppLanguage> LanguageState { get; } = new(Localizer.Current);
+    // Localization is process-global; do not pin it to whichever UI thread happened to touch Loc first.
+    public static State<AppLanguage> LanguageState { get; } = CreateLanguageState();
+
+    static State<AppLanguage> CreateLanguageState()
+    {
+        var previousThread = Reactive.CurrentThreadDispatcher;
+        var previousDefault = Reactive.DefaultDispatcher;
+        Reactive.CurrentThreadDispatcher = null;
+        Reactive.DefaultDispatcher = null;
+        try
+        {
+            return new State<AppLanguage>(Localizer.Current);
+        }
+        finally
+        {
+            Reactive.CurrentThreadDispatcher = previousThread;
+            Reactive.DefaultDispatcher = previousDefault;
+        }
+    }
 
     public static AppLanguage Current => LanguageState.Value;
 

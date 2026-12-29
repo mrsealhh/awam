@@ -87,6 +87,8 @@ public sealed class HistoryStore
 {
     public const int ChunkSize = 4096;
     public const int DefaultCapacity = 30 * 24 * 60 * 60;
+    /// <summary>Resident live-history window; older days remain in the journal and are queried from disk.</summary>
+    public const int DefaultMemoryCapacity = 24 * 60 * 60;
     public const int DefaultTopCapacity = 17280; // ~4.8 h at 1 Hz
     public const int BytesPerSample = 22; // Int64 timestamp + 3x ushort percent + 4x Half rates
     public const int DefaultMaxEventScanSamples = 120_000; // upper bound for range copies feeding event detection
@@ -143,6 +145,16 @@ public sealed class HistoryStore
     }
 
     public bool IsEmpty => Count == 0;
+
+    /// <summary>True when the retained in-memory ring already reaches back to <paramref name="timestampMs"/>.</summary>
+    public bool CoversSince(long timestampMs)
+    {
+        lock (_gate)
+        {
+            if (_count == 0) return false;
+            return GetAt(_total - _count).TimestampMs <= timestampMs;
+        }
+    }
 
     /// <summary>Returns the timestamps of the oldest and newest retained samples. False when the buffer is empty.</summary>
     public bool TryGetTimeRange(out long oldestTimestampMs, out long newestTimestampMs)

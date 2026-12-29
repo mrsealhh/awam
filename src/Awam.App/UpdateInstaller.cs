@@ -101,6 +101,7 @@ public static class UpdateInstaller
 
         try
         {
+            ClearStatus();
             string lang = RestartLanguageCode(Loc.Current);
             string script = BuildApplyScript(
                 downloadedExe,
@@ -135,6 +136,36 @@ public static class UpdateInstaller
     internal static string ErrorLogPath() => LocalDataPath("logs", "update-error.log");
 
     internal static string StatusPath() => LocalDataPath("updates", "update-status.txt");
+
+    /// <summary>Reads and removes the helper's ok/error marker written after an update attempt restarts the app.</summary>
+    public static string? ConsumeStatus(string? path = null)
+    {
+        string file = path ?? StatusPath();
+        try
+        {
+            if (!File.Exists(file)) return null;
+            string text = File.ReadAllText(file, Encoding.UTF8).Trim();
+            try { File.Delete(file); } catch { }
+            return text.Length == 0 ? null : text;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Removes a previous update result before starting a new helper run.</summary>
+    public static void ClearStatus(string? path = null)
+    {
+        try
+        {
+            string file = path ?? StatusPath();
+            if (File.Exists(file)) File.Delete(file);
+        }
+        catch
+        {
+        }
+    }
 
     static string LocalDataPath(string folder, string file)
     {
@@ -323,6 +354,10 @@ try {
         if ($statusDir -and -not (Test-Path -LiteralPath $statusDir)) { New-Item -ItemType Directory -Path $statusDir -Force | Out-Null }
         Set-Content -LiteralPath $statusPath -Value ('ok ' + $target) -Encoding UTF8
     } catch { }
+    # The downloaded copy is no longer needed once the replacement is running.
+    if ($source -ne $target) {
+        try { if (Test-Path -LiteralPath $source) { Remove-Item -LiteralPath $source -Force } } catch { }
+    }
 }
 catch {
     $message = $_.Exception.Message

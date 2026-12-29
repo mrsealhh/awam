@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Globalization;
@@ -24,6 +25,7 @@ public sealed class HistoryJournal : IDisposable
 {
     public const int RecordSize = 36;
     public const int FlushBatchDefault = 15;
+    public static readonly TimeSpan DefaultMemoryWindow = TimeSpan.FromHours(24);
     static readonly byte[] s_magic = "AWAMH1\0\0"u8.ToArray();
 
     readonly string _directory;
@@ -53,9 +55,11 @@ public sealed class HistoryJournal : IDisposable
 
     /// <summary>
     /// Loads retained real samples (oldest file first) into <paramref name="store"/>, deletes expired day shards and
-    /// tolerates a truncated/corrupt trailing record. Returns the number of samples appended.
+    /// tolerates a truncated/corrupt trailing record. When <paramref name="memoryWindow"/> is set, only the most
+    /// recent window is materialized in memory; older shards stay on disk for range queries. Returns the number of
+    /// samples appended.
     /// </summary>
-    public int Load(HistoryStore store, DateTimeOffset now)
+    public int Load(HistoryStore store, DateTimeOffset now, TimeSpan? memoryWindow = null)
     {
         int loaded = 0;
         LastError = null;
@@ -68,6 +72,11 @@ public sealed class HistoryJournal : IDisposable
             }
 
             long cutoffMs = now.Subtract(_retention).ToUnixTimeMilliseconds();
+            if (memoryWindow is { } window && window > TimeSpan.Zero)
+            {
+                long memoryCutoffMs = now.Subtract(window).ToUnixTimeMilliseconds();
+                if (memoryCutoffMs > cutoffMs) cutoffMs = memoryCutoffMs;
+            }
             long newestAllowedMs = now.AddMinutes(5).ToUnixTimeMilliseconds();
             var cutoffDate = now.Subtract(_retention).UtcDateTime.Date;
 
@@ -133,6 +142,133 @@ public sealed class HistoryJournal : IDisposable
             ErrorLog.Record("journal", "Journal load failed: " + ex.Message, ex);
         }
         return loaded;
+    }
+
+    /// <summary>
+    /// Aggregates archived journal records in [<paramref name="fromMs"/>, <paramref name="toMs"/>] into a fixed
+    /// number of buckets while reading shards sequentially. Only buffers a few dozen KB regardless of range, so
+    /// long 7/30-day history views no longer require materializing the whole archive in memory.
+    /// </summary>
+    public HistoryFrame QueryFromDisk(long fromMs, long toMs, int buckets)
+    {
+        if (buckets < 1) buckets = 1;
+        if (fromMs > toMs) return HistoryFrame.Empty;
+        long rangeMs = Math.Max(1, toMs - fromMs);
+        double bucketMs = (double)rangeMs / buckets;
+        var empty = new HistoryFrame
+        {
+            Cpu = [], Memory = [], Disk = [], Net = [], Gpu = [], NetRecv = [], NetSend = [],
+            BucketCount = buckets, StartMs = fromMs, EndMs = toMs, BucketMs = bucketMs, SamplesInRange = 0,
+        };
+        if (!Directory.Exists(_directory)) return empty;
+
+        // Ensure the most recent batch is visible to the read (no-op when nothing is pending).
+        Flush();
+
+        var cpu = new float[buckets];
+        var mem = new float[buckets];
+        var disk = new float[buckets];
+        var net = new float[buckets];
+        var gpu = new float[buckets];
+        var netRecv = new float[buckets];
+        var netSend = new float[buckets];
+        int[] counts = ArrayPool<int>.Shared.Rent(buckets);
+        try
+        {
+            Array.Clear(counts, 0, buckets);
+            long samplesInRange = 0;
+            DateTime fromDay = DateTimeOffset.FromUnixTimeMilliseconds(fromMs).UtcDateTime.Date;
+            DateTime toDay = DateTimeOffset.FromUnixTimeMilliseconds(toMs).UtcDateTime.Date;
+            string[] files = Directory.GetFiles(_directory, "history-*.bin");
+            Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+            var buffer = new byte[RecordSize * 2048];
+            Span<byte> header = stackalloc byte[8];
+            foreach (string file in files)
+            {
+                DateTime? day = ParseDay(Path.GetFileNameWithoutExtension(file));
+                if (day is { } d && (d.Date.AddDays(1) <= fromDay || d.Date > toDay)) continue;
+                if (!File.Exists(file)) continue;
+                try
+                {
+                    using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 64 * 1024, FileOptions.SequentialScan);
+                    if (fs.Length < s_magic.Length) continue;
+                    if (!TryReadExact(fs, header) || !header.SequenceEqual(s_magic)) continue;
+                    int leftover = 0;
+                    while (true)
+                    {
+                        int read = fs.Read(buffer, leftover, buffer.Length - leftover);
+                        if (read <= 0) break;
+                        int total = leftover + read;
+                        int records = total / RecordSize;
+                        for (int r = 0; r < records; r++)
+                        {
+                            int offset = r * RecordSize;
+                            long timestamp = BinaryPrimitives.ReadInt64LittleEndian(buffer.AsSpan(offset, 8));
+                            if (timestamp <= fromMs || timestamp > toMs) continue;
+                            var sample = Decode(buffer.AsSpan(offset, RecordSize));
+                            int bucket = (int)((timestamp - fromMs) / bucketMs);
+                            if (bucket < 0) bucket = 0;
+                            else if (bucket >= buckets) bucket = buckets - 1;
+                            cpu[bucket] += sample.Cpu;
+                            mem[bucket] += sample.Memory;
+                            disk[bucket] += sample.Disk;
+                            net[bucket] += sample.Net;
+                            gpu[bucket] += sample.Gpu;
+                            netRecv[bucket] += sample.NetRecv;
+                            netSend[bucket] += sample.NetSend;
+                            counts[bucket]++;
+                            samplesInRange++;
+                        }
+                        int consumed = records * RecordSize;
+                        leftover = total - consumed;
+                        if (leftover > 0) Buffer.BlockCopy(buffer, consumed, buffer, 0, leftover);
+                    }
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            if (samplesInRange == 0) return empty;
+
+            float pc = float.NaN, pm = float.NaN, pd = float.NaN, pn = float.NaN, pg = float.NaN, pr = float.NaN, ps = float.NaN;
+            bool started = false;
+            for (int b = 0; b < buckets; b++)
+            {
+                int c = counts[b];
+                if (c > 0)
+                {
+                    float inv = 1f / c;
+                    pc = cpu[b] * inv;
+                    pm = mem[b] * inv;
+                    pd = disk[b] * inv;
+                    pn = net[b] * inv;
+                    pg = gpu[b] * inv;
+                    pr = netRecv[b] * inv;
+                    ps = netSend[b] * inv;
+                    started = true;
+                }
+                if (!started)
+                {
+                    cpu[b] = mem[b] = disk[b] = net[b] = gpu[b] = netRecv[b] = netSend[b] = float.NaN;
+                    continue;
+                }
+                cpu[b] = pc; mem[b] = pm; disk[b] = pd; net[b] = pn; gpu[b] = pg; netRecv[b] = pr; netSend[b] = ps;
+            }
+            return new HistoryFrame
+            {
+                Cpu = cpu, Memory = mem, Disk = disk, Net = net, Gpu = gpu, NetRecv = netRecv, NetSend = netSend,
+                BucketCount = buckets, StartMs = fromMs, EndMs = toMs, BucketMs = bucketMs,
+                SamplesInRange = (int)Math.Min(int.MaxValue, samplesInRange),
+            };
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            LastError = ex.Message;
+            return empty;
+        }
+        finally
+        {
+            ArrayPool<int>.Shared.Return(counts);
+        }
     }
 
     static bool TryReadExact(Stream stream, Span<byte> destination)

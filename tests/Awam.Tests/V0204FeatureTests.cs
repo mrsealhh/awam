@@ -1,9 +1,11 @@
 using System;
 using System.IO;
+using System.Threading;
 using Awam.App;
 using Awam.Core;
 using AwAUI.Headless;
 using AwAUI.Platform;
+using AwAUI.Threading;
 using AwAUI.UI;
 using Xunit;
 
@@ -139,21 +141,51 @@ public class V0204FeatureTests
             Assert.Equal(UpdatePackageVerdict.UnsignedPackage, inspection.Verdict);
             Assert.Contains("未签名", inspection.Status);
 
-            using var store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true);
-            store.UpdateDownloadPath.Value = file;
-            store.ApplyUpdate();
-            var pending = store.Pending.Peek();
-            Assert.NotNull(pending);
-            Assert.Equal("应用未签名更新", pending!.Title);
-            Assert.Contains("未签名", store.UpdateSecurityNote.Peek() ?? "");
-            store.DismissPending();
-            Assert.Null(store.Pending.Peek());
+            var previousDispatcher = AwAUI.UI.Reactive.CurrentThreadDispatcher;
+            AwAUI.UI.Reactive.CurrentThreadDispatcher = InlineDispatcher.Instance;
+            AwamStore store;
+            try { store = AwamStore.CreateDefault(demo: true, primeDemoSnapshot: true); }
+            finally { AwAUI.UI.Reactive.CurrentThreadDispatcher = previousDispatcher; }
+            using (store)
+            {
+                var previousContext = SynchronizationContext.Current;
+                SynchronizationContext.SetSynchronizationContext(null);
+                var previousThread = AwAUI.UI.Reactive.CurrentThreadDispatcher;
+                AwAUI.UI.Reactive.CurrentThreadDispatcher = InlineDispatcher.Instance;
+                try
+                {
+                    store.UpdateDownloadPath.Value = file;
+                    store.ApplyUpdate();
+                    // The production continuation captures the UI context; tests intentionally run the
+                    // inspection on a worker thread and use an inline dispatcher for state updates.
+                    Assert.True(SpinWait.SpinUntil(() => store.Pending.Peek() is not null, 5000),
+                        $"Pending was null. error={store.UpdateError.Peek() ?? "<null>"}; note={store.UpdateSecurityNote.Peek() ?? "<null>"}; downloading={store.UpdateDownloading.Peek()}");
+                }
+                finally
+                {
+                    AwAUI.UI.Reactive.CurrentThreadDispatcher = previousThread;
+                    SynchronizationContext.SetSynchronizationContext(previousContext);
+                }
+                var pending = store.Pending.Peek();
+                Assert.NotNull(pending);
+                Assert.Equal("应用未签名更新", pending!.Title);
+                Assert.Contains("未签名", store.UpdateSecurityNote.Peek() ?? "");
+                store.DismissPending();
+                Assert.Null(store.Pending.Peek());
+            }
         }
         finally
         {
             Loc.Set(previousLanguage);
             try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { }
         }
+    }
+
+    sealed class InlineDispatcher : IDispatcher
+    {
+        public static readonly InlineDispatcher Instance = new();
+        public bool CheckAccess() => true;
+        public void Post(Action action) => action();
     }
 
     [Fact]

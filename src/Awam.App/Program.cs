@@ -145,6 +145,7 @@ public static class Program
                 ArcDesign.Attach(host.Root, store);
                 Reactive.DefaultDispatcher = ctx.Platform.Dispatcher;
                 store.AttachPlatform(ctx.Platform);
+                if (host.TopLevel == store.HostWindow) store.BeginUpdateStatusWatch();
                 perfProbe?.AttachHost(host);
                 hosts.Add(host);
                 host.Closed += closed => hosts.Remove(closed);
@@ -681,8 +682,24 @@ public sealed class AwamDesktopApplication : Application
                     MacWindowCorners.Apply(w, MacWindowCorners.MainWindowRadius);
                     _store.IsMaximized.Value = w.WindowState == WindowState.Maximized;
                     _store.SetMainWindowBackground(!w.IsVisible || w.WindowState == WindowState.Minimized);
-                    // Minimized: charts stop and render caches are released; restored: chart tickers resume.
-                    if (w.WindowState == WindowState.Minimized) _store.TrimRenderMemory?.Invoke(true);
+                    // Minimized: charts stop, render caches and resident pages are released; restored: tickers resume.
+                    if (w.WindowState == WindowState.Minimized)
+                    {
+                        _store.TrimRenderMemory?.Invoke(true);
+                        var minimizedHost = w.Host;
+                        if (minimizedHost is not null)
+                        {
+                            void TrimMinimized()
+                            {
+                                try { minimizedHost.TrimMemory(true); } catch { }
+                                GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+                                GC.WaitForPendingFinalizers();
+                                WorkingSetTrim.TrimCurrent();
+                            }
+                            if (minimizedHost.Dispatcher is { } minimizedDispatcher) minimizedDispatcher.Post(TrimMinimized);
+                            else TrimMinimized();
+                        }
+                    }
                     else ChartMotionTicker.WakeAll();
                 };
                 window.Activated += _ =>
@@ -725,6 +742,7 @@ public sealed class AwamDesktopApplication : Application
                         try { host.TrimMemory(true); } catch { }
                         GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
                         GC.WaitForPendingFinalizers();
+                        WorkingSetTrim.TrimCurrent();
                     }
                     if (host.Dispatcher is { } dispatcher) dispatcher.Post(Release);
                     else Release();

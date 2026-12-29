@@ -801,7 +801,7 @@ public sealed class SettingsSamplingStatsView : Component
                 Ui.KV(Loc.T("进程 / 线程 / 句柄"), snap.IsEmpty ? "—" : $"{snap.TotalProcesses} / {Formatting.Count(snap.TotalThreads)} / {Formatting.Count(snap.TotalHandles)}"),
                 Ui.KV(Loc.T("历史采样点"), Formatting.Count(store.History.Count)),
                 Ui.KV(Loc.T("历史缓冲估算内存"), Formatting.Bytes(store.History.EstimatedBytes)),
-                Ui.KV(Loc.T("历史保留上限"), Loc.F("{0} 个采样点（1 秒间隔时为 30 天）", Formatting.Count(store.History.Capacity))),
+                Ui.KV(Loc.T("历史保留上限"), Formatting.Count(store.History.Capacity) + " · " + Loc.T("24 小时") + " / " + Loc.T("30 天")),
                 Ui.KV(Loc.T("历史磁盘日志"), store.Journal is null
                     ? Loc.T("未启用（--no-history 或未配置日志）")
                     : store.IsDemo.Value
