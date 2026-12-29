@@ -24,6 +24,11 @@ public static class Program
     static long s_mainFrameTickMs;
 
     internal static long MainWindowFrameTickMs => Volatile.Read(ref s_mainFrameTickMs);
+    // Tight cache budgets keep the visible steady-state working set low for a mostly-text monitor.
+    internal const long RenderGpuResourceBudgetBytes = 8L << 20;
+    internal const long RenderRasterImageBudgetBytes = 4L << 20;
+    internal const long RenderGlyphBudgetBytes = 2L << 20;
+    internal const long ImageRetainedDecodedBudgetBytes = 2L << 20;
 
     static void ConfigureLogCapture()
     {
@@ -116,14 +121,14 @@ public static class Program
             // is separate from the glyph and image caches used by software rendering.
             .UseRenderCacheOptions(static cache =>
             {
-                cache.MaxGpuResourceBytes = 16L << 20;
-                cache.MaxRasterImageCacheBytes = 8L << 20;
-                cache.MaxGlyphCacheBytes = 4L << 20;
+                cache.MaxGpuResourceBytes = RenderGpuResourceBudgetBytes;
+                cache.MaxRasterImageCacheBytes = RenderRasterImageBudgetBytes;
+                cache.MaxGlyphCacheBytes = RenderGlyphBudgetBytes;
             })
             .UseDefaultTextEngine().ConfigureHost((host, ctx) =>
             {
                 host.UseFluentTheme();
-                host.Root.Images.MaxRetainedDecodedBytes = 4L << 20;
+                host.Root.Images.MaxRetainedDecodedBytes = ImageRetainedDecodedBudgetBytes;
                 host.Root.Diagnostic += d =>
                 {
                     if (d.Severity == DiagnosticSeverity.Error) ErrorLog.Record("ui", d.Code + ": " + d.Message);

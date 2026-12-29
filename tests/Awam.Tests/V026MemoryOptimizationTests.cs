@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using Awam.App;
 using Awam.Core;
 using Xunit;
 
@@ -68,6 +69,16 @@ public class V026MemoryOptimizationTests
         {
             Cleanup(dir);
         }
+    }
+
+    [Fact]
+    public void RenderCacheBudgets_StayTightForVisibleSteadyState()
+    {
+        Assert.Equal(8L << 20, Program.RenderGpuResourceBudgetBytes);
+        Assert.Equal(4L << 20, Program.RenderRasterImageBudgetBytes);
+        Assert.Equal(2L << 20, Program.RenderGlyphBudgetBytes);
+        Assert.Equal(2L << 20, Program.ImageRetainedDecodedBudgetBytes);
+        Assert.True(Program.RenderRasterImageBudgetBytes + Program.RenderGlyphBudgetBytes + Program.ImageRetainedDecodedBudgetBytes <= 8L << 20);
     }
 
     [Fact]
