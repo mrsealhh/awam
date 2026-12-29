@@ -7,7 +7,9 @@ namespace Awam.Core;
 /// <summary>Static presentation catalog for executable names. No per-sample string lookups beyond the initial resolve.</summary>
 public static class ProcessCatalog
 {
+    internal const int MaxCacheEntries = 512;
     static readonly ConcurrentDictionary<string, ProcessMetadata> s_cache = new(StringComparer.OrdinalIgnoreCase);
+    internal static int CachedCount => s_cache.Count;
 
     static readonly Dictionary<string, (string Friendly, string Description)> s_known = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -84,6 +86,10 @@ public static class ProcessCatalog
         if (string.IsNullOrEmpty(name)) name = "unknown";
         return s_cache.GetOrAdd(name, static key =>
         {
+            // Bound the name metadata cache only on misses: normal machines have a few hundred distinct image
+            // names, while long-running sessions with lots of short-lived executables must not grow unbounded.
+            // Keeping Count off the hit path matters because demo seeding hits this lookup ~850k times per store.
+            if (s_cache.Count >= MaxCacheEntries) s_cache.Clear();
             string display = key;
             bool isExe = key.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
             if (isExe) display = key[..^4];

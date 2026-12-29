@@ -63,20 +63,23 @@ public sealed class LeakTracker
     sealed class Instance
     {
         public long Created;
+        public long TimeBaseMs;
         public string Name = "";
         // Most processes are observed only a handful of times. Grow with the 30 s history.
         public readonly List<Sample> Samples = new(4);
     }
 
+    // 16 bytes (long + int + int): seconds are relative to Instance.TimeBaseMs so the per-process
+    // 60-minute sample history stays compact instead of carrying a full 24-byte timestamp record.
     readonly struct Sample
     {
-        public readonly long TimeMs;
         public readonly long CommitBytes;
+        public readonly int TimeSec;
         public readonly int Handles;
 
-        public Sample(long timeMs, long commitBytes, int handles)
+        public Sample(int timeSec, long commitBytes, int handles)
         {
-            TimeMs = timeMs;
+            TimeSec = timeSec;
             CommitBytes = commitBytes;
             Handles = handles;
         }
@@ -135,11 +138,11 @@ public sealed class LeakTracker
                 live.Add(p.Pid);
                 if (!_instances.TryGetValue(p.Pid, out var instance) || instance.Created != p.CreateTime100ns)
                 {
-                    instance = new Instance { Created = p.CreateTime100ns };
+                    instance = new Instance { Created = p.CreateTime100ns, TimeBaseMs = now };
                     _instances[p.Pid] = instance;
                 }
                 instance.Name = p.FriendlyName;
-                Record(instance.Samples, now, new Sample(now, Math.Max(0, p.CommitBytes), Math.Max(0, p.Handles)));
+                Record(instance, now, Math.Max(0, p.CommitBytes), Math.Max(0, p.Handles));
             }
 
             // Remove processes that exited (or whose PID was reused).
@@ -197,24 +200,27 @@ public sealed class LeakTracker
         return result;
     }
 
-    static void Record(List<Sample> samples, long now, in Sample sample)
+    static void Record(Instance instance, long nowMs, long commitBytes, int handles)
     {
-        long cutoff = now - RetainMs;
+        long offsetMs = Math.Max(0, nowMs - instance.TimeBaseMs);
+        int timeSec = (int)Math.Clamp(offsetMs / 1000, 0, int.MaxValue);
+        long cutoffSec = offsetMs / 1000 - RetainMs / 1000;
+        var samples = instance.Samples;
         int drop = 0;
-        while (drop < samples.Count && samples[drop].TimeMs < cutoff) drop++;
+        while (drop < samples.Count && samples[drop].TimeSec < cutoffSec) drop++;
         if (drop > 0) samples.RemoveRange(0, drop);
         // Replace a same-timestamp record (for manual/replayed test clocks) instead of stacking duplicates.
-        if (samples.Count > 0 && samples[^1].TimeMs == sample.TimeMs)
-            samples[^1] = sample;
+        if (samples.Count > 0 && samples[^1].TimeSec == timeSec)
+            samples[^1] = new Sample(timeSec, commitBytes, handles);
         else
-            samples.Add(sample);
+            samples.Add(new Sample(timeSec, commitBytes, handles));
     }
 
     LeakFinding? Evaluate(Instance instance, in ProcessInfo process)
     {
         var samples = instance.Samples;
         if (samples.Count == 0) return null;
-        long span = samples[^1].TimeMs - samples[0].TimeMs;
+        long span = (samples[^1].TimeSec - samples[0].TimeSec) * 1000L;
 
         // Handle count far beyond normal operation is reported immediately (System pid 4 excluded).
         if (process.Pid != 4 && process.Handles >= ExtremeHandles)
@@ -253,11 +259,11 @@ public sealed class LeakTracker
         rise = 0;
         if (samples.Count < 2 || span < MinimumSpanMs) return false;
 
-        long startTime = samples[0].TimeMs;
+        long startTime = samples[0].TimeSec * 1000L;
         int Boundary(int segment)
         {
             for (int i = 0; i < samples.Count; i++)
-                if ((samples[i].TimeMs - startTime) * 5 >= span * segment) return i;
+                if ((samples[i].TimeSec * 1000L - startTime) * 5 >= span * segment) return i;
             return samples.Count;
         }
 
@@ -291,7 +297,7 @@ public sealed class LeakTracker
         double sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
         for (int i = 0; i < samples.Count; i++)
         {
-            double x = samples[i].TimeMs - startTime;
+            double x = samples[i].TimeSec * 1000L - startTime;
             double y = valueSelector(samples[i]) - firstValue;
             sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y;
         }

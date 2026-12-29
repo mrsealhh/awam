@@ -82,6 +82,22 @@ public class V026MemoryOptimizationTests
     }
 
     [Fact]
+    public void ProcessCatalog_CacheIsBounded()
+    {
+        ProcessCatalog.ResetCache();
+        try
+        {
+            for (int i = 0; i < ProcessCatalog.MaxCacheEntries * 2; i++)
+                ProcessCatalog.Get("awam-memory-test-" + i + ".exe");
+            Assert.InRange(ProcessCatalog.CachedCount, 1, ProcessCatalog.MaxCacheEntries);
+        }
+        finally
+        {
+            ProcessCatalog.ResetCache();
+        }
+    }
+
+    [Fact]
     public void DefaultMemoryCapacity_BoundsResidentHistoryToOneDay()
     {
         Assert.Equal(86_400, HistoryStore.DefaultMemoryCapacity);

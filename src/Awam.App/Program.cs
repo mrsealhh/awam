@@ -686,7 +686,7 @@ public sealed class AwamDesktopApplication : Application
                 {
                     MacWindowCorners.Apply(w, MacWindowCorners.MainWindowRadius);
                     _store.IsMaximized.Value = w.WindowState == WindowState.Maximized;
-                    _store.SetMainWindowBackground(!w.IsVisible || w.WindowState == WindowState.Minimized);
+                    _store.SetMainWindowBackground(!w.IsVisible || w.WindowState == WindowState.Minimized || !w.IsActive);
                     // Minimized: charts stop, render caches and resident pages are released; restored: tickers resume.
                     if (w.WindowState == WindowState.Minimized)
                     {
@@ -715,6 +715,13 @@ public sealed class AwamDesktopApplication : Application
                     // A software-rendered window can miss the last paint wake-up while the app was covered; make
                     // activation always mark the window dirty once so live data appears immediately.
                     WindowRepaint.Invalidate(window);
+                };
+                window.Deactivated += w =>
+                {
+                    // Visible but inactive (covered by another window) uses the same low-power sampling cadence
+                    // as minimized/background operation; activation immediately restores the normal interval.
+                    if (w.IsVisible && w.WindowState != WindowState.Minimized)
+                        _store.SetMainWindowBackground(true);
                 };
                 window.ClosingRequested += e =>
                 {

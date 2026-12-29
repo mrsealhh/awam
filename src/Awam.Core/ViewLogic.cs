@@ -105,6 +105,24 @@ public readonly struct ProcessInfoComparer : IComparer<ProcessInfo>
 
 public static class ProcessViewLogic
 {
+    /// <summary>
+    /// Reusable scratch buffers for the 1 Hz process-table rebuild. Holds no snapshot references between builds;
+    /// callers should keep one instance per page/store so arrays and dictionaries are reused across samples.
+    /// </summary>
+    public sealed class ProcessViewScratch
+    {
+        internal readonly Dictionary<int, int> ByPid = new(512);
+        internal int[] ParentOf = [];
+        internal int[] AppRoot = [];
+        internal int[] ClusterOf = [];
+        internal ProcessInfo[] FilterBuffer = [];
+        internal readonly Dictionary<int, List<int>> ClusterMembers = new();
+        internal readonly Stack<List<int>> ClusterListPool = new();
+        internal readonly List<AppCluster> AppClusters = [];
+        internal readonly Stack<AppCluster> AppClusterPool = new();
+        internal readonly List<ProcessRow> AppRows = [];
+    }
+
     public static bool Matches(in ProcessInfo p, string? query)
     {
         if (string.IsNullOrWhiteSpace(query)) return true;
@@ -125,6 +143,20 @@ public static class ProcessViewLogic
         matched = count;
         if (count != result.Length) Array.Resize(ref result, count);
         Array.Sort(result, new ProcessInfoComparer(column, descending));
+        return result;
+    }
+
+    static ProcessInfo[] FilterAndSortScratch(ProcessInfo[] source, string? query, ProcessSortColumn column, bool descending,
+        ProcessViewScratch scratch, out int matched)
+    {
+        if (scratch.FilterBuffer.Length < source.Length)
+            scratch.FilterBuffer = new ProcessInfo[source.Length];
+        var result = scratch.FilterBuffer;
+        int count = 0;
+        for (int i = 0; i < source.Length; i++)
+            if (Matches(source[i], query)) result[count++] = source[i];
+        matched = count;
+        Array.Sort(result, 0, count, new ProcessInfoComparer(column, descending));
         return result;
     }
 
@@ -202,16 +234,26 @@ public static class ProcessViewLogic
         ProcessSortColumn column,
         bool descending,
         Func<string, bool> isCollapsed,
-        Func<ProcessInfo, LeakFinding?>? leakLookup = null)
+        Func<ProcessInfo, LeakFinding?>? leakLookup = null,
+        ProcessViewScratch? scratch = null)
     {
         List<ProcessRow> rows = [with(capacity: Math.Max(16, snapshot.Processes.Length + 4))];
         if (snapshot.Processes.Length == 0) return rows;
 
         if (mode == ProcessViewMode.List)
         {
-            var sorted = FilterAndSort(snapshot.Processes, query, column, descending, out _);
-            for (int i = 0; i < sorted.Length; i++)
-                rows.Add(MakeProcessRow(sorted[i], 0, snapshot.MemoryTotalBytes, leakLookup));
+            if (scratch is null)
+            {
+                var sorted = FilterAndSort(snapshot.Processes, query, column, descending, out int matched);
+                for (int i = 0; i < matched; i++)
+                    rows.Add(MakeProcessRow(sorted[i], 0, snapshot.MemoryTotalBytes, leakLookup));
+            }
+            else
+            {
+                var sorted = FilterAndSortScratch(snapshot.Processes, query, column, descending, scratch, out int matched);
+                for (int i = 0; i < matched; i++)
+                    rows.Add(MakeProcessRow(sorted[i], 0, snapshot.MemoryTotalBytes, leakLookup));
+            }
         }
         else if (mode == ProcessViewMode.Tree)
         {
@@ -219,7 +261,7 @@ public static class ProcessViewLogic
         }
         else
         {
-            BuildApplicationRows(rows, snapshot, query, column, descending, isCollapsed, leakLookup);
+            BuildApplicationRows(rows, snapshot, query, column, descending, isCollapsed, leakLookup, scratch ?? new ProcessViewScratch());
         }
         return rows;
     }
@@ -324,9 +366,10 @@ public static class ProcessViewLogic
     }
 
     /// <summary>Maps PID to its position in the snapshot array. Indexes avoid copying the large ProcessInfo struct into dictionaries.</summary>
-    static Dictionary<int, int> Index(ProcessInfo[] processes)
+    static Dictionary<int, int> Index(ProcessInfo[] processes, ProcessViewScratch? scratch = null)
     {
-        var byPid = new Dictionary<int, int>(processes.Length);
+        var byPid = scratch?.ByPid ?? new Dictionary<int, int>(processes.Length);
+        byPid.Clear();
         for (int i = 0; i < processes.Length; i++) byPid[processes[i].Pid] = i;
         return byPid;
     }
@@ -416,9 +459,11 @@ public static class ProcessViewLogic
     }
 
     /// <summary>Maps each process index to a time-validated parent index, or -1 for roots/stale parent PIDs.</summary>
-    static int[] BuildParentIndex(ProcessInfo[] processes, Dictionary<int, int> byPid)
+    static int[] BuildParentIndex(ProcessInfo[] processes, Dictionary<int, int> byPid, ProcessViewScratch? scratch = null)
     {
-        var parentOf = new int[processes.Length];
+        var parentOf = scratch?.ParentOf ?? new int[processes.Length];
+        if (parentOf.Length < processes.Length) Array.Resize(ref parentOf, processes.Length);
+        if (scratch is not null) scratch.ParentOf = parentOf;
         for (int i = 0; i < processes.Length; i++)
         {
             parentOf[i] = -1;
@@ -448,14 +493,19 @@ public static class ProcessViewLogic
     static int[] ComputeClusterKeys(ProcessInfo[] processes, Dictionary<int, int> byPid) =>
         ComputeClusterKeys(processes, byPid, BuildParentIndex(processes, byPid));
 
-    static int[] ComputeClusterKeys(ProcessInfo[] processes, Dictionary<int, int> byPid, int[] parentOf)
+    static int[] ComputeClusterKeys(ProcessInfo[] processes, Dictionary<int, int> byPid, int[] parentOf,
+        ProcessViewScratch? scratch = null)
     {
         // An Application window process is its own application root unless its nearest Application ancestor
         // has the same executable identity (e.g. Chrome/msedge/Electron helpers). This prevents desktop shells
         // and launchers (Explorer, cmd, terminals) from absorbing every app they start into one huge cluster.
         // Background/system helpers attach to the nearest valid Application ancestor's cluster root instead.
         int n = processes.Length;
-        var appRoot = new int[n];
+        var appRoot = scratch?.AppRoot ?? new int[n];
+        var clusterOf = scratch?.ClusterOf ?? new int[n];
+        if (appRoot.Length < n) Array.Resize(ref appRoot, n);
+        if (clusterOf.Length < n) Array.Resize(ref clusterOf, n);
+        if (scratch is not null) { scratch.AppRoot = appRoot; scratch.ClusterOf = clusterOf; }
         for (int i = 0; i < n; i++) appRoot[i] = processes[i].Category == ProcessCategory.Application ? -2 : -1;
 
         int ResolveApplicationRoot(int index)
@@ -481,7 +531,6 @@ public static class ProcessViewLogic
             return appRoot[index];
         }
 
-        var clusterOf = new int[n];
         for (int i = 0; i < n; i++)
             if (processes[i].Category == ProcessCategory.Application)
                 clusterOf[i] = processes[ResolveApplicationRoot(i)].Pid;
@@ -530,7 +579,7 @@ public static class ProcessViewLogic
         return true;
     }
 
-    sealed class AppCluster
+    internal sealed class AppCluster
     {
         public ProcessInfo Root;
         public ProcessInfo[] Members = [];
@@ -615,15 +664,16 @@ public static class ProcessViewLogic
         ProcessSortColumn column,
         bool descending,
         Func<string, bool> isCollapsed,
-        Func<ProcessInfo, LeakFinding?>? leakLookup)
+        Func<ProcessInfo, LeakFinding?>? leakLookup,
+        ProcessViewScratch scratch)
     {
         var processes = snapshot.Processes;
-        var byPid = Index(processes);
-        var parentOf = BuildParentIndex(processes, byPid);
+        var byPid = Index(processes, scratch);
+        var parentOf = BuildParentIndex(processes, byPid, scratch);
         var comparer = new ProcessInfoComparer(column, descending);
         var nodeComparer = new NodeComparer(comparer);
         bool hasQuery = !string.IsNullOrWhiteSpace(query);
-        var clusterOf = ComputeClusterKeys(processes, byPid, parentOf);
+        var clusterOf = ComputeClusterKeys(processes, byPid, parentOf, scratch);
 
         // depth relative to the Application root (capped for stable compact indentation)
         int ClusterDepth(in ProcessInfo p, int appRoot)
@@ -642,17 +692,28 @@ public static class ProcessViewLogic
         }
 
         // Only positive cluster keys (application subtrees) need member lists; standalone processes do not
-        // allocate per-process cluster lists at all.
-        Dictionary<int, List<int>> clusterMembers = [with(capacity: Math.Max(4, processes.Length / 8))];
+        // allocate per-process cluster lists at all. Reuse the scratch dictionary/lists across samples.
+        var clusterMembers = scratch.ClusterMembers;
+        foreach (var pair in clusterMembers)
+        {
+            pair.Value.Clear();
+            scratch.ClusterListPool.Push(pair.Value);
+        }
+        clusterMembers.Clear();
         for (int i = 0; i < processes.Length; i++)
         {
             int key = clusterOf[i];
             if (key <= 0) continue;
-            if (!clusterMembers.TryGetValue(key, out var list)) clusterMembers[key] = list = new List<int>(4);
+            if (!clusterMembers.TryGetValue(key, out var list))
+            {
+                list = scratch.ClusterListPool.Count > 0 ? scratch.ClusterListPool.Pop() : new List<int>(4);
+                clusterMembers[key] = list;
+            }
             list.Add(i);
         }
 
-        List<AppCluster> appClusters = [with(capacity: Math.Max(8, processes.Length / 8))];
+        var appClusters = scratch.AppClusters;
+        appClusters.Clear();
         int visibleRowTotal = 0;
         for (int i = 0; i < processes.Length; i++)
         {
@@ -705,21 +766,27 @@ public static class ProcessViewLogic
             if (shown.Length > 1)
                 Array.Sort(shown, new ClusterMemberComparer(p.Pid, processes, byPid, parentOf, comparer));
             visibleRowTotal += shown.Length;
-            appClusters.Add(new AppCluster
-            {
-                Root = p,
-                Members = members,
-                Shown = shown,
-                Aggregate = aggregate,
-                Leak = parentLeak,
-            });
+            var cluster = scratch.AppClusterPool.Count > 0 ? scratch.AppClusterPool.Pop() : new AppCluster();
+            cluster.Root = p;
+            cluster.Members = members;
+            cluster.Shown = shown;
+            cluster.Aggregate = aggregate;
+            cluster.Leak = parentLeak;
+            appClusters.Add(cluster);
         }
+        foreach (var pair in clusterMembers)
+        {
+            pair.Value.Clear();
+            scratch.ClusterListPool.Push(pair.Value);
+        }
+        clusterMembers.Clear();
 
         // Global sorting in Applications view must use the aggregated application values (especially memory)
         // rather than the root process's own counters, otherwise a multi-process app appears artificially small.
         appClusters.Sort(new AppClusterComparer(column, descending));
 
-        List<ProcessRow> appRows = [with(capacity: Math.Max(16, visibleRowTotal))];
+        var appRows = scratch.AppRows;
+        appRows.Clear();
         int appCount = 0;
         ProcessAggregate appAggregate = default;
         LeakFinding? appLeak = null;
@@ -761,6 +828,14 @@ public static class ProcessViewLogic
                 appRows.Add(MakeProcessRow(shown[i], ClusterDepth(shown[i], root.Pid), snapshot.MemoryTotalBytes, leakLookup));
             }
         }
+        for (int i = 0; i < appClusters.Count; i++)
+        {
+            var cluster = appClusters[i];
+            cluster.Members = [];
+            cluster.Shown = [];
+            scratch.AppClusterPool.Push(cluster);
+        }
+        appClusters.Clear();
 
         if (appCount > 0)
         {
@@ -771,6 +846,7 @@ public static class ProcessViewLogic
                 appAggregate.DiskOther, appAggregate.NetRecv, appAggregate.NetSend));
             rows.AddRange(appRows);
         }
+        appRows.Clear();
 
         // Background and System groups contain only standalone roots; descendants of apps are shown inside their app cluster.
         AddStandaloneGroup(rows, snapshot, query, nodeComparer, isCollapsed, ProcessCategory.Background, clusterOf, "group:bg", "后台进程", leakLookup);

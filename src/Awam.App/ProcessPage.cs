@@ -26,6 +26,7 @@ public sealed partial class ProcessPage : Component
     ProcessSortColumn _cachedColumn;
     bool _cachedDescending;
     int _cachedFavoritesVersion;
+    readonly ProcessViewLogic.ProcessViewScratch _viewScratch = new();
 
     protected override Node Build()
     {
@@ -52,7 +53,7 @@ public sealed partial class ProcessPage : Component
         {
             rows = favoritesOnly
                 ? ProcessViewLogic.BuildFavoriteRows(snap, store.Favorites, column, descending, key => !store.IsFavoriteGroupExpanded(key), store.GetLeak)
-                : ProcessViewLogic.BuildRows(snap, mode, query, column, descending, store.IsCollapsed, store.GetLeak);
+                : ProcessViewLogic.BuildRows(snap, mode, query, column, descending, store.IsCollapsed, store.GetLeak, _viewScratch);
             missingFavorites = favoritesOnly ? ProcessViewLogic.MissingFavoriteKeys(snap, store.Favorites) : [];
             StoreCachedRows(snap, favoritesOnly, mode, query, column, descending, favoritesVersion, demo, rows, missingFavorites);
         }
