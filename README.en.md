@@ -28,7 +28,7 @@ Get the latest build from **[Releases](https://github.com/mrsealhh/awam/releases
 | --- | --- | --- |
 | Windows 10 22H2+ / 11 (x64) | [`Awam-Setup.exe`](https://github.com/mrsealhh/awam/releases/latest/download/Awam-Setup.exe) | Inno Setup installer: per-user install, Start Menu / optional desktop shortcut and uninstall entry; in-app updates use this installer too |
 
-> Releases publish the Windows installer only. Linux / macOS / Windows ARM64 builds are produced by the CI `platforms` workflow. Windows has the full feature set. Linux samples `/proc` directly (no GPU or temperature; Services / Startup / Connections / Files show an unsupported notice). Public macOS distribution still requires Developer ID signing and notarization.
+> Releases use the Windows installer `Awam-Setup.exe`; v0.26.0 also temporarily includes a matching `Awam.exe` bridge asset so v0.25.2 can auto-update (later releases drop the standalone exe). Linux / macOS / Windows ARM64 builds are produced by the CI `platforms` workflow. Windows has the full feature set. Linux samples `/proc` directly (no GPU or temperature; Services / Startup / Connections / Files show an unsupported notice). Public macOS distribution still requires Developer ID signing and notarization.
 
 ## Screenshots
 

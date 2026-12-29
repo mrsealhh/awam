@@ -28,7 +28,7 @@
 | --- | --- | --- |
 | Windows 10 22H2+ / 11 (x64) | [`Awam-Setup.exe`](https://github.com/mrsealhh/awam/releases/latest/download/Awam-Setup.exe) | Inno Setup 安装器：当前用户安装、开始菜单/可选桌面快捷方式与卸载项；应用内更新也使用该安装包 |
 
-> 发布页仅提供 Windows 安装包；Linux / macOS / Windows ARM64 构建由 CI 的 `platforms` 工作流产出。Windows 功能最完整；Linux 直接读取 `/proc`（不含 GPU 与温度，服务 / 启动项 / 连接 / 文件页为只读提示）；macOS 公开分发仍需 Developer ID 签名与公证。
+> 发布页以 Windows 安装包 `Awam-Setup.exe` 为主；v0.26.0 为兼容 v0.25.2 自动更新临时附带同版本 `Awam.exe` 过渡资产，后续版本不再附带独立 exe。Linux / macOS / Windows ARM64 构建由 CI 的 `platforms` 工作流产出。Windows 功能最完整；Linux 直接读取 `/proc`（不含 GPU 与温度，服务 / 启动项 / 连接 / 文件页为只读提示）；macOS 公开分发仍需 Developer ID 签名与公证。
 
 ## 界面预览
 
