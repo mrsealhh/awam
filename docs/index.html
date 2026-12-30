@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Awam — Pulse through your system · 原生任务管理器</title>
+  <meta name="description" content="Awam 是用 C# 15、.NET 10 与 AwAUI 0.2.22 打造的原生任务管理器：应用分组进程管理、CPU / 内存 / GPU / 磁盘 / 网络实时监控、30 天历史与高负载事件、服务 / 启动项 / 连接 / 文件占用诊断、8 套主题与 7 种界面语言、托盘 Bento 卡片与桌宠配件，以及 SHA-256 / Authenticode 校验的安装器自动更新。" />
+  <meta name="theme-color" content="#050e13" />
+  <link rel="canonical" href="https://mrsealhh.github.io/awam/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Awam — Pulse through your system" />
+  <meta property="og:description" content="原生跨平台任务管理器 · 实时性能与历史 · 系统诊断 · 安全自动更新 · 开源可见" />
+  <meta property="og:url" content="https://mrsealhh.github.io/awam/" />
+  <meta property="og:image" content="https://mrsealhh.github.io/awam/assets/screenshot-processes-dark.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" type="image/png" href="assets/awam-icon.png" />
+  <style>
+    :root {
+      --bg: #050e13; --bg-2: #081a21; --panel: rgba(10, 28, 36, .78); --panel-2: rgba(14, 36, 46, .72);
+      --border: rgba(140, 220, 226, .13); --border-strong: rgba(140, 220, 226, .26);
+      --text: #ecf9fb; --text-2: #a7c6cc; --muted: #7897a0; --faint: #55747c;
+      --accent: #5ff2e0; --accent-2: #68b8ff; --accent-3: #ffc26b; --ink: #04211f; --soft: rgba(95, 242, 224, .12);
+      --radius: 22px; --max: 1180px;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: 86px; overflow-x: clip; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text); line-height: 1.65;
+      font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", sans-serif;
+      -webkit-font-smoothing: antialiased; overflow-x: hidden;
+    }
+    body::before {
+      content: ""; position: fixed; inset: 0; z-index: -2; pointer-events: none;
+      background:
+        radial-gradient(640px 640px at 8% -6%, rgba(24, 220, 205, .22), transparent 66%),
+        radial-gradient(680px 680px at 96% 0%, rgba(64, 128, 255, .17), transparent 66%),
+        radial-gradient(720px 720px at 62% 104%, rgba(130, 86, 255, .13), transparent 68%),
+        var(--bg);
+    }
+    body::after {
+      content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: .55;
+      background-image: linear-gradient(rgba(130, 215, 225, .035) 1px, transparent 1px), linear-gradient(90deg, rgba(130, 215, 225, .035) 1px, transparent 1px);
+      background-size: 46px 46px; mask-image: linear-gradient(to bottom, black, transparent 70%);
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { color: #a3fff4; }
+    code, .mono { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; }
+    code { color: var(--text-2); background: rgba(255, 255, 255, .055); padding: 1px 5px; border-radius: 5px; font-size: .88em; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+    .wrap { width: min(calc(100% - 40px), var(--max)); margin: 0 auto; }
+    .glass {
+      background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+      box-shadow: 0 26px 70px rgba(0, 0, 0, .34), inset 0 1px 0 rgba(255, 255, 255, .05);
+      backdrop-filter: blur(20px) saturate(140%);
+    }
+    /* Nav */
+    header.nav {
+      position: sticky; top: 0; z-index: 50; backdrop-filter: blur(18px) saturate(140%);
+      background: rgba(5, 14, 19, .72); border-bottom: 1px solid rgba(140, 220, 226, .08);
+    }
+    .nav-inner { height: 66px; display: flex; align-items: center; gap: 22px; }
+    .brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-weight: 800; font-size: 18px; letter-spacing: -.3px; }
+    .brand img { width: 32px; height: 32px; border-radius: 10px; }
+    .brand .pill { font-size: 9px; letter-spacing: 1.4px; font-weight: 800; color: var(--accent); border: 1px solid rgba(95, 242, 224, .34); background: var(--soft); padding: 2px 8px; border-radius: 999px; }
+    .nav-links { display: flex; gap: 20px; margin-left: 12px; font-size: 13px; }
+    .nav-links a { color: var(--text-2); }
+    .nav-links a:hover { color: var(--text); }
+    .nav-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+    /* Buttons */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 42px; padding: 0 18px;
+      border-radius: 12px; border: 1px solid var(--border-strong); background: rgba(255, 255, 255, .04);
+      color: var(--text); font-weight: 700; font-size: 13px; white-space: nowrap; transition: .18s ease;
+    }
+    .btn:hover { color: var(--text); border-color: rgba(95, 242, 224, .45); background: rgba(255, 255, 255, .075); transform: translateY(-1px); }
+    .btn.primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: var(--ink); border-color: transparent; box-shadow: 0 10px 28px rgba(45, 220, 205, .22); }
+    .btn.primary:hover { color: var(--ink); filter: brightness(1.07); }
+    .btn.small { height: 34px; padding: 0 13px; font-size: 12px; border-radius: 10px; }
+    .btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+    /* Hero */
+    .hero { padding: 74px 0 34px; display: grid; grid-template-columns: 1.02fr .98fr; gap: 46px; align-items: center; }
+    .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 800; letter-spacing: 1.7px; color: var(--accent); margin-bottom: 12px; }
+    .eyebrow i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 14px var(--accent); display: inline-block; animation: pulse 2.4s ease-in-out infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .55; transform: scale(.82); } }
+    h1.hero-title { font-size: clamp(38px, 5.2vw, 62px); line-height: 1.1; font-weight: 800; letter-spacing: -1.4px; margin: 0 0 18px; }
+    .hero p.lead { color: var(--text-2); font-size: 16px; max-width: 560px; margin: 0 0 26px; }
+    .hero p.lead b { color: var(--text); }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+    .hero-meta { display: flex; flex-wrap: wrap; gap: 8px 16px; color: var(--muted); font-size: 12px; }
+    .hero-meta span { display: inline-flex; align-items: center; gap: 6px; }
+    .hero-meta b { color: var(--text-2); font-weight: 600; }
+    .hero-visual { position: relative; }
+    .hero-visual::before {
+      content: ""; position: absolute; inset: -12% -8%; z-index: -1; border-radius: 40%;
+      background: radial-gradient(closest-side, rgba(95, 242, 224, .22), rgba(68, 150, 255, .10), transparent 75%); filter: blur(18px);
+    }
+    .shot-frame { padding: 10px; border-radius: 20px; transform: perspective(1300px) rotateY(-6deg) rotateX(2deg); }
+    .shot-frame img { display: block; width: 100%; height: auto; border-radius: 13px; border: 1px solid rgba(140, 220, 226, .12); }
+    .float-chip {
+      position: absolute; right: -8px; bottom: -18px; display: flex; align-items: center; gap: 9px;
+      background: #0a2029; border: 1px solid var(--border-strong); border-radius: 14px; padding: 10px 14px;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, .45); font-size: 12px; font-weight: 700;
+    }
+    .float-chip i { width: 8px; height: 8px; border-radius: 50%; background: #52e0b5; box-shadow: 0 0 10px #52e0b5; display: inline-block; flex-shrink: 0; animation: pulse 2.4s ease-in-out infinite; }
+    .float-chip small { display: block; color: var(--muted); font-weight: 500; font-size: 10px; }
+    /* Generic section */
+    section.block { padding: 54px 0 8px; }
+    .section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-bottom: 20px; flex-wrap: wrap; }
+    .section-head h2 { font-size: clamp(24px, 3vw, 34px); letter-spacing: -.6px; margin: 0; line-height: 1.25; }
+    .section-head p { color: var(--muted); margin: 6px 0 0; font-size: 13.5px; max-width: 680px; }
+    .tag { display: inline-flex; align-items: center; font-size: 10px; font-weight: 800; letter-spacing: 1px; color: var(--accent); border: 1px solid rgba(95, 242, 224, .3); background: var(--soft); border-radius: 999px; padding: 3px 9px; margin-bottom: 8px; }
+    /* Stats */
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 28px; }
+    .stat { padding: 18px; border-radius: 17px; }
+    .stat b { display: block; font-size: 22px; letter-spacing: -.4px; }
+    .stat span { color: var(--text-2); font-size: 12.5px; font-weight: 600; }
+    .stat small { display: block; color: var(--muted); font-size: 11px; margin-top: 4px; line-height: 1.55; }
+    /* Pulse / update flow */
+    .update-grid { display: grid; grid-template-columns: 1.05fr .95fr; gap: 18px; align-items: stretch; }
+    .update-steps { padding: 24px; display: flex; flex-direction: column; gap: 14px; }
+    .step { display: flex; gap: 13px; align-items: flex-start; }
+    .step-num { width: 30px; height: 30px; border-radius: 10px; flex-shrink: 0; display: grid; place-items: center; background: var(--soft); border: 1px solid rgba(95, 242, 224, .3); color: var(--accent); font-weight: 800; font-size: 12px; }
+    .step h3 { margin: 0 0 2px; font-size: 14px; }
+    .step p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+    .update-shot { padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+    .update-shot img { width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--border); display: block; }
+    .update-shot .caption { display: flex; justify-content: space-between; gap: 10px; padding: 2px 6px 6px; color: var(--muted); font-size: 11.5px; flex-wrap: wrap; }
+    .callout { border: 1px solid rgba(95, 242, 224, .22); background: rgba(95, 242, 224, .07); border-radius: 14px; padding: 13px 15px; color: var(--text-2); font-size: 12.5px; line-height: 1.65; }
+    .callout b { color: var(--text); }
+    /* Gallery */
+    .gallery { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
+    figure.shot { margin: 0; padding: 10px; border-radius: 19px; }
+    figure.shot img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 12px; border: 1px solid var(--border); background: #071920; }
+    figure.shot.contain img { object-fit: contain; padding: 8px; }
+    figure.shot figcaption { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 5px 4px; font-size: 13px; font-weight: 700; color: var(--text); flex-wrap: wrap; }
+    figure.shot figcaption span { color: var(--muted); font-weight: 500; font-size: 11.5px; }
+    /* Features grid */
+    .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 13px; }
+    .feature { padding: 18px; border-radius: 17px; transition: border-color .18s ease, transform .18s ease; }
+    .feature:hover { border-color: rgba(95, 242, 224, .3); transform: translateY(-2px); }
+    .feature .ico { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: var(--soft); border: 1px solid rgba(95, 242, 224, .25); color: var(--accent); margin-bottom: 11px; }
+    .feature .ico svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+    .feature h3 { margin: 0 0 5px; font-size: 14.5px; }
+    .feature p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.65; }
+    /* Download */
+    .download-grid { display: grid; grid-template-columns: 1.15fr .85fr .85fr; gap: 14px; }
+    .dl-card { padding: 22px; display: flex; flex-direction: column; gap: 10px; }
+    .dl-card.main { border-color: rgba(95, 242, 224, .3); background: linear-gradient(140deg, rgba(18, 58, 66, .82), rgba(9, 26, 34, .8)); }
+    .dl-card .tag { margin-bottom: 0; align-self: flex-start; }
+    .dl-card h3 { margin: 0; font-size: 18px; letter-spacing: -.2px; }
+    .dl-card p { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.65; flex: 1; }
+    .dl-card .btn { width: 100%; }
+    .dl-meta { color: var(--muted); font-size: 11.5px; display: flex; flex-direction: column; gap: 4px; }
+    .dl-meta b { color: var(--text-2); font-weight: 600; }
+    .checksum { word-break: break-all; font-family: "Cascadia Mono", Consolas, monospace; font-size: 10.5px; color: var(--faint); }
+    /* FAQ */
+    .faq { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; align-items: start; }
+    details.faq-item { border: 1px solid var(--border); background: var(--panel); border-radius: 15px; padding: 0 17px; }
+    details.faq-item summary { cursor: pointer; list-style: none; padding: 15px 0; font-weight: 700; font-size: 13.5px; display: flex; justify-content: space-between; gap: 12px; }
+    details.faq-item summary::-webkit-details-marker { display: none; }
+    details.faq-item summary::after { content: "+"; color: var(--accent); font-size: 18px; line-height: 1; }
+    details.faq-item[open] summary::after { content: "−"; }
+    details.faq-item p { margin: 0 0 15px; color: var(--muted); font-size: 12.5px; line-height: 1.7; }
+    details.faq-item p b { color: var(--text-2); }
+    footer { margin-top: 58px; border-top: 1px solid var(--border); padding: 26px 0 34px; color: var(--muted); font-size: 12px; }
+    .footer-inner { display: flex; justify-content: space-between; gap: 18px; flex-wrap: wrap; align-items: center; }
+    .footer-links { display: flex; flex-wrap: wrap; gap: 16px; }
+    @media (max-width: 980px) {
+      .hero { grid-template-columns: 1fr; padding-top: 46px; gap: 32px; }
+      .hero p.lead { max-width: none; }
+      .update-grid, .download-grid { grid-template-columns: 1fr; }
+      .stats, .features { grid-template-columns: repeat(2, 1fr); }
+      .nav-links { display: none; }
+    }
+    @media (max-width: 640px) {
+      .gallery, .faq, .stats, .features { grid-template-columns: 1fr; }
+      .hero { padding-top: 34px; }
+      .shot-frame { transform: none; }
+      .float-chip { right: 8px; bottom: -14px; }
+      .hero-actions .btn { flex: 1 1 auto; }
+      .nav-actions .hide-sm { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="#top"><img src="assets/awam-icon.png" alt="Awam" />Awam <span class="pill">PULSE</span></a>
+    <nav class="nav-links" aria-label="页面导航">
+      <a href="#pulse">进程与诊断</a>
+      <a href="#update">自动更新</a>
+      <a href="#gallery">界面</a>
+      <a href="#features">能力</a>
+      <a href="#download">下载</a>
+      <a href="#faq">常见问题</a>
+    </nav>
+    <div class="nav-actions">
+      <a class="btn small hide-sm" href="https://github.com/mrsealhh/awam" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 19c-4.5 1.5-5-2-7-2M16 22v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a13.3 13.3 0 0 0-7 0C6.7 2.7 5.6 3 5.6 3a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4.2 9.4c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V22"/></svg>
+        GitHub
+      </a>
+      <a class="btn small primary" href="https://github.com/mrsealhh/awam/releases/latest" target="_blank" rel="noopener">Release v0.26.2</a>
+    </div>
+  </div>
+</header>
+
+<main id="top" class="wrap">
+
+  <!-- Hero -->
+  <section class="hero">
+    <div>
+      <div class="eyebrow"><i></i> AWAM v0.26.2 · PULSE · PROCESS / PERFORMANCE / HISTORY / PLUGINS / TRAY</div>
+      <h1 class="hero-title">让系统，<br />沿着脉搏运转。</h1>
+      <p class="lead">Awam 是用 <b>C# 15、.NET 10 与 AwAUI 0.2.22</b> 打造的原生任务管理器。应用分组与可配置进程表、CPU 每核心 / 内存 / GPU / 磁盘 / 网络实时监控、30 天本地历史与高负载事件、服务 / 启动项 / 连接 / 文件占用诊断、8 套主题与 7 种界面语言，以及托盘 Bento 卡片、透明帧动画桌宠和 AI 阈值分析配件；静置时自动进入低功耗采样，NativeAOT 单文件离线可用。</p>
+      <div class="hero-actions">
+        <a class="btn primary" href="https://github.com/mrsealhh/awam/releases/latest/download/Awam-Setup.exe">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13M7 11l5 5 5-5M5 20h14"/></svg>
+          下载安装版 · v0.26.2
+        </a>
+        <a class="btn" href="https://github.com/mrsealhh/awam" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 19c-4.5 1.5-5-2-7-2M16 22v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a13.3 13.3 0 0 0-7 0C6.7 2.7 5.6 3 5.6 3a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4.2 9.4c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V22"/></svg>
+          源码仓库
+        </a>
+        <a class="btn" href="https://github.com/mrsealhh/awam/releases" target="_blank" rel="noopener">全部 Releases</a>
+      </div>
+      <div class="hero-meta">
+        <span><b>Windows 10 22H2+ / 11 x64</b></span>
+        <span>NativeAOT · 安装包约 10.4 MB</span>
+        <span>MITNC-1.0 源码可见 · 无账号 · 无遥测</span>
+        <span>启动自动检查更新，可关闭</span>
+      </div>
+    </div>
+    <div class="hero-visual">
+      <div class="shot-frame glass">
+        <img src="assets/screenshot-processes-dark.png" alt="Awam 深色进程页：应用分组、性能趋势卡与本机硬件侧栏" width="1600" height="1000" />
+      </div>
+      <div class="float-chip"><i></i><div>实时监控已开启<small>1 秒采样 · 失焦自动 5 秒低功耗</small></div></div>
+    </div>
+  </section>
+
+  <div class="stats">
+    <div class="stat glass"><b>0.26.2</b><span>Pulse · 低功耗静置</span><small>失焦进入 5 秒低功耗采样 / 视图缓冲复用 / 泄漏追踪样本 24→16 字节 / 进程元数据缓存上限 512</small></div>
+    <div class="stat glass"><b>SHA-256</b><span>安全更新</span><small>仅 HTTPS · 资产摘要校验 · Authenticode 签名检查 · 静默安装与失败回滚</small></div>
+    <div class="stat glass"><b>502 / 502</b><span>自动化测试</span><small>核心采样 / 历史解析 / 更新完整性 / 无头 UI 回归 / 性能分配门禁全部通过</small></div>
+    <div class="stat glass"><b>50 / 50</b><span>无头截图零诊断</span><small>深浅主题、6 套玻璃主题、多语言、右键菜单与托盘卡片，warnings=0 errors=0</small></div>
+  </div>
+
+  <!-- Pulse -->
+  <section id="pulse" class="block">
+    <div class="section-head">
+      <div>
+        <div class="tag">NEW · v0.26.2 Pulse：低功耗静置 / 缓冲复用 / 样本压缩 / 有界缓存</div>
+        <h2>像专业监控台一样观察，把系统诊断接进来。</h2>
+        <p>从应用分组到逐进程诊断，从每核心 CPU 到 GPU 温度与功率，从 30 天历史到文件占用分析——Awam 把任务管理器做成一张清晰、顺滑、可长时间驻留的实时仪表盘。</p>
+      </div>
+      <a class="btn small" href="https://github.com/mrsealhh/awam/releases/tag/v0.26.2" target="_blank" rel="noopener">查看 v0.26.2 发布说明</a>
+    </div>
+    <div class="update-grid">
+      <div class="update-steps glass">
+        <div class="step"><div class="step-num">1</div><div><h3>应用分组与可配置进程表</h3><p>按应用聚合子进程并合并统计专用工作集 / 提交内存；列顺序、宽度与显隐持久化，支持关注收藏、多选批量结束 / 优先级 / 效率模式 / 复制所选、启动规则与重启资源管理器；真实 exe 图标与疑似内存泄漏提示。</p></div></div>
+        <div class="step"><div class="step-num">2</div><div><h3>每核心性能与本机硬件面板</h3><p>CPU 总览与每逻辑处理器曲线、动态频率和温度；内存、物理磁盘与网络双曲线；GPU 利用率 / 显存 / 温度（WDDM D3DKMT）与 NVIDIA 功率（NVML + PCI 匹配）；完整显示内存插槽频率、SSD / HDD 与 NVMe / ATA 健康度。</p></div></div>
+        <div class="step"><div class="step-num">3</div><div><h3>30 天历史与高负载事件</h3><p>从 1 分钟到 30 天分块环形历史，支持 CPU / 内存 / 磁盘 / 网络 / GPU 切换、最忙进程 Top 5、时段 Top 进程与高负载事件跳转；采样按需读盘聚合，并支持 CSV 导出。</p></div></div>
+        <div class="step"><div class="step-num">4</div><div><h3>系统诊断与桌面配件</h3><p>服务、启动项、连接、文件占用一应俱全；Restart Manager 加用户态句柄扫描定位占用与共享打开；托盘 Bento 卡片、桌面常驻挂件、透明帧动画桌宠与 AI 阈值后台分析可按需开启。</p></div></div>
+        <div class="callout"><b>质量：</b><b>502 / 502</b> 自动化测试通过；<b>50 张</b>无头视觉回归截图 <code>warnings=0 errors=0</code>；性能分配门禁 PASSED；GitHub Actions 覆盖 Windows x64 / ARM64、Linux x64 与 macOS x64。<br/><span style="opacity:.78">诚实备注：Windows 功能最完整；Linux 直接读取 /proc（不包含 GPU 与温度，服务 / 启动项 / 连接 / 文件页为只读提示）；macOS 公开分发仍需 Developer ID 签名与公证。当前安装包未做代码签名，首次运行 SmartScreen 可能提示，请核对 SHA-256。</span></div>
+      </div>
+      <div class="update-shot glass">
+        <img src="assets/screenshot-processes-glass.png" alt="Awam 极光玻璃主题进程页" loading="lazy" width="1600" height="1000" />
+        <img src="assets/screenshot-processes-context.png" alt="Awam 进程右键菜单与进程详情" loading="lazy" width="1600" height="1000" />
+        <div class="caption"><span>应用分组 · 右键快捷操作 · 进程详情 · 极光玻璃主题</span><span>v0.26.2</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Update flow -->
+  <section id="update" class="block">
+    <div class="section-head">
+      <div>
+        <div class="tag">v0.26.0+ · 安装器自动更新</div>
+        <h2>发现新版本，到静默升级只差一次点击。</h2>
+        <p>应用启动后静默查询 GitHub Releases 最新稳定版；也可随时在「设置 → 检查更新」手动检查。v0.26.0 起优先下载并静默运行 <code>Awam-Setup.exe</code>。</p>
+      </div>
+      <a class="btn small" href="https://github.com/mrsealhh/awam/releases/tag/v0.26.2" target="_blank" rel="noopener">查看 v0.26.2 发布说明</a>
+    </div>
+    <div class="update-grid">
+      <div class="update-steps glass">
+        <div class="step"><div class="step-num">1</div><div><h3>检查 GitHub Releases</h3><p>只读取最新稳定版；自动检查不打断当前工作，可在设置中关闭，不会在后台擅自安装。</p></div></div>
+        <div class="step"><div class="step-num">2</div><div><h3>HTTPS 下载 + 实时进度</h3><p>只接受 GitHub HTTPS 资产地址，显示百分比与已下载字节数，可取消或后台继续；优先选择 <code>Awam-Setup.exe</code>，并为旧版保留 <code>Awam.exe</code> 过渡资产回退。</p></div></div>
+        <div class="step"><div class="step-num">3</div><div><h3>SHA-256 与 Authenticode 双校验</h3><p>优先使用 GitHub Release 资产摘要，缺失时读取发布清单；签名有效直接应用，无效或不受信任拒绝，未签名包需二次确认；SHA-256 不一致立即删除更新包。</p></div></div>
+        <div class="step"><div class="step-num">4</div><div><h3>静默安装与失败回滚</h3><p>先备份旧版可执行文件，再以 <code>/VERYSILENT</code> 安装到当前用户目录；安装失败或新版本提前退出时恢复备份，并重新启动旧版本。</p></div></div>
+        <div class="callout"><b>适用范围：</b>默认当前用户安装版与便携版可应用内更新；安装到受保护目录且无写权限时会保留旧版，请重新运行最新安装包。v0.26.2 继续附带一次性过渡资产 <code>Awam.exe</code>，让 v0.25.2 用户能够发现并升级；后续版本将只发布 <code>Awam-Setup.exe</code>。通过 <code>dotnet run</code> 启动的开发构建只提示不替换。</div>
+      </div>
+      <div class="update-shot glass">
+        <img src="assets/screenshot-update.png" alt="Awam 软件更新对话框：v0.26.2 版本说明、下载更新与自动更新开关" loading="lazy" width="1600" height="1000" />
+        <div class="caption"><span>软件更新中心 · 版本说明 / 摘要 / 下载与安装</span><span>设置 → 检查更新</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Gallery -->
+  <section id="gallery" class="block">
+    <div class="section-head">
+      <div>
+        <div class="tag">SCREENS</div>
+        <h2>为长时间盯盘而设计。</h2>
+        <p>经典浅色 / 经典深色与 6 套磨砂玻璃主题、5 种背景风格、4 档界面字体；所有截图均由真实的 Awam 界面通过无头软件渲染生成。</p>
+      </div>
+    </div>
+    <div class="gallery">
+      <figure class="shot glass"><img src="assets/screenshot-processes-light.png" alt="Awam 浅色进程页" loading="lazy" width="1600" height="1000" /><figcaption>进程页 · 浅色 <span>应用分组 · 列宽自适应 · 本机硬件侧栏</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-processes-dark.png" alt="Awam 深色进程页" loading="lazy" width="1600" height="1000" /><figcaption>进程页 · 深色 <span>实时趋势卡 · 疑似内存泄漏提示</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-processes-context.png" alt="Awam 进程右键菜单" loading="lazy" width="1600" height="1000" /><figcaption>进程右键菜单 <span>结束 / 效率模式 / 启动规则 / 窗口操作</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-processes-glass.png" alt="Awam 极光玻璃主题" loading="lazy" width="1600" height="1000" /><figcaption>极光玻璃主题 <span>6 套磨砂玻璃 · 强调色与背景风格</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-performance-cpu.png" alt="Awam 每核心 CPU 性能页" loading="lazy" width="1600" height="1000" /><figcaption>每核心 CPU <span>逻辑处理器曲线 · 动态频率与温度</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-performance-gpu.png" alt="Awam GPU 性能页" loading="lazy" width="1600" height="1000" /><figcaption>GPU 监控 <span>利用率 / 显存 / 温度 / 功耗</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-history.png" alt="Awam 历史回溯页" loading="lazy" width="1600" height="1000" /><figcaption>历史回溯 <span>1 分钟–30 天 · 高负载事件 · CSV 导出</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-services.png" alt="Awam 服务管理页" loading="lazy" width="1600" height="1000" /><figcaption>服务管理 <span>启停 / 启动类型 / 恢复策略 / 描述</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-startup.png" alt="Awam 启动项页" loading="lazy" width="1600" height="1000" /><figcaption>启动项 <span>注册表 / 启动文件夹 / 计划任务</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-connections.png" alt="Awam 连接与端口页" loading="lazy" width="1600" height="1000" /><figcaption>连接与端口 <span>TCP / UDP · 状态筛选 · 断开连接</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-favorites.png" alt="Awam 我的关注页" loading="lazy" width="1600" height="1000" /><figcaption>我的关注 <span>固定关键进程 · 顶部快捷过滤</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-settings-glass.png" alt="Awam 设置页 · 霜白玻璃主题" loading="lazy" width="1600" height="1460" /><figcaption>设置 · 霜白玻璃 <span>8 主题 · 7 语言 · 采样与隐私</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-plugins.png" alt="Awam 配件中心" loading="lazy" width="1600" height="1460" /><figcaption>配件中心 <span>桌宠 · AI 分析 · 主题背景透明度</span></figcaption></figure>
+      <figure class="shot glass contain"><img src="assets/screenshot-tray-card.png" alt="Awam 托盘 Bento 悬停卡片" loading="lazy" width="448" height="440" /><figcaption>Bento 托盘卡片 <span>CPU / 内存 / GPU / 网络 · 内存占用前 3</span></figcaption></figure>
+      <figure class="shot glass contain"><img src="assets/screenshot-pet.png" alt="Awam 透明帧动画桌宠" loading="lazy" width="300" height="340" /><figcaption>透明帧动画桌宠 <span>WebP 帧动画 · 拖拽漫游 · 气泡交互</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-update.png" alt="Awam 软件更新中心" loading="lazy" width="1600" height="1000" /><figcaption>软件更新中心 <span>版本说明 · 摘要校验 · 安装器静默升级</span></figcaption></figure>
+    </div>
+  </section>
+
+  <!-- Features -->
+  <section id="features" class="block">
+    <div class="section-head">
+      <div>
+        <div class="tag">CAPABILITIES</div>
+        <h2>从看见到掌控，一整套原生桌面能力。</h2>
+        <p>先把采样和渲染底座做对，再逐版本扩展诊断与桌面体验。更完整的版本记录见 <a href="https://github.com/mrsealhh/awam/releases" target="_blank" rel="noopener">Releases</a>。</p>
+      </div>
+    </div>
+    <div class="features">
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></div><h3>原生轻量 · NativeAOT</h3><p>C# 15 + AwAUI 0.2.22 code-first 界面，NativeAOT 发布单文件；离线开箱即用，无账号、无遥测，设置与历史只保存在本机。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/><path d="M18 16l2 2 2-2"/></svg></div><h3>应用分组与进程管控</h3><p>按应用聚合子进程 CPU / 内存，真实 exe 图标与多列自定义；支持批量结束、优先级、效率模式、启动规则与重启资源管理器。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M3 12h4l2.5-7 5 14 2.5-7h4"/></svg></div><h3>实时性能仪表盘</h3><p>CPU 每核心、内存、磁盘、网络、GPU 全通道曲线；动态频率、温度、显存、功耗与硬件插槽规格一屏掌握。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></div><h3>30 天历史与洞察</h3><p>分块环形历史、1 分钟到 30 天多范围查询、高负载事件定位、最忙进程排行与时段 Top 进程，支持 CSV 导出。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/><circle cx="18" cy="17" r="2.5"/></svg></div><h3>服务、启动项与连接</h3><p>服务启停 / 启动类型 / 恢复策略，启动项多来源枚举与启停删除，TCP / UDP 连接列表、状态筛选与断开连接。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 13l2 2 4-4"/></svg></div><h3>文件占用与句柄分析</h3><p>Restart Manager + 用户态句柄扫描定位文件占用，支持共享打开与目录句柄、窗口拖放文件 / 文件夹，最多 512 文件 / 8 层。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></div><h3>安全更新与回滚</h3><p>仅 HTTPS，资产摘要 + Authenticode 校验，安装器静默升级与失败回滚；v0.26.x 保留旧版升级桥接。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.7L21 9.6l-4.6 4.3 1.2 6.1L12 17l-5.6 3 1.2-6.1L3 9.6l6.3-.9z"/></svg></div><h3>配件与透明桌宠</h3><p>透明帧动画桌宠（多显示器漫游、拖拽防出屏）、自定义形象导入与 AI 提示词、阈值后台分析以及主题背景透明度。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div><h3>托盘与桌面挂件</h3><p>Bento 托盘悬停卡片、托盘右键菜单、桌面常驻趋势卡与自适应窗口位置；关闭主窗口可继续驻留托盘。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18M3 12h18"/></svg></div><h3>主题、字体与可访问性</h3><p>经典浅色 / 深色 + 6 套磨砂玻璃主题、5 种背景风格、4 档字体（85%–130%）、跟随 Windows 强调色 / Mica 与减少动态效果。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/></svg></div><h3>7 种界面语言</h3><p>简体中文 / 繁體中文 / English / 日本語 / 한국어 / Deutsch / Español，界面即时切换无需重启。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M13 5l-2 14"/></svg></div><h3>本地只读 MCP</h3><p>显式 <code>--mcp</code> 启动 stdio JSON-RPC 服务，13 个只读工具覆盖进程、性能、硬件、服务、启动、连接、文件占用与历史；默认脱敏、不监听端口。</p></div>
+    </div>
+  </section>
+
+  <!-- Download -->
+  <section id="download" class="block">
+    <div class="section-head">
+      <div>
+        <div class="tag">DOWNLOAD · v0.26.2</div>
+        <h2>下载安装版，或从源码构建。</h2>
+        <p>v0.26.x 以 Windows 安装器为主；构建未做代码签名，首次运行 SmartScreen 可能提示，请用发布说明中的 SHA-256 或下方校验值核对。</p>
+      </div>
+      <a class="btn small" href="https://github.com/mrsealhh/awam/releases" target="_blank" rel="noopener">GitHub Releases 全部版本</a>
+    </div>
+    <div class="download-grid">
+      <div class="dl-card main glass">
+        <div class="tag">推荐</div>
+        <h3>安装版 · Awam-Setup.exe</h3>
+        <p>当前用户安装到 <code>%LocalAppData%\Programs\Awam</code>，创建开始菜单快捷方式与可选桌面图标，附带卸载项；应用内更新同样使用该安装包静默升级。</p>
+        <div class="dl-meta"><span><b>v0.26.2</b> · Windows 10 22H2+ / 11 x64 · 约 10.4 MB</span><span class="checksum">SHA-256 56B38FF75ABBACC9D645CE65138C3E23A3F996BB7B1CC9860A172E2488E9737C</span></div>
+        <a class="btn primary" href="https://github.com/mrsealhh/awam/releases/latest/download/Awam-Setup.exe">下载 Awam-Setup.exe</a>
+      </div>
+      <div class="dl-card glass">
+        <h3>便携过渡版 · Awam.exe</h3>
+        <p>NativeAOT 单文件，不写注册表、不需要管理员权限；v0.26.x 仍附带该资产用于 v0.25.2 自动更新桥接，新用户请优先选择安装版。</p>
+        <div class="dl-meta"><span><b>v0.26.2</b> · 约 18.6 MiB · 19,474,432 bytes</span><span class="checksum">SHA-256 1B001A34ADCCA51CD9B9CFB7345155BD5B09F9CB35C37B9C2FAADED31CCBCCEB</span></div>
+        <a class="btn" href="https://github.com/mrsealhh/awam/releases/latest/download/Awam.exe">下载 Awam.exe（过渡）</a>
+      </div>
+      <div class="dl-card glass">
+        <h3>源码、校验与跨平台</h3>
+        <p>仓库源码、Issue 反馈、全部历史版本与发布说明均托管在 GitHub；Linux x64、macOS x64 与 Windows ARM64 构建由 CI <code>platforms</code> 工作流产出。</p>
+        <div class="dl-meta"><span>当前版本：<b>v0.26.2</b> · 许可证：<b>MITNC-1.0</b></span><span>文档：<a href="https://github.com/mrsealhh/awam/blob/main/README.md" target="_blank" rel="noopener">README</a> · <a href="https://github.com/mrsealhh/awam/blob/main/docs/PLATFORM_MATRIX.md" target="_blank" rel="noopener">平台矩阵</a></span></div>
+        <a class="btn" href="https://github.com/mrsealhh/awam" target="_blank" rel="noopener">GitHub 仓库</a>
+        <a class="btn" href="https://github.com/mrsealhh/awam/releases" target="_blank" rel="noopener">所有 Releases</a>
+        <a class="btn" href="https://github.com/mrsealhh/awam/releases/tag/v0.26.2" target="_blank" rel="noopener">v0.26.2 发布说明</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section id="faq" class="block">
+    <div class="section-head">
+      <div>
+        <div class="tag">GUIDE</div>
+        <h2>安装、更新与校验</h2>
+      </div>
+    </div>
+    <div class="faq">
+      <details class="faq-item" open><summary>自动更新是怎么工作的？会不会自动安装？</summary><p>应用启动后静默查询 GitHub Releases 最新稳定版；发现新版本时只显示可关闭的提示，<b>不会在后台擅自下载并安装</b>。需要你在「软件更新」里点击下载，校验通过后再由你确认应用。可在设置中关闭启动自动检查；跳过某个版本只抑制该版本的启动提示，仍可手动检查。</p></details>
+      <details class="faq-item"><summary>更新包如何校验？手动怎么核对？</summary><p>应用会重新计算整个更新包的 SHA-256，与发布值不一致时立即删除并拒绝；同时检查 Authenticode 签名：有效签名直接应用，无效或不受信任的签名拒绝应用，未签名包需要二次确认。手动核对可运行 <code>Get-FileHash .\Awam-Setup.exe -Algorithm SHA256</code>，与发布说明中的值比较。</p></details>
+      <details class="faq-item"><summary>为什么 v0.26.2 还附带 Awam.exe？</summary><p>v0.25.2 的更新逻辑只识别 <code>Awam.exe</code>。为了让旧版用户能够继续发现并升级，v0.26.x 的 Release 临时附带同版本过渡资产；v0.26.0 起会优先选择并静默运行 <code>Awam-Setup.exe</code>。旧版用户完成升级后，后续版本将只发布安装器。</p></details>
+      <details class="faq-item"><summary>更新或启动失败怎么办？</summary><p>安装前会先备份旧版可执行文件；若安装器返回错误，或新版本启动后提前异常退出，更新助手会恢复备份并重新启动旧版本。若安装目录受保护且当前账户无写权限，也会保留旧版，此时请重新运行最新 <code>Awam-Setup.exe</code>。</p></details>
+      <details class="faq-item"><summary>为什么第一次运行会出现 SmartScreen 或杀毒提示？</summary><p>当前发布包未做 Authenticode 代码签名，新的未签名可执行文件在 Windows 上可能触发 SmartScreen 或杀毒软件拦截。请只从 <a href="https://github.com/mrsealhh/awam/releases" target="_blank" rel="noopener">GitHub Releases</a> 下载，并用 SHA-256 核对文件完整性。</p></details>
+      <details class="faq-item"><summary>设置、历史和日志保存在哪里？</summary><p>偏好设置保存在 <code>%LOCALAPPDATA%\Awam\preferences.txt</code>，历史数据在 <code>%LOCALAPPDATA%\Awam\history</code>，更新缓存位于 <code>%LOCALAPPDATA%\Awam\updates</code>，日志位于 <code>%LOCALAPPDATA%\Awam\logs\</code>。设置 → 采样与性能 → 日志与诊断可复制日志路径、打开日志目录或导出诊断信息；<code>--no-history</code> 可关闭本地历史写入。</p></details>
+      <details class="faq-item"><summary>桌宠与 AI 分析会不会上传数据？插件默认开启吗？</summary><p>配件模式、看板娘桌宠与主题背景透明度<b>默认关闭</b>，需要手动开启；启用后会提示可能带来少量性能与内存开销，可随时关闭。只有在你配置 AI 接口并触发分析时，才会把当前性能指标摘要与占用最高的 Top 8 进程发送到你设置的接口；API Key 在 Windows 下用系统 DPAPI 加密保存在本机 <code>preferences.txt</code>。除此之外没有账号、遥测或云端同步。</p></details>
+      <details class="faq-item"><summary>本地只读 MCP 如何开启？会监听端口吗？</summary><p>仅在显式使用 <code>Awam.exe --mcp</code> 启动时，才会在 stdio 上提供 JSON-RPC 只读服务，共 13 个只读工具；默认界面启动不会开启，也<b>不监听任何网络端口</b>，不提供修改操作。路径、账户、命令行参数与远端地址默认脱敏，只有显式传入 <code>includeSensitive: true</code> 才返回原始值；文件占用查询合并 Restart Manager 与用户态句柄扫描。</p></details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap footer-inner">
+    <div>Awam · Pulse through your system · MITNC-1.0 · 独立的 C# / AwAUI 实现</div>
+    <div class="footer-links">
+      <a href="https://github.com/mrsealhh/awam" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/mrsealhh/awam/releases" target="_blank" rel="noopener">Releases</a>
+      <a href="https://github.com/mrsealhh/awam/blob/main/README.md" target="_blank" rel="noopener">README</a>
+      <a href="https://github.com/mrsealhh/awam/blob/main/LICENSE" target="_blank" rel="noopener">License</a>
+      <a href="https://github.com/mrsealhh/awam/issues" target="_blank" rel="noopener">反馈</a>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

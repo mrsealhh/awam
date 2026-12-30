@@ -62,10 +62,10 @@ public static class Program
         if (Has("--update"))
         {
             store.AvailableUpdate.Value = new UpdateRelease(
-                "v0.14.0", "Awam v0.14.0",
-                "- Card matrix process context menu and tray right-click menu with dynamic viewport clamping and auto-flip\n- Restored local machine hardware info panel with a navigation-bar toggle\n- Six frosted glass themes plus background style, color, image, opacity, blur and dim settings\n- AwAUI 0.2.22 source submodule with frame/layout performance improvements; faster tab switching\n- Retains v0.13.0 I/O, network, handles columns, grouped performance devices and full startup coverage",
-                "https://github.com/mrsealhh/awam/releases/tag/v0.14.0", "2026-12-17T00:00:00Z",
-                "https://github.com/mrsealhh/awam/releases/download/v0.14.0/Awam.exe", "Awam.exe", 13787648);
+                "v0.26.2", "Awam v0.26.2",
+                "- Idle low-power sampling when the main window is deactivated\n- Reusable process view buffers cut per-second row rebuild allocations\n- Leak tracker samples compressed from 24 to 16 bytes\n- Bounded 512-entry process metadata cache on miss path only\n- Installer-based silent updates with SHA-256 and Authenticode verification",
+                "https://github.com/mrsealhh/awam/releases/tag/v0.26.2", "2026-12-29T15:59:53Z",
+                "https://github.com/mrsealhh/awam/releases/download/v0.26.2/Awam-Setup.exe", "Awam-Setup.exe", 10885213);
             store.OpenUpdateDialog();
         }
         store.Page.Value = page;
