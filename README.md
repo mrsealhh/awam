@@ -11,57 +11,34 @@
 
 ![Awam 进程页（默认浅色主题）](docs/images/processes-light.png)
 
+Awam 是用 C# 15 与 AwAUI 构建的跨平台原生任务管理器。它把专业进程管理、实时性能监控与历史、硬件与系统诊断、桌面配件和可选的只读 MCP 服务装进一个轻量、离线可用的桌面应用。
+
 ## 为什么选择 Awam
 
-- **原生轻量**：C# 15 + AwAUI 纯 code-first 界面，NativeAOT 发布为单文件 / 应用包，离线开箱即用。
-- **专业进程管理**：13 个可选列、应用分组、真实 exe 图标、拖拽换位与调宽（列顺序/宽度/显隐持久化）、多选批量结束/优先级/效率模式/复制所选、启动规则与重启资源管理器；本机硬件面板完整显示 CPU 核心/线程、内存频率/插槽/规格、磁盘品牌型号与 SSD/HDD + SATA/NVMe 类型、多显卡与显存。
-- **性能与历史**：CPU / 内存 / GPU / 磁盘 / 网络实时监控，CPU 动态频率、主力独显自动识别、与 Argus 一致的 GPU 温度（WDDM D3DKMT）与 NVIDIA 板卡功率（NVML + PCI 匹配）、按 GPU 分项视图；NVMe / ATA 磁盘健康度、温度、通电小时与累计写入在可用时显示；历史页实时动态刷新，支持 CPU 排行 / 耗时排行、30 天本地历史与 CSV 导出。
-- **桌面级体验**：默认自适应列宽不出现横向滚动条、柔和胶囊顶部标签、Bento 托盘悬停卡片（含内存占用前 3 应用）、桌面挂件、6 款玻璃主题、深浅主题、7 种界面语言（简体中文 / 繁體中文 / English / 日本語 / 한국어 / Deutsch / Español）与 85%–130% 界面字体大小设置；可自定义全局显示/隐藏与双击快速呼出热键、跟随 Windows 个性化强调色、可选 Windows 11 Mica 背景材质；Ctrl+Alt+Esc、Shift+Space 与窗口内快捷键无需替换任务管理器即可使用。
-- **系统诊断**：运行新任务（标准权限 / UAC 管理员 / SYSTEM / TrustedInstaller / 其他用户凭据提示）、服务描述与右键菜单（启停、重启、启动类型、恢复策略预设与高级自定义、转到进程、打开位置、复制、删除）及详情，启动项复选框与右键菜单（含非系统计划任务 XML 枚举、启停与删除），连接右键菜单（转到进程、结束进程、断开、复制端点），进程详情端口/文件占用页签，文件/文件夹递归扫描（窗口拖放、最多 512 文件/8 层）、**Restart Manager + 用户态句柄扫描**（共享打开与目录句柄）、句柄与文件指纹、疑似内存泄漏提示，Windows 任务管理器替换，更新包 Authenticode 签名校验（无效/不受信任签名拒绝，未签名包需二次确认），以及显式 `--mcp` 启动的本机只读 MCP 服务（stdio JSON-RPC，13 个只读工具，默认关闭、不监听端口、无修改操作）。
-- **配件模式**：高清透明帧动画桌宠（边缘无黑边）、支持多显示器漫游与拖拽防出屏、自定义形象导入与 AI 提示词、AI 阈值后台分析；设置页与配件页统一为卡片化工作台。
+- **原生轻量**：纯 code-first AwAUI 界面，NativeAOT 发布为单文件 / 应用包，离线开箱即用；支持 Windows、macOS 与 Linux。
+- **专业进程管理**：13 个可选列、应用分组、真实 exe 图标、拖拽换位与列宽记忆、多选批量操作、启动规则与资源管理器重启。
+- **实时性能与历史**：CPU / 内存 / GPU / 磁盘 / 网络监控，动态频率、CPU 与 GPU 温度、显卡功率、NVMe/ATA 健康度、30 天本地历史与 CSV 导出。
+- **硬件与系统诊断**：CPU/内存/磁盘/显卡硬件面板；服务、启动项、连接与端口/文件占用；递归文件扫描与 Restart Manager + 句柄扫描、泄漏提示、任务管理器替换、签名更新校验与一键导出诊断。
+- **桌面体验与 7 种语言**：6 款玻璃主题、深浅主题、胶囊标签、Bento 托盘卡片、桌面挂件、全局快捷键、85%–130% 字体缩放和 Windows 11 Mica；界面支持简体中文 / 繁體中文 / English / 日本語 / 한국어 / Deutsch / Español。
+- **配件模式**：高清透明帧动画桌宠，多显示器漫游与防出屏拖拽，支持导入自定义形象与 AI 提示词、AI 阈值后台分析。
+- **可选只读 MCP**：仅显式传入 `--mcp` 时启动 stdio JSON-RPC 服务，提供 13 个只读工具（含历史指标查询），默认脱敏，不监听端口、不改动系统。
 
 ## 下载
 
-前往 **[Releases](https://github.com/mrsealhh/awam/releases/latest)** 下载最新版本：
+最新版本 **v0.26.2**，前往 **[GitHub Releases](https://github.com/mrsealhh/awam/releases/latest)** 获取：
 
-| 平台 | 发布包 | 说明 |
+| 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| Windows 10 22H2+ / 11 (x64) | [`Awam-Setup.exe`](https://github.com/mrsealhh/awam/releases/latest/download/Awam-Setup.exe) | Inno Setup 安装器：当前用户安装、开始菜单/可选桌面快捷方式与卸载项；应用内更新也使用该安装包 |
+| Windows 10 22H2+ / 11 (x64) | [`Awam-Setup.exe`](https://github.com/mrsealhh/awam/releases/latest/download/Awam-Setup.exe) | Inno Setup 安装器：当前用户安装、开始菜单/可选桌面快捷方式、卸载项；应用内更新同样使用它 |
+| Windows（桥接） | [`Awam.exe`](https://github.com/mrsealhh/awam/releases/latest/download/Awam.exe) | 为兼容 v0.25.2 自动更新临时附带的同版本过渡资产，旧版用户升级后移除，也可直接运行 |
 
-> 发布页以 Windows 安装包 `Awam-Setup.exe` 为主；为兼容 v0.25.2 自动更新，Release 临时附带同版本 `Awam.exe` 过渡资产，待旧版用户升级后移除。Linux / macOS / Windows ARM64 构建由 CI 的 `platforms` 工作流产出。Windows 功能最完整；Linux 直接读取 `/proc`（不含 GPU 与温度，服务 / 启动项 / 连接 / 文件页为只读提示）；macOS 公开分发仍需 Developer ID 签名与公证。
-
-## 界面预览
-
-| 性能监控 | 进程页（深色主题） |
-| --- | --- |
-| ![性能监控](docs/images/performance-cpu.png) | ![深色主题](docs/images/processes-dark.png) |
-
-| 配件中心 | 设置页（卡片化刷新） |
-| --- | --- |
-| ![配件中心](docs/images/plugins.png) | ![设置页](docs/images/settings.png) |
-
-| 透明帧动画桌宠 | Bento 托盘悬停卡片 |
-| --- | --- |
-| ![桌宠](docs/images/plugin-pet.png) | ![托盘卡片](docs/images/tray-card.png) |
+> Linux / macOS / Windows ARM64 构建由 CI 的 `platforms` 工作流产出。Windows 功能最完整；Linux 直接读取 `/proc`（不含 GPU 与温度，服务 / 启动项 / 连接 / 文件页仅显示只读提示）；macOS 公开分发仍需 Developer ID 签名与公证。
 
 ## 快速开始
 
-### 直接运行发布包
+运行发布包：Windows 运行 `Awam-Setup.exe` 安装，或直接双击 `Awam.exe`；Linux 解压后运行 `./Awam`；macOS 解压后打开 `Awam.app`。
 
-- **Windows**：运行 `Awam-Setup.exe` 安装，或直接双击便携版 `Awam.exe`。也可运行 `powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -Source <Awam.exe 路径>` 安装到当前用户目录并创建开始菜单快捷方式与卸载登记（`-Uninstall` 卸载）。
-- **Linux**：`tar -xzf Awam-linux-x64.tar.gz && ./Awam`。
-- **macOS**：解压 `.zip` 后打开 `Awam.app`。
-- **只读 MCP（可选）**：显式运行 `Awam.exe --mcp` 时在 stdio 上提供单行 JSON-RPC 只读服务，共 13 个只读工具（含历史指标/序列/事件/时刻查询），默认对路径、账户、命令行参数与远端地址脱敏，`includeSensitive: true` 才返回原始值；默认界面启动不会开启、不监听网络端口。
-
-### 问题反馈与日志
-
-- 日志目录：`%LOCALAPPDATA%\Awam\logs\`（包含 `errors.log`、`awaui-win32.log` 与导出的诊断文件）。
-- 在「设置 → 采样与性能 → 日志与诊断」可以复制日志路径、打开日志目录或导出诊断信息。
-- 若窗口无法打开：运行 `Awam.exe --export-diagnostics`，将生成 `%LOCALAPPDATA%\Awam\logs\awam-diagnostics.txt`（也可传入自定义输出路径），把该文件与日志目录一起附到 issue 即可。
-
-### 从源码运行
-
-需要 **.NET 11 SDK**（C# 15，目标框架 `net10.0`）；macOS 还需安装 Xcode Command Line Tools（`xcode-select --install`）。
+从源码运行需要 **.NET 11 SDK**（C# 15，目标框架 `net10.0`），macOS 还需 `xcode-select --install`：
 
 ```sh
 git clone https://github.com/mrsealhh/awam.git
@@ -69,9 +46,7 @@ cd awam
 dotnet run --project src/Awam.App -c Release -- --demo
 ```
 
-常用参数：`--demo` 演示数据 · `--lang zh|en|ko` 界面语言 · `--gpu` 启用 D3D11 · `--software` 强制软件渲染 · `--no-history` 不写入本地历史。
-
-### 构建与验证
+常用参数：`--lang zh|en|ko` 切换语言 · `--gpu` / `--software` 渲染模式 · `--no-history` 不写入历史 · `--export-diagnostics` 导出诊断到 `%LOCALAPPDATA%\Awam\logs\`。
 
 ```powershell
 dotnet build src/Awam.App/Awam.App.csproj -c Release
@@ -80,28 +55,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify.ps1
 dotnet publish src/Awam.App/Awam.App.csproj -c Release -r win-x64 -p:PublishAot=true -o artifacts/publish-aot
 ```
 
-- macOS 打包：`./scripts/package-macos.sh`
-- Linux 发布：`dotnet publish src/Awam.App -c Release -r linux-x64 -p:PublishAot=true`
-- 当前质量门槛：Release / Debug **486 / 486 测试通过**，0 警告 0 错误；`scripts/verify.ps1` 同时校验性能分配门禁与 **50 张无头截图**（全部 0 警告 0 错误）。
+## 文档
 
-## 技术栈与项目结构
+- [平台支持矩阵](docs/PLATFORM_MATRIX.md) · [项目主页](docs/index.html) · [贡献指南](CONTRIBUTING.md) · [安全策略](SECURITY.md)
+- [Releases](https://github.com/mrsealhh/awam/releases) · 反馈请提交 [Issues](https://github.com/mrsealhh/awam/issues)
 
-`C# 15` · `.NET 10` · `AwAUI 0.2.22` · `AwA.Arc 0.1.9` · `NativeAOT` · `xUnit`
+## 许可与致谢
 
-```text
-src/Awam.Core/        采样、历史日志、泄漏检测、进程目录、本地化、更新
-src/Awam.App/         纯 C# AwAUI 界面、主题、图表、托盘卡片、桌宠
-src/Awam.Core/MacOS/  Objective-C 原生桥（Mach / libproc / 网络 / 图标）
-tests/Awam.Tests/     xUnit 核心测试 + 事件级 UI 测试
-tools/Awam.Preview/   确定性无头截图渲染器
-tools/Awam.Bench/     性能探针与分配基准
-scripts/              verify / 截图 / 性能门禁 / macOS 打包
-```
-
-## 声明与致谢
-
-Awam 是独立的 C# / AwAUI 项目，参考 [Argus](https://github.com/Ray-lea/Argus) 的公开产品形态与交互进行实现，与 Argus 及 AwAUI 团队无隶属关系；不包含 Argus 的 Rust 源码、图标或图片资源。Argus 遵循 AGPL-3.0-or-later，本项目采用 [MITNC-1.0（MIT + NO CLAUDE）](LICENSE) 许可证：MIT 风格授权但排除 Anthropic 及其关联方与 Claude 等系统（source-available，非 OSI 开源）。
+Awam 是独立的 C# / AwAUI 项目，参考 [Argus](https://github.com/Ray-lea/Argus) 的公开产品形态与交互进行实现，与 Argus 及 AwAUI 团队无隶属关系，不包含 Argus 的 Rust 源码、图标或图片资源。Argus 遵循 AGPL-3.0-or-later；Awam 采用 [MITNC-1.0（MIT + NO CLAUDE）](LICENSE) 许可证：MIT 风格授权但排除 Anthropic 及其关联方与 Claude 等系统（source-available，非 OSI 开源）。
 
 - 界面框架：[AwAUI](https://awaui.com/) · [AwA.Arc](https://awaui.com/arc/llms.txt) · 图标：Lucide 与项目自绘
 - 桌宠动画素材：MIT 许可，详见 [`LICENSE.txt`](src/Awam.App/Assets/Pet/Anims/LICENSE.txt) 与 [`NOTICE.txt`](src/Awam.App/Assets/Pet/Anims/NOTICE.txt)
-- 延伸阅读：[Argus 对比报告](docs/ARGUS_COMPARISON.md) · [PerfProbe 压力评审](docs/PERF_PROBE_STRESS_REVIEW.md) · [全部更新日志](https://github.com/mrsealhh/awam/releases)

@@ -90,6 +90,7 @@ public static class Program
         }
         else
         {
+            if (preferences.IsFirstRun) preferences.Language = Localizer.DetectSystemLanguage();
             Loc.Set(preferences.Language);
         }
         // Overlap immutable work (Fluent stylesheet parse, embedded icon decode, process-name catalog) with

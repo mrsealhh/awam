@@ -11,57 +11,34 @@
 
 ![기본 밝은 테마의 Awam 프로세스 페이지](docs/images/processes-light.png)
 
+Awam은 C# 15와 AwAUI로 만든 크로스 플랫폼 네이티브 작업 관리자입니다. 전문가용 프로세스 관리, 실시간 성능 모니터링과 기록, 하드웨어 및 시스템 진단, 데스크톱 액세서리, 선택적 읽기 전용 MCP 서버를 가볍고 오프라인에서도 바로 쓸 수 있는 하나의 앱에 담았습니다.
+
 ## 왜 Awam일까요
 
-- **네이티브 경량**: C# 15 + 순수 code-first AwAUI 인터페이스, NativeAOT 단일 실행 파일 / 앱 번들로 오프라인에서도 바로 실행됩니다.
-- **전문가용 프로세스 관리**: 13개 선택 열, 앱 그룹화, 실제 exe 아이콘, 드래그 순서 변경·너비 조절(레이아웃 저장), 다중 선택 일괄 종료/우선순위/효율 모드/선택 항목 복사, 시작 규칙과 탐색기 다시 시작; 로컬 하드웨어 패널에서 CPU 코어/스레드, 메모리 속도/슬롯/규격, 디스크 브랜드·모델과 SSD/HDD + SATA/NVMe 유형, 모든 GPU와 VRAM을 확인할 수 있습니다.
-- **성능과 기록**: CPU / 메모리 / GPU / 디스크 / 네트워크 실시간 모니터링, 동적 CPU 주파수, 주 외장 GPU 자동 선택, Argus와 동일한 GPU 온도(WDDM D3DKMT)·NVIDIA 보드 전력(NVML + PCI 매칭), GPU별 보기; NVMe / ATA 디스크 건강도·온도·전원 켜짐 시간·누적 쓰기를 사용 가능할 때 표시; 기록 페이지 실시간 갱신과 CPU/실행 시간 순위, 30일 로컬 기록과 CSV 내보내기.
-- **데스크톱 경험**: 기본 가로 스크롤바 없는 화면 맞춤 열 너비, 부드러운 캡슐형 상단 탭, 메모리 상위 3개 앱을 표시하는 Bento 트레이 호버 카드, 데스크톱 위젯, 6가지 프로스트 글래스 테마, 라이트/다크 테마, 7개 UI 언어(简体中文 / 繁體中文 / English / 日本語 / 한국어 / Deutsch / Español), 85%–130% UI 글꼴 크기 설정; 사용자 지정 전역 표시/숨김 및 두 번 누르기 빠른 열기 단축키, Windows 개인 설정 강조 색 따르기, 선택적 Windows 11 Mica 배경; Ctrl+Alt+Esc, Shift+Space 및 창 내 단축키가 작업 관리자 교체 없이 동작합니다.
-- **시스템 진단**: 새 작업 실행(표준 권한 / UAC 관리자 / SYSTEM / TrustedInstaller / 다른 사용자 자격 증명 프롬프트), Argus 스타일 서비스 우클릭 메뉴(시작/중지/다시 시작, 시작 유형, 복구 정책 프리셋과 고급 사용자 지정, 프로세스로 이동, 파일 위치 열기, 복사, 삭제)와 상세 패널, 체크박스 시작 항목과 우클릭 메뉴(비시스템 예약 작업 XML 열거, 사용/사용 안 함, 삭제 포함), 연결 우클릭 메뉴(프로세스로 이동, 프로세스 종료, 연결 끊기, 주소 복사), 프로세스 상세의 포트/파일 탭, 파일/폴더 재귀 검색(창 아무 곳에나 끌어다 놓기, 최대 512개 파일 / 8단계), **Restart Manager + 사용자 모드 핸들 검사**(공유 열기 및 디렉터리 핸들), 핸들·파일 지문, 메모리 누수 힌트, Windows 작업 관리자 교체 옵션, 업데이트 패키지 Authenticode 서명 검증(잘못된/신뢰할 수 없는 서명 거부, 서명되지 않은 패키지는 2차 확인 필요), 그리고 `--mcp`를 명시적으로 전달할 때만 시작되는 로컬 읽기 전용 MCP 서버(stdio JSON-RPC, 읽기 전용 도구 13개, 기본 꺼짐, 수신 포트 없음, 수정 작업 없음).
-- **액세서리 모드**: 검은 테두리 없는 고해상도 투명 프레임 데스크톱 펫, 다중 모니터 자유 이동과 화면 밖으로 나가지 않는 드래그, 사용자 지정 이미지 가져오기와 AI 프롬프트, AI 임계값 백그라운드 분석; 설정과 액세서리 페이지를 카드형 워크벤치로 통일했습니다.
+- **네이티브 경량**: 순수 code-first AwAUI 인터페이스를 NativeAOT 단일 실행 파일 / 앱 번들로 게시하며 오프라인에서도 바로 동작합니다. Windows, macOS, Linux를 지원합니다.
+- **전문가용 프로세스 관리**: 13개 선택 열, 앱 그룹화, 실제 exe 아이콘, 드래그 순서 변경과 열 너비 저장, 다중 선택 일괄 작업, 시작 규칙, 탐색기 다시 시작.
+- **실시간 성능과 기록**: CPU / 메모리 / GPU / 디스크 / 네트워크 모니터링, 동적 CPU 주파수, CPU·GPU 온도, 그래픽카드 전력, NVMe/ATA 건강도, 30일 로컬 기록과 CSV 내보내기.
+- **하드웨어 및 시스템 진단**: CPU/메모리/디스크/GPU 하드웨어 패널, 서비스·시작 항목·연결·포트/파일 탭, 재귀 파일 검색과 Restart Manager + 핸들 검사, 누수 힌트, 작업 관리자 교체 옵션, 서명된 업데이트 검증, 원클릭 진단 내보내기.
+- **7개 언어 데스크톱 경험**: 6가지 프로스트 글래스 테마, 라이트/다크 모드, 캡슐 탭, Bento 트레이 카드, 데스크톱 위젯, 전역 단축키, 85%–130% 글꼴 크기, Windows 11 Mica; UI는 简体中文 / 繁體中文 / English / 日本語 / 한국어 / Deutsch / Español을 지원합니다.
+- **액세서리 모드**: 검은 테두리 없는 고해상도 투명 프레임 데스크톱 펫, 다중 모니터 이동과 화면 밖 방지 드래그, 사용자 지정 이미지 가져오기와 AI 프롬프트, AI 임계값 백그라운드 분석.
+- **선택적 읽기 전용 MCP**: `--mcp`로 명시적으로 실행할 때만 13개 읽기 전용 도구(기록 지표 조회 포함)를 stdio JSON-RPC로 제공하며, 기본적으로 민감 정보를 마스킹하고 포트를 열지 않으며 시스템을 변경하지 않습니다.
 
 ## 다운로드
 
-**[Releases](https://github.com/mrsealhh/awam/releases/latest)** 에서 최신 버전을 받을 수 있습니다:
+최신 버전 **v0.26.2** — **[GitHub Releases](https://github.com/mrsealhh/awam/releases/latest)** 에서 받으세요:
 
-| 플랫폼 | 배포 파일 | 비고 |
+| 플랫폼 | 파일 | 비고 |
 | --- | --- | --- |
-| Windows 10 22H2+ / 11 (x64) | [`Awam-Setup.exe`](https://github.com/mrsealhh/awam/releases/latest/download/Awam-Setup.exe) | Inno Setup 설치 프로그램: 사용자별 설치, 시작 메뉴/선택적 바탕 화면 바로 가기, 제거 항목; 인앱 업데이트도 이 설치 프로그램 사용 |
+| Windows 10 22H2+ / 11 (x64) | [`Awam-Setup.exe`](https://github.com/mrsealhh/awam/releases/latest/download/Awam-Setup.exe) | Inno Setup 설치 프로그램: 사용자별 설치, 시작 메뉴/선택적 바탕 화면 바로 가기, 제거 항목; 인앱 업데이트도 동일하게 사용 |
+| Windows(브리지) | [`Awam.exe`](https://github.com/mrsealhh/awam/releases/latest/download/Awam.exe) | v0.25.2 자동 업데이트 호환을 위해 임시로 함께 제공되는 동일 버전 자산이며 구버전 사용자 이전 후 제거됩니다. 직접 실행도 가능 |
 
-> 릴리스는 Windows 설치 프로그램 `Awam-Setup.exe`를 기준으로 제공됩니다. v0.25.2 자동 업데이트 호환을 위해 동일 버전 `Awam.exe` 브리지 자산을 임시로 함께 제공하며(구버전 사용자 이전 후 제외), Linux / macOS / Windows ARM64 빌드는 CI의 `platforms` 워크플로에서 생성됩니다. Windows가 가장 완전한 기능을 제공합니다. Linux는 `/proc`를 직접 읽으며(GPU·온도 없음, 서비스 / 시작 항목 / 연결 / 파일 페이지는 지원 안내만 표시) macOS 공개 배포에는 Developer ID 서명과 Apple 공증이 필요합니다.
-
-## 스크린샷
-
-| 성능 모니터링 | 프로세스 페이지(다크 테마) |
-| --- | --- |
-| ![성능 모니터링](docs/images/performance-cpu.png) | ![다크 테마](docs/images/processes-dark.png) |
-
-| 액세서리 센터 | 설정 페이지(카드형 새 디자인) |
-| --- | --- |
-| ![액세서리 센터](docs/images/plugins.png) | ![설정 페이지](docs/images/settings.png) |
-
-| 투명 애니메이션 데스크톱 펫 | Bento 트레이 호버 카드 |
-| --- | --- |
-| ![데스크톱 펫](docs/images/plugin-pet.png) | ![트레이 카드](docs/images/tray-card.png) |
+> Linux / macOS / Windows ARM64 빌드는 CI의 `platforms` 워크플로에서 생성됩니다. Windows가 가장 완전한 기능을 제공합니다. Linux는 `/proc`를 직접 읽으며(GPU·온도 없음, 서비스 / 시작 항목 / 연결 / 파일 페이지는 읽기 전용 안내만 표시) macOS 공개 배포에는 Developer ID 서명과 공증이 필요합니다.
 
 ## 빠른 시작
 
-### 배포 파일 실행
+배포 파일 실행: Windows에서는 `Awam-Setup.exe`로 설치하거나 `Awam.exe`를 바로 실행하고, Linux에서는 압축을 풀고 `./Awam`을 실행하며, macOS에서는 `.zip`을 풀고 `Awam.app`을 엽니다.
 
-- **Windows**: `Awam-Setup.exe`로 설치하거나 휴대용 `Awam.exe`를 두 번 클릭합니다. 또는 `powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -Source <Awam.exe 경로>`로 현재 사용자 디렉터리에 설치하고 시작 메뉴 바로 가기와 제거 등록을 추가할 수 있습니다(`-Uninstall`로 제거).
-- **Linux**: `tar -xzf Awam-linux-x64.tar.gz && ./Awam`.
-- **macOS**: `.zip` 압축을 풀고 `Awam.app`을 엽니다.
-- **읽기 전용 MCP(선택)**: `Awam.exe --mcp`를 명시적으로 실행하면 stdio에서 한 줄 JSON-RPC 읽기 전용 서비스를 제공합니다. 총 13개 도구(기록 지표/시리즈/이벤트/시점 조회 포함)이며 경로·계정·명령줄 인수·원격 주소는 기본적으로 마스킹되고 `includeSensitive: true`일 때만 원본을 반환합니다. 기본 UI 실행에서는 시작되지 않으며 네트워크 포트를 수신하지 않습니다.
-
-### 문제 보고 및 로그
-
-- 로그 폴더: `%LOCALAPPDATA%\Awam\logs\` (`errors.log`, `awaui-win32.log` 및 내보낸 진단 파일).
-- 설정 → 샘플링 및 성능 → 로그 및 진단에서 로그 경로 복사, 로그 폴더 열기, 진단 정보 내보내기를 사용할 수 있습니다.
-- 창이 열리지 않으면 `Awam.exe --export-diagnostics`를 실행해 `%LOCALAPPDATA%\Awam\logs\awam-diagnostics.txt`(또는 지정한 경로)를 생성한 뒤 해당 파일과 로그 폴더를 issue에 첨부해 주세요.
-
-### 소스에서 실행
-
-**.NET 11 SDK**(C# 15, 대상 프레임워크 `net10.0`)가 필요하며, macOS에서는 Xcode Command Line Tools(`xcode-select --install`)도 설치해야 합니다.
+소스에서 실행하려면 **.NET 11 SDK**(C# 15, 대상 프레임워크 `net10.0`)가 필요하며 macOS에서는 `xcode-select --install`도 실행해야 합니다:
 
 ```sh
 git clone https://github.com/mrsealhh/awam.git
@@ -69,9 +46,7 @@ cd awam
 dotnet run --project src/Awam.App -c Release -- --demo
 ```
 
-주요 옵션: `--demo` 데모 데이터 · `--lang zh|en|ko` UI 언어 · `--gpu` D3D11 활성화 · `--software` 소프트웨어 렌더링 강제 · `--no-history` 로컬 기록 저장 안 함.
-
-### 빌드 및 검증
+주요 옵션: `--lang zh|en|ko` UI 언어 · `--gpu` / `--software` 렌더링 모드 · `--no-history` 로컬 기록 저장 안 함 · `--export-diagnostics` 진단 파일을 `%LOCALAPPDATA%\Awam\logs\`에 내보내기.
 
 ```powershell
 dotnet build src/Awam.App/Awam.App.csproj -c Release
@@ -80,28 +55,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify.ps1
 dotnet publish src/Awam.App/Awam.App.csproj -c Release -r win-x64 -p:PublishAot=true -o artifacts/publish-aot
 ```
 
-- macOS 패키징: `./scripts/package-macos.sh`
-- Linux 게시: `dotnet publish src/Awam.App -c Release -r linux-x64 -p:PublishAot=true`
-- 현재 품질 기준: Release / Debug **486 / 486 테스트 통과**, 경고 0 오류 0; `scripts/verify.ps1`이 할당 예산 게이트와 **무헤드 스크린샷 50장**(모두 경고 0 오류 0)을 함께 검증합니다.
+## 문서
 
-## 기술 스택과 프로젝트 구조
+- [플랫폼 지원 매트릭스](docs/PLATFORM_MATRIX.md) · [프로젝트 사이트](docs/index.html) · [기여 가이드](CONTRIBUTING.md) · [보안 정책](SECURITY.md)
+- [Releases](https://github.com/mrsealhh/awam/releases) · 피드백은 [Issues](https://github.com/mrsealhh/awam/issues)로
 
-`C# 15` · `.NET 10` · `AwAUI 0.2.22` · `AwA.Arc 0.1.9` · `NativeAOT` · `xUnit`
-
-```text
-src/Awam.Core/        샘플링, 기록 저널, 누수 감지, 카탈로그, 현지화, 업데이트
-src/Awam.App/         순수 C# AwAUI UI, 테마, 차트, 트레이 카드, 액세서리 펫
-src/Awam.Core/MacOS/  Objective-C 네이티브 브리지(Mach / libproc / 네트워크 / 아이콘)
-tests/Awam.Tests/     xUnit 핵심 테스트 + 이벤트 수준 UI 테스트
-tools/Awam.Preview/   결정적 무헤드 스크린샷 렌더러
-tools/Awam.Bench/     성능 프로브 및 할당 벤치마크
-scripts/              verify / 스크린샷 / 성능 게이트 / macOS 패키징
-```
-
-## 고지 및 감사
+## 라이선스 및 감사
 
 Awam은 [Argus](https://github.com/Ray-lea/Argus)의 공개된 제품 형태와 상호작용을 참고해 독립적으로 구현한 C# / AwAUI 프로젝트이며 Argus 또는 AwAUI 팀과 제휴 관계가 없습니다. Argus의 Rust 소스, 아이콘, 이미지 리소스는 포함하지 않았습니다. Argus는 AGPL-3.0-or-later를 따르며, Awam은 [MITNC-1.0(MIT + NO CLAUDE) 라이선스](LICENSE)를 따릅니다. MIT 스타일 권한이지만 Anthropic 및 계열사와 Claude 관련 시스템을 제외합니다(source-available, OSI 오픈 소스 아님).
 
 - UI 프레임워크: [AwAUI](https://awaui.com/) · [AwA.Arc](https://awaui.com/arc/llms.txt) · 아이콘: Lucide 및 프로젝트 자체 제작 SVG
 - 펫 애니메이션 에셋: MIT 라이선스, [`LICENSE.txt`](src/Awam.App/Assets/Pet/Anims/LICENSE.txt) 및 [`NOTICE.txt`](src/Awam.App/Assets/Pet/Anims/NOTICE.txt) 참고
-- 더 읽기: [Argus 비교 보고서](docs/ARGUS_COMPARISON.md) · [PerfProbe 스트레스 리뷰](docs/PERF_PROBE_STRESS_REVIEW.md) · [전체 릴리스 노트](https://github.com/mrsealhh/awam/releases)

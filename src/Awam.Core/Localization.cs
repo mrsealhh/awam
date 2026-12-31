@@ -311,6 +311,26 @@ public static partial class Localizer
         _ => "zh",
     };
 
+    /// <summary>Best-effort first-run language from the OS display language; unsupported locales fall back to English.</summary>
+    public static AppLanguage DetectSystemLanguage()
+    {
+        CultureInfo culture = CultureInfo.CurrentUICulture;
+        if (string.IsNullOrEmpty(culture.Name)) culture = CultureInfo.InstalledUICulture;
+        string name = culture.Name.ToLowerInvariant();
+        if (name.StartsWith("zh", StringComparison.Ordinal))
+        {
+            if (name.Contains("tw", StringComparison.Ordinal) || name.Contains("hk", StringComparison.Ordinal) ||
+                name.Contains("mo", StringComparison.Ordinal) || name.Contains("hant", StringComparison.Ordinal))
+                return AppLanguage.TraditionalChinese;
+            return AppLanguage.ZhHans;
+        }
+        if (name.StartsWith("ko", StringComparison.Ordinal)) return AppLanguage.Korean;
+        if (name.StartsWith("ja", StringComparison.Ordinal)) return AppLanguage.Japanese;
+        if (name.StartsWith("de", StringComparison.Ordinal)) return AppLanguage.German;
+        if (name.StartsWith("es", StringComparison.Ordinal)) return AppLanguage.Spanish;
+        return AppLanguage.English;
+    }
+
     public static bool TryParseLanguage(string? text, out AppLanguage language)
     {
         language = AppLanguage.ZhHans;

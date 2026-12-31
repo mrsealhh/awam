@@ -4,12 +4,12 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Awam — Pulse through your system · 原生任务管理器</title>
-  <meta name="description" content="Awam 是用 C# 15、.NET 10 与 AwAUI 0.2.22 打造的原生任务管理器：应用分组进程管理、CPU / 内存 / GPU / 磁盘 / 网络实时监控、30 天历史与高负载事件、服务 / 启动项 / 连接 / 文件占用诊断、8 套主题与 7 种界面语言、托盘 Bento 卡片与桌宠配件，以及 SHA-256 / Authenticode 校验的安装器自动更新。" />
+  <meta name="description" id="meta-desc" content="Awam 是用 C# 15、.NET 10 与 AwAUI 0.2.22 打造的原生任务管理器：应用分组进程管理、CPU / 内存 / GPU / 磁盘 / 网络实时监控、30 天历史与高负载事件、服务 / 启动项 / 连接 / 文件占用诊断、8 套主题与 7 种界面语言、托盘 Bento 卡片与桌宠配件，以及 SHA-256 / Authenticode 校验的安装器自动更新。" />
   <meta name="theme-color" content="#050e13" />
   <link rel="canonical" href="https://mrsealhh.github.io/awam/" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="Awam — Pulse through your system" />
-  <meta property="og:description" content="原生跨平台任务管理器 · 实时性能与历史 · 系统诊断 · 安全自动更新 · 开源可见" />
+  <meta property="og:title" id="meta-og-title" content="Awam — Pulse through your system" />
+  <meta property="og:description" id="meta-og-desc" content="原生跨平台任务管理器 · 实时性能与历史 · 系统诊断 · 安全自动更新 · 开源可见" />
   <meta property="og:url" content="https://mrsealhh.github.io/awam/" />
   <meta property="og:image" content="https://mrsealhh.github.io/awam/assets/screenshot-processes-dark.png" />
   <meta name="twitter:card" content="summary_large_image" />
@@ -66,6 +66,12 @@
     .nav-links a { color: var(--text-2); }
     .nav-links a:hover { color: var(--text); }
     .nav-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+    /* Language switch */
+    .lang-switch { display: inline-flex; align-items: center; gap: 2px; height: 34px; padding: 3px; border-radius: 10px; border: 1px solid var(--border-strong); background: rgba(255, 255, 255, .04); flex-shrink: 0; }
+    .lang-switch button { appearance: none; border: 0; background: transparent; color: var(--text-2); font: inherit; font-size: 11.5px; font-weight: 700; line-height: 1; height: 26px; padding: 0 8px; border-radius: 7px; cursor: pointer; transition: .18s ease; white-space: nowrap; }
+    .lang-switch button:hover { color: var(--text); }
+    .lang-switch button[aria-pressed="true"] { background: var(--soft); color: var(--accent); box-shadow: inset 0 0 0 1px rgba(95, 242, 224, .3); }
+    .lang-switch button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     /* Buttons */
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 42px; padding: 0 18px;
@@ -152,7 +158,7 @@
     .dl-card .btn { width: 100%; }
     .dl-meta { color: var(--muted); font-size: 11.5px; display: flex; flex-direction: column; gap: 4px; }
     .dl-meta b { color: var(--text-2); font-weight: 600; }
-    .checksum { word-break: break-all; font-family: "Cascadia Mono", Consolas, monospace; font-size: 10.5px; color: var(--faint); }
+    .checksum { word-break: break-all; font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: 10.5px; color: var(--faint); }
     /* FAQ */
     .faq { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; align-items: start; }
     details.faq-item { border: 1px solid var(--border); background: var(--panel); border-radius: 15px; padding: 0 17px; }
@@ -191,20 +197,24 @@
 <header class="nav">
   <div class="wrap nav-inner">
     <a class="brand" href="#top"><img src="assets/awam-icon.png" alt="Awam" />Awam <span class="pill">PULSE</span></a>
-    <nav class="nav-links" aria-label="页面导航">
-      <a href="#pulse">进程与诊断</a>
-      <a href="#update">自动更新</a>
-      <a href="#gallery">界面</a>
-      <a href="#features">能力</a>
-      <a href="#download">下载</a>
-      <a href="#faq">常见问题</a>
+    <nav class="nav-links" aria-label="页面导航" data-i18n-aria="nav.aria">
+      <a href="#pulse" data-i18n="nav.pulse">进程与诊断</a>
+      <a href="#update" data-i18n="nav.update">自动更新</a>
+      <a href="#gallery" data-i18n="nav.gallery">界面</a>
+      <a href="#features" data-i18n="nav.features">能力</a>
+      <a href="#download" data-i18n="nav.download">下载</a>
+      <a href="#faq" data-i18n="nav.faq">常见问题</a>
     </nav>
     <div class="nav-actions">
+      <div class="lang-switch" role="group" aria-label="Language / 语言">
+        <button type="button" data-lang="zh" aria-pressed="true">中文</button>
+        <button type="button" data-lang="en" aria-pressed="false">EN</button>
+      </div>
       <a class="btn small hide-sm" href="https://github.com/mrsealhh/awam" target="_blank" rel="noopener">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 19c-4.5 1.5-5-2-7-2M16 22v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a13.3 13.3 0 0 0-7 0C6.7 2.7 5.6 3 5.6 3a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4.2 9.4c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V22"/></svg>
         GitHub
       </a>
-      <a class="btn small primary" href="https://github.com/mrsealhh/awam/releases/latest" target="_blank" rel="noopener">Release v0.26.2</a>
+      <a class="btn small primary hide-sm" href="https://github.com/mrsealhh/awam/releases/latest" target="_blank" rel="noopener">Release v0.26.2</a>
     </div>
   </div>
 </header>
@@ -214,64 +224,64 @@
   <!-- Hero -->
   <section class="hero">
     <div>
-      <div class="eyebrow"><i></i> AWAM v0.26.2 · PULSE · PROCESS / PERFORMANCE / HISTORY / PLUGINS / TRAY</div>
-      <h1 class="hero-title">让系统，<br />沿着脉搏运转。</h1>
-      <p class="lead">Awam 是用 <b>C# 15、.NET 10 与 AwAUI 0.2.22</b> 打造的原生任务管理器。应用分组与可配置进程表、CPU 每核心 / 内存 / GPU / 磁盘 / 网络实时监控、30 天本地历史与高负载事件、服务 / 启动项 / 连接 / 文件占用诊断、8 套主题与 7 种界面语言，以及托盘 Bento 卡片、透明帧动画桌宠和 AI 阈值分析配件；静置时自动进入低功耗采样，NativeAOT 单文件离线可用。</p>
+      <div class="eyebrow" data-i18n="hero.eyebrow"><i></i> AWAM v0.26.2 · PULSE · PROCESS / PERFORMANCE / HISTORY / PLUGINS / TRAY</div>
+      <h1 class="hero-title" data-i18n="hero.title">让系统，<br />沿着脉搏运转。</h1>
+      <p class="lead" data-i18n="hero.lead">Awam 是用 <b>C# 15、.NET 10 与 AwAUI 0.2.22</b> 打造的原生任务管理器。应用分组与可配置进程表、CPU 每核心 / 内存 / GPU / 磁盘 / 网络实时监控、30 天本地历史与高负载事件、服务 / 启动项 / 连接 / 文件占用诊断、8 套主题与 7 种界面语言，以及托盘 Bento 卡片、透明帧动画桌宠和 AI 阈值分析配件；静置时自动进入低功耗采样，NativeAOT 单文件离线可用。</p>
       <div class="hero-actions">
         <a class="btn primary" href="https://github.com/mrsealhh/awam/releases/latest/download/Awam-Setup.exe">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13M7 11l5 5 5-5M5 20h14"/></svg>
-          下载安装版 · v0.26.2
+          <span data-i18n="hero.btnSetup">下载安装版 · v0.26.2</span>
         </a>
         <a class="btn" href="https://github.com/mrsealhh/awam" target="_blank" rel="noopener">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 19c-4.5 1.5-5-2-7-2M16 22v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a13.3 13.3 0 0 0-7 0C6.7 2.7 5.6 3 5.6 3a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4.2 9.4c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V22"/></svg>
-          源码仓库
+          <span data-i18n="hero.btnSource">源码仓库</span>
         </a>
-        <a class="btn" href="https://github.com/mrsealhh/awam/releases" target="_blank" rel="noopener">全部 Releases</a>
+        <a class="btn" href="https://github.com/mrsealhh/awam/releases" target="_blank" rel="noopener" data-i18n="hero.btnReleases">GitHub Releases</a>
       </div>
       <div class="hero-meta">
-        <span><b>Windows 10 22H2+ / 11 x64</b></span>
-        <span>NativeAOT · 安装包约 10.4 MB</span>
-        <span>MITNC-1.0 源码可见 · 无账号 · 无遥测</span>
-        <span>启动自动检查更新，可关闭</span>
+        <span data-i18n="hero.meta1"><b>Windows 10 22H2+ / 11 x64</b></span>
+        <span data-i18n="hero.meta2">NativeAOT · 安装包约 10.4 MB</span>
+        <span data-i18n="hero.meta3">MITNC-1.0 源码可见 · 无账号 · 无遥测</span>
+        <span data-i18n="hero.meta4">启动自动检查更新，可关闭</span>
       </div>
     </div>
     <div class="hero-visual">
       <div class="shot-frame glass">
-        <img src="assets/screenshot-processes-dark.png" alt="Awam 深色进程页：应用分组、性能趋势卡与本机硬件侧栏" width="1600" height="1000" />
+        <img src="assets/screenshot-processes-dark.png" alt="Awam 深色进程页：应用分组、性能趋势卡与本机硬件侧栏" width="1600" height="1000" data-i18n-alt="hero.imgAlt" />
       </div>
-      <div class="float-chip"><i></i><div>实时监控已开启<small>1 秒采样 · 失焦自动 5 秒低功耗</small></div></div>
+      <div class="float-chip"><i></i><div data-i18n="hero.chip">实时监控已开启<small>1 秒采样 · 失焦自动 5 秒低功耗</small></div></div>
     </div>
   </section>
 
   <div class="stats">
-    <div class="stat glass"><b>0.26.2</b><span>Pulse · 低功耗静置</span><small>失焦进入 5 秒低功耗采样 / 视图缓冲复用 / 泄漏追踪样本 24→16 字节 / 进程元数据缓存上限 512</small></div>
-    <div class="stat glass"><b>SHA-256</b><span>安全更新</span><small>仅 HTTPS · 资产摘要校验 · Authenticode 签名检查 · 静默安装与失败回滚</small></div>
-    <div class="stat glass"><b>502 / 502</b><span>自动化测试</span><small>核心采样 / 历史解析 / 更新完整性 / 无头 UI 回归 / 性能分配门禁全部通过</small></div>
-    <div class="stat glass"><b>50 / 50</b><span>无头截图零诊断</span><small>深浅主题、6 套玻璃主题、多语言、右键菜单与托盘卡片，warnings=0 errors=0</small></div>
+    <div class="stat glass"><b>0.26.2</b><span data-i18n="stat1.span">Pulse · 低功耗静置</span><small data-i18n="stat1.small">失焦进入 5 秒低功耗采样 / 视图缓冲复用 / 泄漏追踪样本 24→16 字节 / 进程元数据缓存上限 512</small></div>
+    <div class="stat glass"><b>SHA-256</b><span data-i18n="stat2.span">安全更新</span><small data-i18n="stat2.small">仅 HTTPS · 资产摘要校验 · Authenticode 签名检查 · 静默安装与失败回滚</small></div>
+    <div class="stat glass"><b>502 / 502</b><span data-i18n="stat3.span">自动化测试</span><small data-i18n="stat3.small">核心采样 / 历史解析 / 更新完整性 / 无头 UI 回归 / 性能分配门禁全部通过</small></div>
+    <div class="stat glass"><b>50 / 50</b><span data-i18n="stat4.span">无头截图零诊断</span><small data-i18n="stat4.small">深浅主题、6 套玻璃主题、多语言、右键菜单与托盘卡片，warnings=0 errors=0</small></div>
   </div>
 
   <!-- Pulse -->
   <section id="pulse" class="block">
     <div class="section-head">
       <div>
-        <div class="tag">NEW · v0.26.2 Pulse：低功耗静置 / 缓冲复用 / 样本压缩 / 有界缓存</div>
-        <h2>像专业监控台一样观察，把系统诊断接进来。</h2>
-        <p>从应用分组到逐进程诊断，从每核心 CPU 到 GPU 温度与功率，从 30 天历史到文件占用分析——Awam 把任务管理器做成一张清晰、顺滑、可长时间驻留的实时仪表盘。</p>
+        <div class="tag" data-i18n="pulse.tag">NEW · v0.26.2 Pulse：低功耗静置 / 缓冲复用 / 样本压缩 / 有界缓存</div>
+        <h2 data-i18n="pulse.h2">像专业监控台一样观察，把系统诊断接进来。</h2>
+        <p data-i18n="pulse.p">从应用分组到逐进程诊断，从每核心 CPU 到 GPU 温度与功率，从 30 天历史到文件占用分析——Awam 把任务管理器做成一张清晰、顺滑、可长时间驻留的实时仪表盘。</p>
       </div>
-      <a class="btn small" href="https://github.com/mrsealhh/awam/releases/tag/v0.26.2" target="_blank" rel="noopener">查看 v0.26.2 发布说明</a>
+      <a class="btn small" href="https://github.com/mrsealhh/awam/releases/tag/v0.26.2" target="_blank" rel="noopener" data-i18n="btn.releaseNotes">查看 v0.26.2 发布说明</a>
     </div>
     <div class="update-grid">
       <div class="update-steps glass">
-        <div class="step"><div class="step-num">1</div><div><h3>应用分组与可配置进程表</h3><p>按应用聚合子进程并合并统计专用工作集 / 提交内存；列顺序、宽度与显隐持久化，支持关注收藏、多选批量结束 / 优先级 / 效率模式 / 复制所选、启动规则与重启资源管理器；真实 exe 图标与疑似内存泄漏提示。</p></div></div>
-        <div class="step"><div class="step-num">2</div><div><h3>每核心性能与本机硬件面板</h3><p>CPU 总览与每逻辑处理器曲线、动态频率和温度；内存、物理磁盘与网络双曲线；GPU 利用率 / 显存 / 温度（WDDM D3DKMT）与 NVIDIA 功率（NVML + PCI 匹配）；完整显示内存插槽频率、SSD / HDD 与 NVMe / ATA 健康度。</p></div></div>
-        <div class="step"><div class="step-num">3</div><div><h3>30 天历史与高负载事件</h3><p>从 1 分钟到 30 天分块环形历史，支持 CPU / 内存 / 磁盘 / 网络 / GPU 切换、最忙进程 Top 5、时段 Top 进程与高负载事件跳转；采样按需读盘聚合，并支持 CSV 导出。</p></div></div>
-        <div class="step"><div class="step-num">4</div><div><h3>系统诊断与桌面配件</h3><p>服务、启动项、连接、文件占用一应俱全；Restart Manager 加用户态句柄扫描定位占用与共享打开；托盘 Bento 卡片、桌面常驻挂件、透明帧动画桌宠与 AI 阈值后台分析可按需开启。</p></div></div>
-        <div class="callout"><b>质量：</b><b>502 / 502</b> 自动化测试通过；<b>50 张</b>无头视觉回归截图 <code>warnings=0 errors=0</code>；性能分配门禁 PASSED；GitHub Actions 覆盖 Windows x64 / ARM64、Linux x64 与 macOS x64。<br/><span style="opacity:.78">诚实备注：Windows 功能最完整；Linux 直接读取 /proc（不包含 GPU 与温度，服务 / 启动项 / 连接 / 文件页为只读提示）；macOS 公开分发仍需 Developer ID 签名与公证。当前安装包未做代码签名，首次运行 SmartScreen 可能提示，请核对 SHA-256。</span></div>
+        <div class="step"><div class="step-num">1</div><div><h3 data-i18n="pulse.s1h">应用分组与可配置进程表</h3><p data-i18n="pulse.s1p">按应用聚合子进程并合并统计专用工作集 / 提交内存；列顺序、宽度与显隐持久化，支持关注收藏、多选批量结束 / 优先级 / 效率模式 / 复制所选、启动规则与重启资源管理器；真实 exe 图标与疑似内存泄漏提示。</p></div></div>
+        <div class="step"><div class="step-num">2</div><div><h3 data-i18n="pulse.s2h">每核心性能与本机硬件面板</h3><p data-i18n="pulse.s2p">CPU 总览与每逻辑处理器曲线、动态频率和温度；内存、物理磁盘与网络双曲线；GPU 利用率 / 显存 / 温度（WDDM D3DKMT）与 NVIDIA 功率（NVML + PCI 匹配）；完整显示内存插槽频率、SSD / HDD 与 NVMe / ATA 健康度。</p></div></div>
+        <div class="step"><div class="step-num">3</div><div><h3 data-i18n="pulse.s3h">30 天历史与高负载事件</h3><p data-i18n="pulse.s3p">从 1 分钟到 30 天分块环形历史，支持 CPU / 内存 / 磁盘 / 网络 / GPU 切换、最忙进程 Top 5、时段 Top 进程与高负载事件跳转；采样按需读盘聚合，并支持 CSV 导出。</p></div></div>
+        <div class="step"><div class="step-num">4</div><div><h3 data-i18n="pulse.s4h">系统诊断与桌面配件</h3><p data-i18n="pulse.s4p">服务、启动项、连接、文件占用一应俱全；Restart Manager 加用户态句柄扫描定位占用与共享打开；托盘 Bento 卡片、桌面常驻挂件、透明帧动画桌宠与 AI 阈值后台分析可按需开启。</p></div></div>
+        <div class="callout" data-i18n="pulse.callout"><b>质量：</b><b>502 / 502</b> 自动化测试通过；<b>50 张</b>无头视觉回归截图 <code>warnings=0 errors=0</code>；性能分配门禁 PASSED；GitHub Actions 覆盖 Windows x64 / ARM64、Linux x64 与 macOS x64。<br/><span style="opacity:.78">诚实备注：Windows 功能最完整；Linux 直接读取 /proc（不包含 GPU 与温度，服务 / 启动项 / 连接 / 文件页为只读提示）；macOS 公开分发仍需 Developer ID 签名与公证。当前安装包未做代码签名，首次运行 SmartScreen 可能提示，请核对 SHA-256。</span></div>
       </div>
       <div class="update-shot glass">
-        <img src="assets/screenshot-processes-glass.png" alt="Awam 极光玻璃主题进程页" loading="lazy" width="1600" height="1000" />
-        <img src="assets/screenshot-processes-context.png" alt="Awam 进程右键菜单与进程详情" loading="lazy" width="1600" height="1000" />
-        <div class="caption"><span>应用分组 · 右键快捷操作 · 进程详情 · 极光玻璃主题</span><span>v0.26.2</span></div>
+        <img src="assets/screenshot-processes-glass.png" alt="Awam 极光玻璃主题进程页" loading="lazy" width="1600" height="1000" data-i18n-alt="pulse.img1Alt" />
+        <img src="assets/screenshot-processes-context.png" alt="Awam 进程右键菜单与进程详情" loading="lazy" width="1600" height="1000" data-i18n-alt="pulse.img2Alt" />
+        <div class="caption"><span data-i18n="pulse.capL">应用分组 · 右键快捷操作 · 进程详情 · 极光玻璃主题</span><span>v0.26.2</span></div>
       </div>
     </div>
   </section>
@@ -280,23 +290,23 @@
   <section id="update" class="block">
     <div class="section-head">
       <div>
-        <div class="tag">v0.26.0+ · 安装器自动更新</div>
-        <h2>发现新版本，到静默升级只差一次点击。</h2>
-        <p>应用启动后静默查询 GitHub Releases 最新稳定版；也可随时在「设置 → 检查更新」手动检查。v0.26.0 起优先下载并静默运行 <code>Awam-Setup.exe</code>。</p>
+        <div class="tag" data-i18n="update.tag">v0.26.0+ · 安装器自动更新</div>
+        <h2 data-i18n="update.h2">发现新版本，到静默升级只差一次点击。</h2>
+        <p data-i18n="update.p">应用启动后静默查询 GitHub Releases 最新稳定版；也可随时在「设置 → 检查更新」手动检查。v0.26.0 起优先下载并静默运行 <code>Awam-Setup.exe</code>。</p>
       </div>
-      <a class="btn small" href="https://github.com/mrsealhh/awam/releases/tag/v0.26.2" target="_blank" rel="noopener">查看 v0.26.2 发布说明</a>
+      <a class="btn small" href="https://github.com/mrsealhh/awam/releases/tag/v0.26.2" target="_blank" rel="noopener" data-i18n="btn.releaseNotes">查看 v0.26.2 发布说明</a>
     </div>
     <div class="update-grid">
       <div class="update-steps glass">
-        <div class="step"><div class="step-num">1</div><div><h3>检查 GitHub Releases</h3><p>只读取最新稳定版；自动检查不打断当前工作，可在设置中关闭，不会在后台擅自安装。</p></div></div>
-        <div class="step"><div class="step-num">2</div><div><h3>HTTPS 下载 + 实时进度</h3><p>只接受 GitHub HTTPS 资产地址，显示百分比与已下载字节数，可取消或后台继续；优先选择 <code>Awam-Setup.exe</code>，并为旧版保留 <code>Awam.exe</code> 过渡资产回退。</p></div></div>
-        <div class="step"><div class="step-num">3</div><div><h3>SHA-256 与 Authenticode 双校验</h3><p>优先使用 GitHub Release 资产摘要，缺失时读取发布清单；签名有效直接应用，无效或不受信任拒绝，未签名包需二次确认；SHA-256 不一致立即删除更新包。</p></div></div>
-        <div class="step"><div class="step-num">4</div><div><h3>静默安装与失败回滚</h3><p>先备份旧版可执行文件，再以 <code>/VERYSILENT</code> 安装到当前用户目录；安装失败或新版本提前退出时恢复备份，并重新启动旧版本。</p></div></div>
-        <div class="callout"><b>适用范围：</b>默认当前用户安装版与便携版可应用内更新；安装到受保护目录且无写权限时会保留旧版，请重新运行最新安装包。v0.26.2 继续附带一次性过渡资产 <code>Awam.exe</code>，让 v0.25.2 用户能够发现并升级；后续版本将只发布 <code>Awam-Setup.exe</code>。通过 <code>dotnet run</code> 启动的开发构建只提示不替换。</div>
+        <div class="step"><div class="step-num">1</div><div><h3 data-i18n="update.s1h">检查 GitHub Releases</h3><p data-i18n="update.s1p">只读取最新稳定版；自动检查不打断当前工作，可在设置中关闭，不会在后台擅自安装。</p></div></div>
+        <div class="step"><div class="step-num">2</div><div><h3 data-i18n="update.s2h">HTTPS 下载 + 实时进度</h3><p data-i18n="update.s2p">只接受 GitHub HTTPS 资产地址，显示百分比与已下载字节数，可取消或后台继续；优先选择 <code>Awam-Setup.exe</code>，并为旧版保留 <code>Awam.exe</code> 过渡资产回退。</p></div></div>
+        <div class="step"><div class="step-num">3</div><div><h3 data-i18n="update.s3h">SHA-256 与 Authenticode 双校验</h3><p data-i18n="update.s3p">优先使用 GitHub Release 资产摘要，缺失时读取发布清单；签名有效直接应用，无效或不受信任拒绝，未签名包需二次确认；SHA-256 不一致立即删除更新包。</p></div></div>
+        <div class="step"><div class="step-num">4</div><div><h3 data-i18n="update.s4h">静默安装与失败回滚</h3><p data-i18n="update.s4p">先备份旧版可执行文件，再以 <code>/VERYSILENT</code> 安装到当前用户目录；安装失败或新版本提前退出时恢复备份，并重新启动旧版本。</p></div></div>
+        <div class="callout" data-i18n="update.callout"><b>适用范围：</b>默认当前用户安装版与便携版可应用内更新；安装到受保护目录且无写权限时会保留旧版，请重新运行最新安装包。v0.26.2 继续附带一次性过渡资产 <code>Awam.exe</code>，让 v0.25.2 用户能够发现并升级；后续版本将只发布 <code>Awam-Setup.exe</code>。通过 <code>dotnet run</code> 启动的开发构建只提示不替换。</div>
       </div>
       <div class="update-shot glass">
-        <img src="assets/screenshot-update.png" alt="Awam 软件更新对话框：v0.26.2 版本说明、下载更新与自动更新开关" loading="lazy" width="1600" height="1000" />
-        <div class="caption"><span>软件更新中心 · 版本说明 / 摘要 / 下载与安装</span><span>设置 → 检查更新</span></div>
+        <img src="assets/screenshot-update.png" alt="Awam 软件更新对话框：v0.26.2 版本说明、下载更新与自动更新开关" loading="lazy" width="1600" height="1000" data-i18n-alt="update.imgAlt" />
+        <div class="caption"><span data-i18n="update.capL">软件更新中心 · 版本说明 / 摘要 / 下载与安装</span><span data-i18n="update.capR">设置 → 检查更新</span></div>
       </div>
     </div>
   </section>
@@ -305,28 +315,28 @@
   <section id="gallery" class="block">
     <div class="section-head">
       <div>
-        <div class="tag">SCREENS</div>
-        <h2>为长时间盯盘而设计。</h2>
-        <p>经典浅色 / 经典深色与 6 套磨砂玻璃主题、5 种背景风格、4 档界面字体；所有截图均由真实的 Awam 界面通过无头软件渲染生成。</p>
+        <div class="tag" data-i18n="gallery.tag">SCREENS</div>
+        <h2 data-i18n="gallery.h2">为长时间盯盘而设计。</h2>
+        <p data-i18n="gallery.p">经典浅色 / 经典深色与 6 套磨砂玻璃主题、5 种背景风格、4 档界面字体；所有截图均由真实的 Awam 界面通过无头软件渲染生成。</p>
       </div>
     </div>
     <div class="gallery">
-      <figure class="shot glass"><img src="assets/screenshot-processes-light.png" alt="Awam 浅色进程页" loading="lazy" width="1600" height="1000" /><figcaption>进程页 · 浅色 <span>应用分组 · 列宽自适应 · 本机硬件侧栏</span></figcaption></figure>
-      <figure class="shot glass"><img src="assets/screenshot-processes-dark.png" alt="Awam 深色进程页" loading="lazy" width="1600" height="1000" /><figcaption>进程页 · 深色 <span>实时趋势卡 · 疑似内存泄漏提示</span></figcaption></figure>
-      <figure class="shot glass"><img src="assets/screenshot-processes-context.png" alt="Awam 进程右键菜单" loading="lazy" width="1600" height="1000" /><figcaption>进程右键菜单 <span>结束 / 效率模式 / 启动规则 / 窗口操作</span></figcaption></figure>
-      <figure class="shot glass"><img src="assets/screenshot-processes-glass.png" alt="Awam 极光玻璃主题" loading="lazy" width="1600" height="1000" /><figcaption>极光玻璃主题 <span>6 套磨砂玻璃 · 强调色与背景风格</span></figcaption></figure>
-      <figure class="shot glass"><img src="assets/screenshot-performance-cpu.png" alt="Awam 每核心 CPU 性能页" loading="lazy" width="1600" height="1000" /><figcaption>每核心 CPU <span>逻辑处理器曲线 · 动态频率与温度</span></figcaption></figure>
-      <figure class="shot glass"><img src="assets/screenshot-performance-gpu.png" alt="Awam GPU 性能页" loading="lazy" width="1600" height="1000" /><figcaption>GPU 监控 <span>利用率 / 显存 / 温度 / 功耗</span></figcaption></figure>
-      <figure class="shot glass"><img src="assets/screenshot-history.png" alt="Awam 历史回溯页" loading="lazy" width="1600" height="1000" /><figcaption>历史回溯 <span>1 分钟–30 天 · 高负载事件 · CSV 导出</span></figcaption></figure>
-      <figure class="shot glass"><img src="assets/screenshot-services.png" alt="Awam 服务管理页" loading="lazy" width="1600" height="1000" /><figcaption>服务管理 <span>启停 / 启动类型 / 恢复策略 / 描述</span></figcaption></figure>
-      <figure class="shot glass"><img src="assets/screenshot-startup.png" alt="Awam 启动项页" loading="lazy" width="1600" height="1000" /><figcaption>启动项 <span>注册表 / 启动文件夹 / 计划任务</span></figcaption></figure>
-      <figure class="shot glass"><img src="assets/screenshot-connections.png" alt="Awam 连接与端口页" loading="lazy" width="1600" height="1000" /><figcaption>连接与端口 <span>TCP / UDP · 状态筛选 · 断开连接</span></figcaption></figure>
-      <figure class="shot glass"><img src="assets/screenshot-favorites.png" alt="Awam 我的关注页" loading="lazy" width="1600" height="1000" /><figcaption>我的关注 <span>固定关键进程 · 顶部快捷过滤</span></figcaption></figure>
-      <figure class="shot glass"><img src="assets/screenshot-settings-glass.png" alt="Awam 设置页 · 霜白玻璃主题" loading="lazy" width="1600" height="1460" /><figcaption>设置 · 霜白玻璃 <span>8 主题 · 7 语言 · 采样与隐私</span></figcaption></figure>
-      <figure class="shot glass"><img src="assets/screenshot-plugins.png" alt="Awam 配件中心" loading="lazy" width="1600" height="1460" /><figcaption>配件中心 <span>桌宠 · AI 分析 · 主题背景透明度</span></figcaption></figure>
-      <figure class="shot glass contain"><img src="assets/screenshot-tray-card.png" alt="Awam 托盘 Bento 悬停卡片" loading="lazy" width="448" height="440" /><figcaption>Bento 托盘卡片 <span>CPU / 内存 / GPU / 网络 · 内存占用前 3</span></figcaption></figure>
-      <figure class="shot glass contain"><img src="assets/screenshot-pet.png" alt="Awam 透明帧动画桌宠" loading="lazy" width="300" height="340" /><figcaption>透明帧动画桌宠 <span>WebP 帧动画 · 拖拽漫游 · 气泡交互</span></figcaption></figure>
-      <figure class="shot glass"><img src="assets/screenshot-update.png" alt="Awam 软件更新中心" loading="lazy" width="1600" height="1000" /><figcaption>软件更新中心 <span>版本说明 · 摘要校验 · 安装器静默升级</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-processes-light.png" alt="Awam 浅色进程页" loading="lazy" width="1600" height="1000" data-i18n-alt="fig1a" /><figcaption data-i18n="fig1">进程页 · 浅色 <span>应用分组 · 列宽自适应 · 本机硬件侧栏</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-processes-dark.png" alt="Awam 深色进程页" loading="lazy" width="1600" height="1000" data-i18n-alt="fig2a" /><figcaption data-i18n="fig2">进程页 · 深色 <span>实时趋势卡 · 疑似内存泄漏提示</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-processes-context.png" alt="Awam 进程右键菜单" loading="lazy" width="1600" height="1000" data-i18n-alt="fig3a" /><figcaption data-i18n="fig3">进程右键菜单 <span>结束 / 效率模式 / 启动规则 / 窗口操作</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-processes-glass.png" alt="Awam 极光玻璃主题" loading="lazy" width="1600" height="1000" data-i18n-alt="fig4a" /><figcaption data-i18n="fig4">极光玻璃主题 <span>6 套磨砂玻璃 · 强调色与背景风格</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-performance-cpu.png" alt="Awam 每核心 CPU 性能页" loading="lazy" width="1600" height="1000" data-i18n-alt="fig5a" /><figcaption data-i18n="fig5">每核心 CPU <span>逻辑处理器曲线 · 动态频率与温度</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-performance-gpu.png" alt="Awam GPU 性能页" loading="lazy" width="1600" height="1000" data-i18n-alt="fig6a" /><figcaption data-i18n="fig6">GPU 监控 <span>利用率 / 显存 / 温度 / 功耗</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-history.png" alt="Awam 历史回溯页" loading="lazy" width="1600" height="1000" data-i18n-alt="fig7a" /><figcaption data-i18n="fig7">历史回溯 <span>1 分钟–30 天 · 高负载事件 · CSV 导出</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-services.png" alt="Awam 服务管理页" loading="lazy" width="1600" height="1000" data-i18n-alt="fig8a" /><figcaption data-i18n="fig8">服务管理 <span>启停 / 启动类型 / 恢复策略 / 描述</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-startup.png" alt="Awam 启动项页" loading="lazy" width="1600" height="1000" data-i18n-alt="fig9a" /><figcaption data-i18n="fig9">启动项 <span>注册表 / 启动文件夹 / 计划任务</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-connections.png" alt="Awam 连接与端口页" loading="lazy" width="1600" height="1000" data-i18n-alt="fig10a" /><figcaption data-i18n="fig10">连接与端口 <span>TCP / UDP · 状态筛选 · 断开连接</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-favorites.png" alt="Awam 我的关注页" loading="lazy" width="1600" height="1000" data-i18n-alt="fig11a" /><figcaption data-i18n="fig11">我的关注 <span>固定关键进程 · 顶部快捷过滤</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-settings-glass.png" alt="Awam 设置页 · 霜白玻璃主题" loading="lazy" width="1600" height="1460" data-i18n-alt="fig12a" /><figcaption data-i18n="fig12">设置 · 霜白玻璃 <span>8 主题 · 7 语言 · 采样与隐私</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-plugins.png" alt="Awam 配件中心" loading="lazy" width="1600" height="1460" data-i18n-alt="fig13a" /><figcaption data-i18n="fig13">配件中心 <span>桌宠 · AI 分析 · 主题背景透明度</span></figcaption></figure>
+      <figure class="shot glass contain"><img src="assets/screenshot-tray-card.png" alt="Awam 托盘 Bento 悬停卡片" loading="lazy" width="448" height="440" data-i18n-alt="fig14a" /><figcaption data-i18n="fig14">Bento 托盘卡片 <span>CPU / 内存 / GPU / 网络 · 内存占用前 3</span></figcaption></figure>
+      <figure class="shot glass contain"><img src="assets/screenshot-pet.png" alt="Awam 透明帧动画桌宠" loading="lazy" width="300" height="340" data-i18n-alt="fig15a" /><figcaption data-i18n="fig15">透明帧动画桌宠 <span>WebP 帧动画 · 拖拽漫游 · 气泡交互</span></figcaption></figure>
+      <figure class="shot glass"><img src="assets/screenshot-update.png" alt="Awam 软件更新中心" loading="lazy" width="1600" height="1000" data-i18n-alt="fig16a" /><figcaption data-i18n="fig16">软件更新中心 <span>版本说明 · 摘要校验 · 安装器静默升级</span></figcaption></figure>
     </div>
   </section>
 
@@ -334,24 +344,24 @@
   <section id="features" class="block">
     <div class="section-head">
       <div>
-        <div class="tag">CAPABILITIES</div>
-        <h2>从看见到掌控，一整套原生桌面能力。</h2>
-        <p>先把采样和渲染底座做对，再逐版本扩展诊断与桌面体验。更完整的版本记录见 <a href="https://github.com/mrsealhh/awam/releases" target="_blank" rel="noopener">Releases</a>。</p>
+        <div class="tag" data-i18n="features.tag">CAPABILITIES</div>
+        <h2 data-i18n="features.h2">从看见到掌控，一整套原生桌面能力。</h2>
+        <p data-i18n="features.p">先把采样和渲染底座做对，再逐版本扩展诊断与桌面体验。更完整的版本记录见 <a href="https://github.com/mrsealhh/awam/releases" target="_blank" rel="noopener">Releases</a>。</p>
       </div>
     </div>
     <div class="features">
-      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></div><h3>原生轻量 · NativeAOT</h3><p>C# 15 + AwAUI 0.2.22 code-first 界面，NativeAOT 发布单文件；离线开箱即用，无账号、无遥测，设置与历史只保存在本机。</p></div>
-      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/><path d="M18 16l2 2 2-2"/></svg></div><h3>应用分组与进程管控</h3><p>按应用聚合子进程 CPU / 内存，真实 exe 图标与多列自定义；支持批量结束、优先级、效率模式、启动规则与重启资源管理器。</p></div>
-      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M3 12h4l2.5-7 5 14 2.5-7h4"/></svg></div><h3>实时性能仪表盘</h3><p>CPU 每核心、内存、磁盘、网络、GPU 全通道曲线；动态频率、温度、显存、功耗与硬件插槽规格一屏掌握。</p></div>
-      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></div><h3>30 天历史与洞察</h3><p>分块环形历史、1 分钟到 30 天多范围查询、高负载事件定位、最忙进程排行与时段 Top 进程，支持 CSV 导出。</p></div>
-      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/><circle cx="18" cy="17" r="2.5"/></svg></div><h3>服务、启动项与连接</h3><p>服务启停 / 启动类型 / 恢复策略，启动项多来源枚举与启停删除，TCP / UDP 连接列表、状态筛选与断开连接。</p></div>
-      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 13l2 2 4-4"/></svg></div><h3>文件占用与句柄分析</h3><p>Restart Manager + 用户态句柄扫描定位文件占用，支持共享打开与目录句柄、窗口拖放文件 / 文件夹，最多 512 文件 / 8 层。</p></div>
-      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></div><h3>安全更新与回滚</h3><p>仅 HTTPS，资产摘要 + Authenticode 校验，安装器静默升级与失败回滚；v0.26.x 保留旧版升级桥接。</p></div>
-      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.7L21 9.6l-4.6 4.3 1.2 6.1L12 17l-5.6 3 1.2-6.1L3 9.6l6.3-.9z"/></svg></div><h3>配件与透明桌宠</h3><p>透明帧动画桌宠（多显示器漫游、拖拽防出屏）、自定义形象导入与 AI 提示词、阈值后台分析以及主题背景透明度。</p></div>
-      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div><h3>托盘与桌面挂件</h3><p>Bento 托盘悬停卡片、托盘右键菜单、桌面常驻趋势卡与自适应窗口位置；关闭主窗口可继续驻留托盘。</p></div>
-      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18M3 12h18"/></svg></div><h3>主题、字体与可访问性</h3><p>经典浅色 / 深色 + 6 套磨砂玻璃主题、5 种背景风格、4 档字体（85%–130%）、跟随 Windows 强调色 / Mica 与减少动态效果。</p></div>
-      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/></svg></div><h3>7 种界面语言</h3><p>简体中文 / 繁體中文 / English / 日本語 / 한국어 / Deutsch / Español，界面即时切换无需重启。</p></div>
-      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M13 5l-2 14"/></svg></div><h3>本地只读 MCP</h3><p>显式 <code>--mcp</code> 启动 stdio JSON-RPC 服务，13 个只读工具覆盖进程、性能、硬件、服务、启动、连接、文件占用与历史；默认脱敏、不监听端口。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></div><h3 data-i18n="f1h">原生轻量 · NativeAOT</h3><p data-i18n="f1p">C# 15 + AwAUI 0.2.22 code-first 界面，NativeAOT 发布单文件；离线开箱即用，无账号、无遥测，设置与历史只保存在本机。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/><path d="M18 16l2 2 2-2"/></svg></div><h3 data-i18n="f2h">应用分组与进程管控</h3><p data-i18n="f2p">按应用聚合子进程 CPU / 内存，真实 exe 图标与多列自定义；支持批量结束、优先级、效率模式、启动规则与重启资源管理器。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M3 12h4l2.5-7 5 14 2.5-7h4"/></svg></div><h3 data-i18n="f3h">实时性能仪表盘</h3><p data-i18n="f3p">CPU 每核心、内存、磁盘、网络、GPU 全通道曲线；动态频率、温度、显存、功耗与硬件插槽规格一屏掌握。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></div><h3 data-i18n="f4h">30 天历史与洞察</h3><p data-i18n="f4p">分块环形历史、1 分钟到 30 天多范围查询、高负载事件定位、最忙进程排行与时段 Top 进程，支持 CSV 导出。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/><circle cx="18" cy="17" r="2.5"/></svg></div><h3 data-i18n="f5h">服务、启动项与连接</h3><p data-i18n="f5p">服务启停 / 启动类型 / 恢复策略，启动项多来源枚举与启停删除，TCP / UDP 连接列表、状态筛选与断开连接。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 13l2 2 4-4"/></svg></div><h3 data-i18n="f6h">文件占用与句柄分析</h3><p data-i18n="f6p">Restart Manager + 用户态句柄扫描定位文件占用，支持共享打开与目录句柄、窗口拖放文件 / 文件夹，最多 512 文件 / 8 层。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg></div><h3 data-i18n="f7h">安全更新与回滚</h3><p data-i18n="f7p">仅 HTTPS，资产摘要 + Authenticode 校验，安装器静默升级与失败回滚；v0.26.x 保留旧版升级桥接。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.7L21 9.6l-4.6 4.3 1.2 6.1L12 17l-5.6 3 1.2-6.1L3 9.6l6.3-.9z"/></svg></div><h3 data-i18n="f8h">配件与透明桌宠</h3><p data-i18n="f8p">透明帧动画桌宠（多显示器漫游、拖拽防出屏）、自定义形象导入与 AI 提示词、阈值后台分析以及主题背景透明度。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div><h3 data-i18n="f9h">托盘与桌面挂件</h3><p data-i18n="f9p">Bento 托盘悬停卡片、托盘右键菜单、桌面常驻趋势卡与自适应窗口位置；关闭主窗口可继续驻留托盘。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18M3 12h18"/></svg></div><h3 data-i18n="f10h">主题、字体与可访问性</h3><p data-i18n="f10p">经典浅色 / 深色 + 6 套磨砂玻璃主题、5 种背景风格、4 档字体（85%–130%）、跟随 Windows 强调色 / Mica 与减少动态效果。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h5"/></svg></div><h3 data-i18n="f11h">7 种界面语言</h3><p data-i18n="f11p">简体中文 / 繁體中文 / English / 日本語 / 한국어 / Deutsch / Español，界面即时切换无需重启。</p></div>
+      <div class="feature glass"><div class="ico"><svg viewBox="0 0 24 24"><path d="M8 9l-4 3 4 3M16 9l4 3-4 3M13 5l-2 14"/></svg></div><h3 data-i18n="f12h">本地只读 MCP</h3><p data-i18n="f12p">显式 <code>--mcp</code> 启动 stdio JSON-RPC 服务，13 个只读工具覆盖进程、性能、硬件、服务、启动、连接、文件占用与历史；默认脱敏、不监听端口。</p></div>
     </div>
   </section>
 
@@ -359,33 +369,33 @@
   <section id="download" class="block">
     <div class="section-head">
       <div>
-        <div class="tag">DOWNLOAD · v0.26.2</div>
-        <h2>下载安装版，或从源码构建。</h2>
-        <p>v0.26.x 以 Windows 安装器为主；构建未做代码签名，首次运行 SmartScreen 可能提示，请用发布说明中的 SHA-256 或下方校验值核对。</p>
+        <div class="tag" data-i18n="dl.tag">DOWNLOAD · v0.26.2</div>
+        <h2 data-i18n="dl.h2">下载安装版，或从源码构建。</h2>
+        <p data-i18n="dl.p">v0.26.x 以 Windows 安装器为主；构建未做代码签名，首次运行 SmartScreen 可能提示，请用发布说明中的 SHA-256 或下方校验值核对。</p>
       </div>
-      <a class="btn small" href="https://github.com/mrsealhh/awam/releases" target="_blank" rel="noopener">GitHub Releases 全部版本</a>
+      <a class="btn small" href="https://github.com/mrsealhh/awam/releases" target="_blank" rel="noopener" data-i18n="dl.btnReleases">GitHub Releases</a>
     </div>
     <div class="download-grid">
       <div class="dl-card main glass">
-        <div class="tag">推荐</div>
-        <h3>安装版 · Awam-Setup.exe</h3>
-        <p>当前用户安装到 <code>%LocalAppData%\Programs\Awam</code>，创建开始菜单快捷方式与可选桌面图标，附带卸载项；应用内更新同样使用该安装包静默升级。</p>
-        <div class="dl-meta"><span><b>v0.26.2</b> · Windows 10 22H2+ / 11 x64 · 约 10.4 MB</span><span class="checksum">SHA-256 56B38FF75ABBACC9D645CE65138C3E23A3F996BB7B1CC9860A172E2488E9737C</span></div>
-        <a class="btn primary" href="https://github.com/mrsealhh/awam/releases/latest/download/Awam-Setup.exe">下载 Awam-Setup.exe</a>
+        <div class="tag" data-i18n="dl1.tag">推荐</div>
+        <h3 data-i18n="dl1.h3">安装版 · Awam-Setup.exe</h3>
+        <p data-i18n="dl1.p">当前用户安装到 <code>%LocalAppData%\Programs\Awam</code>，创建开始菜单快捷方式与可选桌面图标，附带卸载项；应用内更新同样使用该安装包静默升级。</p>
+        <div class="dl-meta"><span data-i18n="dl1.meta"><b>v0.26.2</b> · Windows 10 22H2+ / 11 x64 · 约 10.4 MB</span><span class="checksum">SHA-256 56B38FF75ABBACC9D645CE65138C3E23A3F996BB7B1CC9860A172E2488E9737C</span></div>
+        <a class="btn primary" href="https://github.com/mrsealhh/awam/releases/latest/download/Awam-Setup.exe" data-i18n="dl1.btn">下载 Awam-Setup.exe</a>
       </div>
       <div class="dl-card glass">
-        <h3>便携过渡版 · Awam.exe</h3>
-        <p>NativeAOT 单文件，不写注册表、不需要管理员权限；v0.26.x 仍附带该资产用于 v0.25.2 自动更新桥接，新用户请优先选择安装版。</p>
-        <div class="dl-meta"><span><b>v0.26.2</b> · 约 18.6 MiB · 19,474,432 bytes</span><span class="checksum">SHA-256 1B001A34ADCCA51CD9B9CFB7345155BD5B09F9CB35C37B9C2FAADED31CCBCCEB</span></div>
-        <a class="btn" href="https://github.com/mrsealhh/awam/releases/latest/download/Awam.exe">下载 Awam.exe（过渡）</a>
+        <h3 data-i18n="dl2.h3">便携过渡版 · Awam.exe</h3>
+        <p data-i18n="dl2.p">NativeAOT 单文件，不写注册表、不需要管理员权限；v0.26.x 仍附带该资产用于 v0.25.2 自动更新桥接，新用户请优先选择安装版。</p>
+        <div class="dl-meta"><span data-i18n="dl2.meta"><b>v0.26.2</b> · 约 18.6 MiB · 19,474,432 bytes</span><span class="checksum">SHA-256 1B001A34ADCCA51CD9B9CFB7345155BD5B09F9CB35C37B9C2FAADED31CCBCCEB</span></div>
+        <a class="btn" href="https://github.com/mrsealhh/awam/releases/latest/download/Awam.exe" data-i18n="dl2.btn">下载 Awam.exe（过渡）</a>
       </div>
       <div class="dl-card glass">
-        <h3>源码、校验与跨平台</h3>
-        <p>仓库源码、Issue 反馈、全部历史版本与发布说明均托管在 GitHub；Linux x64、macOS x64 与 Windows ARM64 构建由 CI <code>platforms</code> 工作流产出。</p>
-        <div class="dl-meta"><span>当前版本：<b>v0.26.2</b> · 许可证：<b>MITNC-1.0</b></span><span>文档：<a href="https://github.com/mrsealhh/awam/blob/main/README.md" target="_blank" rel="noopener">README</a> · <a href="https://github.com/mrsealhh/awam/blob/main/docs/PLATFORM_MATRIX.md" target="_blank" rel="noopener">平台矩阵</a></span></div>
-        <a class="btn" href="https://github.com/mrsealhh/awam" target="_blank" rel="noopener">GitHub 仓库</a>
-        <a class="btn" href="https://github.com/mrsealhh/awam/releases" target="_blank" rel="noopener">所有 Releases</a>
-        <a class="btn" href="https://github.com/mrsealhh/awam/releases/tag/v0.26.2" target="_blank" rel="noopener">v0.26.2 发布说明</a>
+        <h3 data-i18n="dl3.h3">源码、校验与跨平台</h3>
+        <p data-i18n="dl3.p">仓库源码、Issue 反馈与当前版本发布说明均托管在 GitHub，GitHub Releases 仅保留最新版本；Linux x64、macOS x64 与 Windows ARM64 构建由 CI <code>platforms</code> 工作流产出。</p>
+        <div class="dl-meta"><span data-i18n="dl3.meta"><span>当前版本：<b>v0.26.2</b> · 许可证：<b>MITNC-1.0</b></span><span>文档：<a href="https://github.com/mrsealhh/awam/blob/main/README.md" target="_blank" rel="noopener">README</a> · <a href="https://github.com/mrsealhh/awam/blob/main/docs/PLATFORM_MATRIX.md" target="_blank" rel="noopener">平台矩阵</a></span></span></div>
+        <a class="btn" href="https://github.com/mrsealhh/awam" target="_blank" rel="noopener" data-i18n="dl3.btn1">GitHub 仓库</a>
+        <a class="btn" href="https://github.com/mrsealhh/awam/releases" target="_blank" rel="noopener" data-i18n="dl3.btn2">GitHub Releases</a>
+        <a class="btn" href="https://github.com/mrsealhh/awam/releases/tag/v0.26.2" target="_blank" rel="noopener" data-i18n="dl3.btn3">v0.26.2 发布说明</a>
       </div>
     </div>
   </section>
@@ -394,34 +404,471 @@
   <section id="faq" class="block">
     <div class="section-head">
       <div>
-        <div class="tag">GUIDE</div>
-        <h2>安装、更新与校验</h2>
+        <div class="tag" data-i18n="faq.tag">GUIDE</div>
+        <h2 data-i18n="faq.h2">安装、更新与校验</h2>
       </div>
     </div>
     <div class="faq">
-      <details class="faq-item" open><summary>自动更新是怎么工作的？会不会自动安装？</summary><p>应用启动后静默查询 GitHub Releases 最新稳定版；发现新版本时只显示可关闭的提示，<b>不会在后台擅自下载并安装</b>。需要你在「软件更新」里点击下载，校验通过后再由你确认应用。可在设置中关闭启动自动检查；跳过某个版本只抑制该版本的启动提示，仍可手动检查。</p></details>
-      <details class="faq-item"><summary>更新包如何校验？手动怎么核对？</summary><p>应用会重新计算整个更新包的 SHA-256，与发布值不一致时立即删除并拒绝；同时检查 Authenticode 签名：有效签名直接应用，无效或不受信任的签名拒绝应用，未签名包需要二次确认。手动核对可运行 <code>Get-FileHash .\Awam-Setup.exe -Algorithm SHA256</code>，与发布说明中的值比较。</p></details>
-      <details class="faq-item"><summary>为什么 v0.26.2 还附带 Awam.exe？</summary><p>v0.25.2 的更新逻辑只识别 <code>Awam.exe</code>。为了让旧版用户能够继续发现并升级，v0.26.x 的 Release 临时附带同版本过渡资产；v0.26.0 起会优先选择并静默运行 <code>Awam-Setup.exe</code>。旧版用户完成升级后，后续版本将只发布安装器。</p></details>
-      <details class="faq-item"><summary>更新或启动失败怎么办？</summary><p>安装前会先备份旧版可执行文件；若安装器返回错误，或新版本启动后提前异常退出，更新助手会恢复备份并重新启动旧版本。若安装目录受保护且当前账户无写权限，也会保留旧版，此时请重新运行最新 <code>Awam-Setup.exe</code>。</p></details>
-      <details class="faq-item"><summary>为什么第一次运行会出现 SmartScreen 或杀毒提示？</summary><p>当前发布包未做 Authenticode 代码签名，新的未签名可执行文件在 Windows 上可能触发 SmartScreen 或杀毒软件拦截。请只从 <a href="https://github.com/mrsealhh/awam/releases" target="_blank" rel="noopener">GitHub Releases</a> 下载，并用 SHA-256 核对文件完整性。</p></details>
-      <details class="faq-item"><summary>设置、历史和日志保存在哪里？</summary><p>偏好设置保存在 <code>%LOCALAPPDATA%\Awam\preferences.txt</code>，历史数据在 <code>%LOCALAPPDATA%\Awam\history</code>，更新缓存位于 <code>%LOCALAPPDATA%\Awam\updates</code>，日志位于 <code>%LOCALAPPDATA%\Awam\logs\</code>。设置 → 采样与性能 → 日志与诊断可复制日志路径、打开日志目录或导出诊断信息；<code>--no-history</code> 可关闭本地历史写入。</p></details>
-      <details class="faq-item"><summary>桌宠与 AI 分析会不会上传数据？插件默认开启吗？</summary><p>配件模式、看板娘桌宠与主题背景透明度<b>默认关闭</b>，需要手动开启；启用后会提示可能带来少量性能与内存开销，可随时关闭。只有在你配置 AI 接口并触发分析时，才会把当前性能指标摘要与占用最高的 Top 8 进程发送到你设置的接口；API Key 在 Windows 下用系统 DPAPI 加密保存在本机 <code>preferences.txt</code>。除此之外没有账号、遥测或云端同步。</p></details>
-      <details class="faq-item"><summary>本地只读 MCP 如何开启？会监听端口吗？</summary><p>仅在显式使用 <code>Awam.exe --mcp</code> 启动时，才会在 stdio 上提供 JSON-RPC 只读服务，共 13 个只读工具；默认界面启动不会开启，也<b>不监听任何网络端口</b>，不提供修改操作。路径、账户、命令行参数与远端地址默认脱敏，只有显式传入 <code>includeSensitive: true</code> 才返回原始值；文件占用查询合并 Restart Manager 与用户态句柄扫描。</p></details>
+      <details class="faq-item" open><summary data-i18n="q1">自动更新是怎么工作的？会不会自动安装？</summary><p data-i18n="a1">应用启动后静默查询 GitHub Releases 最新稳定版；发现新版本时只显示可关闭的提示，<b>不会在后台擅自下载并安装</b>。需要你在「软件更新」里点击下载，校验通过后再由你确认应用。可在设置中关闭启动自动检查；跳过某个版本只抑制该版本的启动提示，仍可手动检查。</p></details>
+      <details class="faq-item"><summary data-i18n="q2">更新包如何校验？手动怎么核对？</summary><p data-i18n="a2">应用会重新计算整个更新包的 SHA-256，与发布值不一致时立即删除并拒绝；同时检查 Authenticode 签名：有效签名直接应用，无效或不受信任的签名拒绝应用，未签名包需要二次确认。手动核对可运行 <code>Get-FileHash .\Awam-Setup.exe -Algorithm SHA256</code>，与发布说明中的值比较。</p></details>
+      <details class="faq-item"><summary data-i18n="q3">为什么 v0.26.2 还附带 Awam.exe？</summary><p data-i18n="a3">v0.25.2 的更新逻辑只识别 <code>Awam.exe</code>。为了让旧版用户能够继续发现并升级，v0.26.x 的 Release 临时附带同版本过渡资产；v0.26.0 起会优先选择并静默运行 <code>Awam-Setup.exe</code>。旧版用户完成升级后，后续版本将只发布安装器。</p></details>
+      <details class="faq-item"><summary data-i18n="q4">更新或启动失败怎么办？</summary><p data-i18n="a4">安装前会先备份旧版可执行文件；若安装器返回错误，或新版本启动后提前异常退出，更新助手会恢复备份并重新启动旧版本。若安装目录受保护且当前账户无写权限，也会保留旧版，此时请重新运行最新 <code>Awam-Setup.exe</code>。</p></details>
+      <details class="faq-item"><summary data-i18n="q5">为什么第一次运行会出现 SmartScreen 或杀毒提示？</summary><p data-i18n="a5">当前发布包未做 Authenticode 代码签名，新的未签名可执行文件在 Windows 上可能触发 SmartScreen 或杀毒软件拦截。请只从 <a href="https://github.com/mrsealhh/awam/releases" target="_blank" rel="noopener">GitHub Releases</a> 下载，并用 SHA-256 核对文件完整性。</p></details>
+      <details class="faq-item"><summary data-i18n="q6">设置、历史和日志保存在哪里？</summary><p data-i18n="a6">偏好设置保存在 <code>%LOCALAPPDATA%\Awam\preferences.txt</code>，历史数据在 <code>%LOCALAPPDATA%\Awam\history</code>，更新缓存位于 <code>%LOCALAPPDATA%\Awam\updates</code>，日志位于 <code>%LOCALAPPDATA%\Awam\logs\</code>。设置 → 采样与性能 → 日志与诊断可复制日志路径、打开日志目录或导出诊断信息；<code>--no-history</code> 可关闭本地历史写入。</p></details>
+      <details class="faq-item"><summary data-i18n="q7">桌宠与 AI 分析会不会上传数据？插件默认开启吗？</summary><p data-i18n="a7">配件模式、看板娘桌宠与主题背景透明度<b>默认关闭</b>，需要手动开启；启用后会提示可能带来少量性能与内存开销，可随时关闭。只有在你配置 AI 接口并触发分析时，才会把当前性能指标摘要与占用最高的 Top 8 进程发送到你设置的接口；API Key 在 Windows 下用系统 DPAPI 加密保存在本机 <code>preferences.txt</code>。除此之外没有账号、遥测或云端同步。</p></details>
+      <details class="faq-item"><summary data-i18n="q8">本地只读 MCP 如何开启？会监听端口吗？</summary><p data-i18n="a8">仅在显式使用 <code>Awam.exe --mcp</code> 启动时，才会在 stdio 上提供 JSON-RPC 只读服务，共 13 个只读工具；默认界面启动不会开启，也<b>不监听任何网络端口</b>，不提供修改操作。路径、账户、命令行参数与远端地址默认脱敏，只有显式传入 <code>includeSensitive: true</code> 才返回原始值；文件占用查询合并 Restart Manager 与用户态句柄扫描。</p></details>
     </div>
   </section>
 </main>
 
 <footer>
   <div class="wrap footer-inner">
-    <div>Awam · Pulse through your system · MITNC-1.0 · 独立的 C# / AwAUI 实现</div>
+    <div data-i18n="footer.copy">Awam · Pulse through your system · MITNC-1.0 · 独立的 C# / AwAUI 实现</div>
     <div class="footer-links">
       <a href="https://github.com/mrsealhh/awam" target="_blank" rel="noopener">GitHub</a>
       <a href="https://github.com/mrsealhh/awam/releases" target="_blank" rel="noopener">Releases</a>
       <a href="https://github.com/mrsealhh/awam/blob/main/README.md" target="_blank" rel="noopener">README</a>
       <a href="https://github.com/mrsealhh/awam/blob/main/LICENSE" target="_blank" rel="noopener">License</a>
-      <a href="https://github.com/mrsealhh/awam/issues" target="_blank" rel="noopener">反馈</a>
+      <a href="https://github.com/mrsealhh/awam/issues" target="_blank" rel="noopener" data-i18n="footer.feedback">反馈</a>
     </div>
   </div>
 </footer>
+
+<script>
+(function () {
+  'use strict';
+
+  var STORAGE_KEY = 'awam-lang';
+
+  var META = {
+    zh: {
+      title: 'Awam — Pulse through your system · 原生任务管理器',
+      desc: 'Awam 是用 C# 15、.NET 10 与 AwAUI 0.2.22 打造的原生任务管理器：应用分组进程管理、CPU / 内存 / GPU / 磁盘 / 网络实时监控、30 天历史与高负载事件、服务 / 启动项 / 连接 / 文件占用诊断、8 套主题与 7 种界面语言、托盘 Bento 卡片与桌宠配件，以及 SHA-256 / Authenticode 校验的安装器自动更新。',
+      ogTitle: 'Awam — Pulse through your system',
+      ogDesc: '原生跨平台任务管理器 · 实时性能与历史 · 系统诊断 · 安全自动更新 · 开源可见'
+    },
+    en: {
+      title: 'Awam — Pulse through your system · Native Task Manager',
+      desc: 'Awam is a native task manager built with C# 15, .NET 10 and AwAUI 0.2.22: grouped app process management, real-time CPU / memory / GPU / disk / network monitoring, 30-day local history and high-load events, services / startup / connections / file-lock diagnostics, 8 themes and 7 UI languages, tray Bento cards and desktop pet add-ons, plus installer auto-update with SHA-256 / Authenticode verification.',
+      ogTitle: 'Awam — Pulse through your system',
+      ogDesc: 'Native cross-platform task manager · Real-time performance and history · System diagnostics · Secure auto-update · Open and transparent'
+    }
+  };
+
+  var I18N = {
+    zh: {
+      'nav.aria': '页面导航',
+      'nav.pulse': '进程与诊断',
+      'nav.update': '自动更新',
+      'nav.gallery': '界面',
+      'nav.features': '能力',
+      'nav.download': '下载',
+      'nav.faq': '常见问题',
+
+      'hero.eyebrow': '<i></i> AWAM v0.26.2 · PULSE · PROCESS / PERFORMANCE / HISTORY / PLUGINS / TRAY',
+      'hero.title': '让系统，<br />沿着脉搏运转。',
+      'hero.lead': 'Awam 是用 <b>C# 15、.NET 10 与 AwAUI 0.2.22</b> 打造的原生任务管理器。应用分组与可配置进程表、CPU 每核心 / 内存 / GPU / 磁盘 / 网络实时监控、30 天本地历史与高负载事件、服务 / 启动项 / 连接 / 文件占用诊断、8 套主题与 7 种界面语言，以及托盘 Bento 卡片、透明帧动画桌宠和 AI 阈值分析配件；静置时自动进入低功耗采样，NativeAOT 单文件离线可用。',
+      'hero.btnSetup': '下载安装版 · v0.26.2',
+      'hero.btnSource': '源码仓库',
+      'hero.btnReleases': 'GitHub Releases',
+      'hero.meta1': '<b>Windows 10 22H2+ / 11 x64</b>',
+      'hero.meta2': 'NativeAOT · 安装包约 10.4 MB',
+      'hero.meta3': 'MITNC-1.0 源码可见 · 无账号 · 无遥测',
+      'hero.meta4': '启动自动检查更新，可关闭',
+      'hero.imgAlt': 'Awam 深色进程页：应用分组、性能趋势卡与本机硬件侧栏',
+      'hero.chip': '实时监控已开启<small>1 秒采样 · 失焦自动 5 秒低功耗</small>',
+
+      'stat1.span': 'Pulse · 低功耗静置',
+      'stat1.small': '失焦进入 5 秒低功耗采样 / 视图缓冲复用 / 泄漏追踪样本 24→16 字节 / 进程元数据缓存上限 512',
+      'stat2.span': '安全更新',
+      'stat2.small': '仅 HTTPS · 资产摘要校验 · Authenticode 签名检查 · 静默安装与失败回滚',
+      'stat3.span': '自动化测试',
+      'stat3.small': '核心采样 / 历史解析 / 更新完整性 / 无头 UI 回归 / 性能分配门禁全部通过',
+      'stat4.span': '无头截图零诊断',
+      'stat4.small': '深浅主题、6 套玻璃主题、多语言、右键菜单与托盘卡片，warnings=0 errors=0',
+
+      'pulse.tag': 'NEW · v0.26.2 Pulse：低功耗静置 / 缓冲复用 / 样本压缩 / 有界缓存',
+      'pulse.h2': '像专业监控台一样观察，把系统诊断接进来。',
+      'pulse.p': '从应用分组到逐进程诊断，从每核心 CPU 到 GPU 温度与功率，从 30 天历史到文件占用分析——Awam 把任务管理器做成一张清晰、顺滑、可长时间驻留的实时仪表盘。',
+      'btn.releaseNotes': '查看 v0.26.2 发布说明',
+      'pulse.s1h': '应用分组与可配置进程表',
+      'pulse.s1p': '按应用聚合子进程并合并统计专用工作集 / 提交内存；列顺序、宽度与显隐持久化，支持关注收藏、多选批量结束 / 优先级 / 效率模式 / 复制所选、启动规则与重启资源管理器；真实 exe 图标与疑似内存泄漏提示。',
+      'pulse.s2h': '每核心性能与本机硬件面板',
+      'pulse.s2p': 'CPU 总览与每逻辑处理器曲线、动态频率和温度；内存、物理磁盘与网络双曲线；GPU 利用率 / 显存 / 温度（WDDM D3DKMT）与 NVIDIA 功率（NVML + PCI 匹配）；完整显示内存插槽频率、SSD / HDD 与 NVMe / ATA 健康度。',
+      'pulse.s3h': '30 天历史与高负载事件',
+      'pulse.s3p': '从 1 分钟到 30 天分块环形历史，支持 CPU / 内存 / 磁盘 / 网络 / GPU 切换、最忙进程 Top 5、时段 Top 进程与高负载事件跳转；采样按需读盘聚合，并支持 CSV 导出。',
+      'pulse.s4h': '系统诊断与桌面配件',
+      'pulse.s4p': '服务、启动项、连接、文件占用一应俱全；Restart Manager 加用户态句柄扫描定位占用与共享打开；托盘 Bento 卡片、桌面常驻挂件、透明帧动画桌宠与 AI 阈值后台分析可按需开启。',
+      'pulse.callout': '<b>质量：</b><b>502 / 502</b> 自动化测试通过；<b>50 张</b>无头视觉回归截图 <code>warnings=0 errors=0</code>；性能分配门禁 PASSED；GitHub Actions 覆盖 Windows x64 / ARM64、Linux x64 与 macOS x64。<br/><span style="opacity:.78">诚实备注：Windows 功能最完整；Linux 直接读取 /proc（不包含 GPU 与温度，服务 / 启动项 / 连接 / 文件页为只读提示）；macOS 公开分发仍需 Developer ID 签名与公证。当前安装包未做代码签名，首次运行 SmartScreen 可能提示，请核对 SHA-256。</span>',
+      'pulse.img1Alt': 'Awam 极光玻璃主题进程页',
+      'pulse.img2Alt': 'Awam 进程右键菜单与进程详情',
+      'pulse.capL': '应用分组 · 右键快捷操作 · 进程详情 · 极光玻璃主题',
+
+      'update.tag': 'v0.26.0+ · 安装器自动更新',
+      'update.h2': '发现新版本，到静默升级只差一次点击。',
+      'update.p': '应用启动后静默查询 GitHub Releases 最新稳定版；也可随时在「设置 → 检查更新」手动检查。v0.26.0 起优先下载并静默运行 <code>Awam-Setup.exe</code>。',
+      'update.s1h': '检查 GitHub Releases',
+      'update.s1p': '只读取最新稳定版；自动检查不打断当前工作，可在设置中关闭，不会在后台擅自安装。',
+      'update.s2h': 'HTTPS 下载 + 实时进度',
+      'update.s2p': '只接受 GitHub HTTPS 资产地址，显示百分比与已下载字节数，可取消或后台继续；优先选择 <code>Awam-Setup.exe</code>，并为旧版保留 <code>Awam.exe</code> 过渡资产回退。',
+      'update.s3h': 'SHA-256 与 Authenticode 双校验',
+      'update.s3p': '优先使用 GitHub Release 资产摘要，缺失时读取发布清单；签名有效直接应用，无效或不受信任拒绝，未签名包需二次确认；SHA-256 不一致立即删除更新包。',
+      'update.s4h': '静默安装与失败回滚',
+      'update.s4p': '先备份旧版可执行文件，再以 <code>/VERYSILENT</code> 安装到当前用户目录；安装失败或新版本提前退出时恢复备份，并重新启动旧版本。',
+      'update.callout': '<b>适用范围：</b>默认当前用户安装版与便携版可应用内更新；安装到受保护目录且无写权限时会保留旧版，请重新运行最新安装包。v0.26.2 继续附带一次性过渡资产 <code>Awam.exe</code>，让 v0.25.2 用户能够发现并升级；后续版本将只发布 <code>Awam-Setup.exe</code>。通过 <code>dotnet run</code> 启动的开发构建只提示不替换。',
+      'update.imgAlt': 'Awam 软件更新对话框：v0.26.2 版本说明、下载更新与自动更新开关',
+      'update.capL': '软件更新中心 · 版本说明 / 摘要 / 下载与安装',
+      'update.capR': '设置 → 检查更新',
+
+      'gallery.tag': 'SCREENS',
+      'gallery.h2': '为长时间盯盘而设计。',
+      'gallery.p': '经典浅色 / 经典深色与 6 套磨砂玻璃主题、5 种背景风格、4 档界面字体；所有截图均由真实的 Awam 界面通过无头软件渲染生成。',
+      'fig1': '进程页 · 浅色 <span>应用分组 · 列宽自适应 · 本机硬件侧栏</span>',
+      'fig1a': 'Awam 浅色进程页',
+      'fig2': '进程页 · 深色 <span>实时趋势卡 · 疑似内存泄漏提示</span>',
+      'fig2a': 'Awam 深色进程页',
+      'fig3': '进程右键菜单 <span>结束 / 效率模式 / 启动规则 / 窗口操作</span>',
+      'fig3a': 'Awam 进程右键菜单',
+      'fig4': '极光玻璃主题 <span>6 套磨砂玻璃 · 强调色与背景风格</span>',
+      'fig4a': 'Awam 极光玻璃主题',
+      'fig5': '每核心 CPU <span>逻辑处理器曲线 · 动态频率与温度</span>',
+      'fig5a': 'Awam 每核心 CPU 性能页',
+      'fig6': 'GPU 监控 <span>利用率 / 显存 / 温度 / 功耗</span>',
+      'fig6a': 'Awam GPU 性能页',
+      'fig7': '历史回溯 <span>1 分钟–30 天 · 高负载事件 · CSV 导出</span>',
+      'fig7a': 'Awam 历史回溯页',
+      'fig8': '服务管理 <span>启停 / 启动类型 / 恢复策略 / 描述</span>',
+      'fig8a': 'Awam 服务管理页',
+      'fig9': '启动项 <span>注册表 / 启动文件夹 / 计划任务</span>',
+      'fig9a': 'Awam 启动项页',
+      'fig10': '连接与端口 <span>TCP / UDP · 状态筛选 · 断开连接</span>',
+      'fig10a': 'Awam 连接与端口页',
+      'fig11': '我的关注 <span>固定关键进程 · 顶部快捷过滤</span>',
+      'fig11a': 'Awam 我的关注页',
+      'fig12': '设置 · 霜白玻璃 <span>8 主题 · 7 语言 · 采样与隐私</span>',
+      'fig12a': 'Awam 设置页 · 霜白玻璃主题',
+      'fig13': '配件中心 <span>桌宠 · AI 分析 · 主题背景透明度</span>',
+      'fig13a': 'Awam 配件中心',
+      'fig14': 'Bento 托盘卡片 <span>CPU / 内存 / GPU / 网络 · 内存占用前 3</span>',
+      'fig14a': 'Awam 托盘 Bento 悬停卡片',
+      'fig15': '透明帧动画桌宠 <span>WebP 帧动画 · 拖拽漫游 · 气泡交互</span>',
+      'fig15a': 'Awam 透明帧动画桌宠',
+      'fig16': '软件更新中心 <span>版本说明 · 摘要校验 · 安装器静默升级</span>',
+      'fig16a': 'Awam 软件更新中心',
+
+      'features.tag': 'CAPABILITIES',
+      'features.h2': '从看见到掌控，一整套原生桌面能力。',
+      'features.p': '先把采样和渲染底座做对，再逐版本扩展诊断与桌面体验。更完整的版本记录见 <a href="https://github.com/mrsealhh/awam/releases" target="_blank" rel="noopener">Releases</a>。',
+      'f1h': '原生轻量 · NativeAOT',
+      'f1p': 'C# 15 + AwAUI 0.2.22 code-first 界面，NativeAOT 发布单文件；离线开箱即用，无账号、无遥测，设置与历史只保存在本机。',
+      'f2h': '应用分组与进程管控',
+      'f2p': '按应用聚合子进程 CPU / 内存，真实 exe 图标与多列自定义；支持批量结束、优先级、效率模式、启动规则与重启资源管理器。',
+      'f3h': '实时性能仪表盘',
+      'f3p': 'CPU 每核心、内存、磁盘、网络、GPU 全通道曲线；动态频率、温度、显存、功耗与硬件插槽规格一屏掌握。',
+      'f4h': '30 天历史与洞察',
+      'f4p': '分块环形历史、1 分钟到 30 天多范围查询、高负载事件定位、最忙进程排行与时段 Top 进程，支持 CSV 导出。',
+      'f5h': '服务、启动项与连接',
+      'f5p': '服务启停 / 启动类型 / 恢复策略，启动项多来源枚举与启停删除，TCP / UDP 连接列表、状态筛选与断开连接。',
+      'f6h': '文件占用与句柄分析',
+      'f6p': 'Restart Manager + 用户态句柄扫描定位文件占用，支持共享打开与目录句柄、窗口拖放文件 / 文件夹，最多 512 文件 / 8 层。',
+      'f7h': '安全更新与回滚',
+      'f7p': '仅 HTTPS，资产摘要 + Authenticode 校验，安装器静默升级与失败回滚；v0.26.x 保留旧版升级桥接。',
+      'f8h': '配件与透明桌宠',
+      'f8p': '透明帧动画桌宠（多显示器漫游、拖拽防出屏）、自定义形象导入与 AI 提示词、阈值后台分析以及主题背景透明度。',
+      'f9h': '托盘与桌面挂件',
+      'f9p': 'Bento 托盘悬停卡片、托盘右键菜单、桌面常驻趋势卡与自适应窗口位置；关闭主窗口可继续驻留托盘。',
+      'f10h': '主题、字体与可访问性',
+      'f10p': '经典浅色 / 深色 + 6 套磨砂玻璃主题、5 种背景风格、4 档字体（85%–130%）、跟随 Windows 强调色 / Mica 与减少动态效果。',
+      'f11h': '7 种界面语言',
+      'f11p': '简体中文 / 繁體中文 / English / 日本語 / 한국어 / Deutsch / Español，界面即时切换无需重启。',
+      'f12h': '本地只读 MCP',
+      'f12p': '显式 <code>--mcp</code> 启动 stdio JSON-RPC 服务，13 个只读工具覆盖进程、性能、硬件、服务、启动、连接、文件占用与历史；默认脱敏、不监听端口。',
+
+      'dl.tag': 'DOWNLOAD · v0.26.2',
+      'dl.h2': '下载安装版，或从源码构建。',
+      'dl.p': 'v0.26.x 以 Windows 安装器为主；构建未做代码签名，首次运行 SmartScreen 可能提示，请用发布说明中的 SHA-256 或下方校验值核对。',
+      'dl.btnReleases': 'GitHub Releases',
+      'dl1.tag': '推荐',
+      'dl1.h3': '安装版 · Awam-Setup.exe',
+      'dl1.p': '当前用户安装到 <code>%LocalAppData%\\Programs\\Awam</code>，创建开始菜单快捷方式与可选桌面图标，附带卸载项；应用内更新同样使用该安装包静默升级。',
+      'dl1.meta': '<b>v0.26.2</b> · Windows 10 22H2+ / 11 x64 · 约 10.4 MB',
+      'dl1.btn': '下载 Awam-Setup.exe',
+      'dl2.h3': '便携过渡版 · Awam.exe',
+      'dl2.p': 'NativeAOT 单文件，不写注册表、不需要管理员权限；v0.26.x 仍附带该资产用于 v0.25.2 自动更新桥接，新用户请优先选择安装版。',
+      'dl2.meta': '<b>v0.26.2</b> · 约 18.6 MiB · 19,474,432 bytes',
+      'dl2.btn': '下载 Awam.exe（过渡）',
+      'dl3.h3': '源码、校验与跨平台',
+      'dl3.p': '仓库源码、Issue 反馈与当前版本发布说明均托管在 GitHub，GitHub Releases 仅保留最新版本；Linux x64、macOS x64 与 Windows ARM64 构建由 CI <code>platforms</code> 工作流产出。',
+      'dl3.meta': '<span>当前版本：<b>v0.26.2</b> · 许可证：<b>MITNC-1.0</b></span><span>文档：<a href="https://github.com/mrsealhh/awam/blob/main/README.md" target="_blank" rel="noopener">README</a> · <a href="https://github.com/mrsealhh/awam/blob/main/docs/PLATFORM_MATRIX.md" target="_blank" rel="noopener">平台矩阵</a></span>',
+      'dl3.btn1': 'GitHub 仓库',
+      'dl3.btn2': 'GitHub Releases',
+      'dl3.btn3': 'v0.26.2 发布说明',
+
+      'faq.tag': 'GUIDE',
+      'faq.h2': '安装、更新与校验',
+      'q1': '自动更新是怎么工作的？会不会自动安装？',
+      'a1': '应用启动后静默查询 GitHub Releases 最新稳定版；发现新版本时只显示可关闭的提示，<b>不会在后台擅自下载并安装</b>。需要你在「软件更新」里点击下载，校验通过后再由你确认应用。可在设置中关闭启动自动检查；跳过某个版本只抑制该版本的启动提示，仍可手动检查。',
+      'q2': '更新包如何校验？手动怎么核对？',
+      'a2': '应用会重新计算整个更新包的 SHA-256，与发布值不一致时立即删除并拒绝；同时检查 Authenticode 签名：有效签名直接应用，无效或不受信任的签名拒绝应用，未签名包需要二次确认。手动核对可运行 <code>Get-FileHash .\\Awam-Setup.exe -Algorithm SHA256</code>，与发布说明中的值比较。',
+      'q3': '为什么 v0.26.2 还附带 Awam.exe？',
+      'a3': 'v0.25.2 的更新逻辑只识别 <code>Awam.exe</code>。为了让旧版用户能够继续发现并升级，v0.26.x 的 Release 临时附带同版本过渡资产；v0.26.0 起会优先选择并静默运行 <code>Awam-Setup.exe</code>。旧版用户完成升级后，后续版本将只发布安装器。',
+      'q4': '更新或启动失败怎么办？',
+      'a4': '安装前会先备份旧版可执行文件；若安装器返回错误，或新版本启动后提前异常退出，更新助手会恢复备份并重新启动旧版本。若安装目录受保护且当前账户无写权限，也会保留旧版，此时请重新运行最新 <code>Awam-Setup.exe</code>。',
+      'q5': '为什么第一次运行会出现 SmartScreen 或杀毒提示？',
+      'a5': '当前发布包未做 Authenticode 代码签名，新的未签名可执行文件在 Windows 上可能触发 SmartScreen 或杀毒软件拦截。请只从 <a href="https://github.com/mrsealhh/awam/releases" target="_blank" rel="noopener">GitHub Releases</a> 下载，并用 SHA-256 核对文件完整性。',
+      'q6': '设置、历史和日志保存在哪里？',
+      'a6': '偏好设置保存在 <code>%LOCALAPPDATA%\\Awam\\preferences.txt</code>，历史数据在 <code>%LOCALAPPDATA%\\Awam\\history</code>，更新缓存位于 <code>%LOCALAPPDATA%\\Awam\\updates</code>，日志位于 <code>%LOCALAPPDATA%\\Awam\\logs\\</code>。设置 → 采样与性能 → 日志与诊断可复制日志路径、打开日志目录或导出诊断信息；<code>--no-history</code> 可关闭本地历史写入。',
+      'q7': '桌宠与 AI 分析会不会上传数据？插件默认开启吗？',
+      'a7': '配件模式、看板娘桌宠与主题背景透明度<b>默认关闭</b>，需要手动开启；启用后会提示可能带来少量性能与内存开销，可随时关闭。只有在你配置 AI 接口并触发分析时，才会把当前性能指标摘要与占用最高的 Top 8 进程发送到你设置的接口；API Key 在 Windows 下用系统 DPAPI 加密保存在本机 <code>preferences.txt</code>。除此之外没有账号、遥测或云端同步。',
+      'q8': '本地只读 MCP 如何开启？会监听端口吗？',
+      'a8': '仅在显式使用 <code>Awam.exe --mcp</code> 启动时，才会在 stdio 上提供 JSON-RPC 只读服务，共 13 个只读工具；默认界面启动不会开启，也<b>不监听任何网络端口</b>，不提供修改操作。路径、账户、命令行参数与远端地址默认脱敏，只有显式传入 <code>includeSensitive: true</code> 才返回原始值；文件占用查询合并 Restart Manager 与用户态句柄扫描。',
+
+      'footer.copy': 'Awam · Pulse through your system · MITNC-1.0 · 独立的 C# / AwAUI 实现',
+      'footer.feedback': '反馈'
+    },
+
+    en: {
+      'nav.aria': 'Page navigation',
+      'nav.pulse': 'Processes &amp; diagnostics',
+      'nav.update': 'Auto-update',
+      'nav.gallery': 'Screens',
+      'nav.features': 'Features',
+      'nav.download': 'Download',
+      'nav.faq': 'FAQ',
+
+      'hero.eyebrow': '<i></i> AWAM v0.26.2 · PULSE · PROCESS / PERFORMANCE / HISTORY / PLUGINS / TRAY',
+      'hero.title': 'Let your system<br />run on its pulse.',
+      'hero.lead': 'Awam is a native task manager built with <b>C# 15, .NET 10 and AwAUI 0.2.22</b>. Grouped apps and a configurable process table, real-time per-core CPU / memory / GPU / disk / network monitoring, 30 days of local history and high-load events, services / startup items / connections / file-lock diagnostics, 8 themes and 7 UI languages, plus tray Bento cards, transparent frame-animated desktop pets and an AI threshold analysis add-on; it drops into low-power sampling when idle and ships as a single offline NativeAOT executable.',
+      'hero.btnSetup': 'Download Installer · v0.26.2',
+      'hero.btnSource': 'Source repository',
+      'hero.btnReleases': 'GitHub Releases',
+      'hero.meta1': '<b>Windows 10 22H2+ / 11 x64</b>',
+      'hero.meta2': 'NativeAOT · Installer approx. 10.4 MB',
+      'hero.meta3': 'MITNC-1.0 source-available · No account · No telemetry',
+      'hero.meta4': 'Auto-checks for updates on launch, can be disabled',
+      'hero.imgAlt': 'Awam dark Processes page: app groups, performance trend cards and local hardware sidebar',
+      'hero.chip': 'Real-time monitoring is on<small>1 s sampling · Auto 5 s low-power mode when unfocused</small>',
+
+      'stat1.span': 'Pulse · Low-power idle',
+      'stat1.small': '5 s low-power sampling when unfocused / view buffer reuse / leak-tracking samples 24→16 bytes / process metadata cache capped at 512',
+      'stat2.span': 'Secure updates',
+      'stat2.small': 'HTTPS only · Asset digest verification · Authenticode signature check · Silent install and rollback on failure',
+      'stat3.span': 'Automated tests',
+      'stat3.small': 'Core sampling / history parsing / update integrity / headless UI regressions / performance allocation gates all pass',
+      'stat4.span': 'Zero-diagnostic headless screenshots',
+      'stat4.small': 'Light and dark themes, 6 glass themes, multiple languages, context menus and tray cards — warnings=0 errors=0',
+
+      'pulse.tag': 'NEW · v0.26.2 Pulse: low-power idle / buffer reuse / sample compaction / bounded caches',
+      'pulse.h2': 'Observe like a pro monitoring console, with system diagnostics built in.',
+      'pulse.p': 'From app grouping to per-process diagnostics, from per-core CPU to GPU temperature and power, from 30-day history to file-lock analysis — Awam turns the task manager into a clear, smooth real-time dashboard built to stay open for hours.',
+      'btn.releaseNotes': 'Read the v0.26.2 release notes',
+      'pulse.s1h': 'App grouping and a configurable process table',
+      'pulse.s1p': 'Aggregates child processes by app with combined private working set / commit memory; column order, width and visibility persist, with favorites, multi-select batch end task / priority / efficiency mode / copy selected, startup rules and restart Explorer; real exe icons and suspected memory-leak hints.',
+      'pulse.s2h': 'Per-core performance and local hardware panel',
+      'pulse.s2p': 'CPU overview with per-logical-processor graphs, dynamic frequency and temperature; memory, physical disk and dual network graphs; GPU utilization / VRAM / temperature (WDDM D3DKMT) and NVIDIA power (NVML + PCI matching); full memory-slot speeds plus SSD / HDD and NVMe / ATA health.',
+      'pulse.s3h': '30-day history and high-load events',
+      'pulse.s3p': 'Chunked ring-buffer history from 1 minute to 30 days, with CPU / memory / disk / network / GPU switching, Top 5 busiest processes, top processes by period and jump-to high-load events; samples are aggregated from disk on demand, with CSV export.',
+      'pulse.s4h': 'System diagnostics and desktop add-ons',
+      'pulse.s4p': 'Services, startup items, connections and file locks are all covered; Restart Manager plus a user-mode handle scan pinpoints locks and shared opens; tray Bento cards, always-on desktop widgets, transparent frame-animated pets and background AI threshold analysis can be enabled on demand.',
+      'pulse.callout': '<b>Quality:</b> <b>502 / 502</b> automated tests pass; <b>50</b> headless visual regression screenshots with <code>warnings=0 errors=0</code>; performance allocation gates PASSED; GitHub Actions covers Windows x64 / ARM64, Linux x64 and macOS x64.<br/><span style="opacity:.78">Honest note: Windows is the most complete; Linux reads /proc directly (no GPU or temperatures; services / startup / connections / file pages are read-only notices); macOS public distribution still needs Developer ID signing and notarization. Current installers are not code-signed, so SmartScreen may warn on first run — verify the SHA-256.</span>',
+      'pulse.img1Alt': 'Awam Processes page in the Aurora Glass theme',
+      'pulse.img2Alt': 'Awam process context menu and process details',
+      'pulse.capL': 'App grouping · Right-click quick actions · Process details · Aurora Glass theme',
+
+      'update.tag': 'v0.26.0+ · Installer auto-update',
+      'update.h2': 'From new release to silent upgrade in one click.',
+      'update.p': 'After launch the app silently queries GitHub Releases for the latest stable version; you can also check manually in “Settings → Check for updates” at any time. Since v0.26.0 it prefers to download and silently run <code>Awam-Setup.exe</code>.',
+      'update.s1h': 'Check GitHub Releases',
+      'update.s1p': 'Only the latest stable release is read; automatic checks never interrupt your work, can be disabled in Settings and never install behind your back.',
+      'update.s2h': 'HTTPS download + live progress',
+      'update.s2p': 'Only HTTPS GitHub asset URLs are accepted, with percentage and bytes downloaded shown, and you can cancel or continue in the background; it prefers <code>Awam-Setup.exe</code> and keeps <code>Awam.exe</code> as a transitional fallback for older versions.',
+      'update.s3h': 'Dual SHA-256 and Authenticode verification',
+      'update.s3p': 'The GitHub Release asset digest is preferred, falling back to the release manifest; a valid signature is applied directly, invalid or untrusted signatures are rejected, unsigned packages need a second confirmation, and a SHA-256 mismatch immediately deletes the package.',
+      'update.s4h': 'Silent install and rollback on failure',
+      'update.s4p': 'Backs up the old executable first, then installs to the per-user directory with <code>/VERYSILENT</code>; if installation fails or the new version exits early, the backup is restored and the old version relaunched.',
+      'update.callout': '<b>Scope:</b> the default per-user install and the portable build can update in-app; if installed to a protected folder without write access, the old version is kept — rerun the latest installer. v0.26.2 still includes the one-off transitional <code>Awam.exe</code> asset so v0.25.2 users can discover and upgrade; later releases will publish only <code>Awam-Setup.exe</code>. Development builds started with <code>dotnet run</code> are only notified, not replaced.',
+      'update.imgAlt': 'Awam software update dialog: v0.26.2 release notes, download update and auto-update toggle',
+      'update.capL': 'Software update center · Release notes / Digest / Download and install',
+      'update.capR': 'Settings → Check for updates',
+
+      'gallery.tag': 'SCREENS',
+      'gallery.h2': 'Designed for long monitoring sessions.',
+      'gallery.p': 'Classic Light / Classic Dark plus 6 frosted-glass themes, 5 background styles and 4 UI font sizes; every screenshot is generated by headless software rendering of the real Awam UI.',
+      'fig1': 'Processes · Light <span>App grouping · Adaptive column widths · Local hardware sidebar</span>',
+      'fig1a': 'Awam Processes page in light theme',
+      'fig2': 'Processes · Dark <span>Live trend cards · Suspected memory-leak hints</span>',
+      'fig2a': 'Awam Processes page in dark theme',
+      'fig3': 'Process context menu <span>End task / Efficiency mode / Startup rules / Window actions</span>',
+      'fig3a': 'Awam process context menu',
+      'fig4': 'Aurora Glass theme <span>6 frosted-glass themes · Accent colors and background styles</span>',
+      'fig4a': 'Awam Aurora Glass theme',
+      'fig5': 'Per-core CPU <span>Logical processor graphs · Dynamic frequency and temperature</span>',
+      'fig5a': 'Awam per-core CPU performance page',
+      'fig6': 'GPU monitoring <span>Utilization / VRAM / temperature / power</span>',
+      'fig6a': 'Awam GPU performance page',
+      'fig7': 'History <span>1 minute–30 days · High-load events · CSV export</span>',
+      'fig7a': 'Awam History page',
+      'fig8': 'Services <span>Start / stop / startup type / recovery actions / description</span>',
+      'fig8a': 'Awam Services page',
+      'fig9': 'Startup items <span>Registry / startup folders / scheduled tasks</span>',
+      'fig9a': 'Awam Startup items page',
+      'fig10': 'Connections &amp; ports <span>TCP / UDP · State filters · Close connection</span>',
+      'fig10a': 'Awam Connections and ports page',
+      'fig11': 'Favorites <span>Pin key processes · Quick filter at the top</span>',
+      'fig11a': 'Awam Favorites page',
+      'fig12': 'Settings · Frost Glass <span>8 themes · 7 languages · Sampling and privacy</span>',
+      'fig12a': 'Awam Settings page · Frost Glass theme',
+      'fig13': 'Add-on Center <span>Desktop pets · AI analysis · Theme background opacity</span>',
+      'fig13a': 'Awam Add-on Center',
+      'fig14': 'Bento tray card <span>CPU / memory / GPU / network · Top 3 by memory</span>',
+      'fig14a': 'Awam tray Bento hover card',
+      'fig15': 'Transparent frame-animated desktop pet <span>WebP frame animation · Drag to roam · Speech bubbles</span>',
+      'fig15a': 'Awam transparent frame-animated desktop pet',
+      'fig16': 'Software Update Center <span>Release notes · Digest verification · Silent installer upgrade</span>',
+      'fig16a': 'Awam Software Update Center',
+
+      'features.tag': 'CAPABILITIES',
+      'features.h2': 'From visibility to control, a full set of native desktop capabilities.',
+      'features.p': 'Get the sampling and rendering foundation right first, then expand diagnostics and desktop experience release by release. See <a href="https://github.com/mrsealhh/awam/releases" target="_blank" rel="noopener">Releases</a> for the fuller release history.',
+      'f1h': 'Native and lightweight · NativeAOT',
+      'f1p': 'C# 15 + AwAUI 0.2.22 code-first UI, published as a NativeAOT single file; works offline out of the box, with no account, no telemetry, and settings and history stored only locally.',
+      'f2h': 'App grouping and process control',
+      'f2p': 'Aggregates child-process CPU / memory by app, with real exe icons and customizable columns; supports batch end task, priority, efficiency mode, startup rules and restarting Explorer.',
+      'f3h': 'Real-time performance dashboard',
+      'f3p': 'All-channel graphs for per-core CPU, memory, disk, network and GPU; dynamic frequency, temperature, VRAM, power and hardware slot specs at a glance.',
+      'f4h': '30-day history and insights',
+      'f4p': 'Chunked ring-buffer history, multi-range queries from 1 minute to 30 days, high-load event lookup, busiest-process rankings and top processes by period, with CSV export.',
+      'f5h': 'Services, startup items and connections',
+      'f5p': 'Service start / stop, startup type and recovery actions; multi-source startup enumeration with enable / disable / delete; TCP / UDP connection list with state filters and close connection.',
+      'f6h': 'File locks and handle analysis',
+      'f6p': 'Restart Manager + user-mode handle scanning locate file locks, including shared opens and directory handles; drag and drop files / folders onto the window, up to 512 files / 8 levels deep.',
+      'f7h': 'Secure updates and rollback',
+      'f7p': 'HTTPS only, asset digest + Authenticode verification, silent installer upgrade and rollback on failure; v0.26.x keeps the upgrade bridge for older versions.',
+      'f8h': 'Add-ons and transparent desktop pets',
+      'f8p': 'Transparent frame-animated desktop pets (roam across monitors, drag without leaving the screen), custom character import and AI prompts, background threshold analysis and theme background opacity.',
+      'f9h': 'Tray and desktop widgets',
+      'f9p': 'Bento tray hover card, tray context menu, always-on desktop trend cards and adaptive window placement; closing the main window keeps the app in the tray.',
+      'f10h': 'Themes, fonts and accessibility',
+      'f10p': 'Classic Light / Dark + 6 frosted-glass themes, 5 background styles, 4 font sizes (85%–130%), follow Windows accent color / Mica and reduced motion.',
+      'f11h': '7 UI languages',
+      'f11p': 'Simplified Chinese / Traditional Chinese / English / Japanese / Korean / German / Spanish, switched instantly with no restart.',
+      'f12h': 'Local read-only MCP',
+      'f12p': 'Explicitly starting with <code>--mcp</code> serves stdio JSON-RPC with 13 read-only tools covering processes, performance, hardware, services, startup, connections, file locks and history; redacted by default and listens on no ports.',
+
+      'dl.tag': 'DOWNLOAD · v0.26.2',
+      'dl.h2': 'Download the installer, or build from source.',
+      'dl.p': 'v0.26.x centers on the Windows installer; builds are not code-signed, so SmartScreen may warn on first run — verify with the SHA-256 in the release notes or the checksums below.',
+      'dl.btnReleases': 'GitHub Releases',
+      'dl1.tag': 'Recommended',
+      'dl1.h3': 'Installer · Awam-Setup.exe',
+      'dl1.p': 'Installs per-user to <code>%LocalAppData%\\Programs\\Awam</code>, creates Start menu shortcuts and an optional desktop icon, and registers an uninstall entry; in-app updates use the same installer for silent upgrades.',
+      'dl1.meta': '<b>v0.26.2</b> · Windows 10 22H2+ / 11 x64 · approx. 10.4 MB',
+      'dl1.btn': 'Download Awam-Setup.exe',
+      'dl2.h3': 'Portable transitional build · Awam.exe',
+      'dl2.p': 'NativeAOT single file, writes no registry keys and needs no admin rights; v0.26.x still ships this asset as the auto-update bridge for v0.25.2 — new users should choose the installer.',
+      'dl2.meta': '<b>v0.26.2</b> · approx. 18.6 MiB · 19,474,432 bytes',
+      'dl2.btn': 'Download Awam.exe (transitional)',
+      'dl3.h3': 'Source, checksums and cross-platform',
+      'dl3.p': 'Source code, issue tracking and release notes for the current version are hosted on GitHub, and GitHub Releases keeps only the latest version; Linux x64, macOS x64 and Windows ARM64 builds are produced by the CI <code>platforms</code> workflow.',
+      'dl3.meta': '<span>Current version: <b>v0.26.2</b> · License: <b>MITNC-1.0</b></span><span>Docs: <a href="https://github.com/mrsealhh/awam/blob/main/README.md" target="_blank" rel="noopener">README</a> · <a href="https://github.com/mrsealhh/awam/blob/main/docs/PLATFORM_MATRIX.md" target="_blank" rel="noopener">Platform matrix</a></span>',
+      'dl3.btn1': 'GitHub repository',
+      'dl3.btn2': 'GitHub Releases',
+      'dl3.btn3': 'v0.26.2 release notes',
+
+      'faq.tag': 'GUIDE',
+      'faq.h2': 'Install, update and verify',
+      'q1': 'How does auto-update work? Will it install automatically?',
+      'a1': 'After launch the app silently queries GitHub Releases for the latest stable version; when a newer version is found it only shows a dismissible notice and <b>never downloads and installs behind your back</b>. You click download in “Software Update”, and after verification passes you confirm applying it. You can turn off the automatic launch check in Settings; skipping a version only suppresses the launch prompt for that version, and you can still check manually.',
+      'q2': 'How is the update package verified? How do I check manually?',
+      'a2': 'The app recomputes the SHA-256 of the entire update package and, if it differs from the published value, immediately deletes and rejects it; it also checks the Authenticode signature: a valid signature is applied directly, invalid or untrusted signatures are rejected, and unsigned packages need a second confirmation. To check manually, run <code>Get-FileHash .\\Awam-Setup.exe -Algorithm SHA256</code> and compare it with the value in the release notes.',
+      'q3': 'Why does v0.26.2 still include Awam.exe?',
+      'a3': 'The update logic in v0.25.2 only recognizes <code>Awam.exe</code>. So that older users can still discover and upgrade, v0.26.x releases temporarily include the same-version transitional asset; since v0.26.0 the app prefers and silently runs <code>Awam-Setup.exe</code>. Once older users have upgraded, future releases will publish only the installer.',
+      'q4': 'What if an update or launch fails?',
+      'a4': 'The old executable is backed up before installation; if the installer returns an error, or the new version exits abnormally soon after launch, the update helper restores the backup and relaunches the old version. If the install directory is protected and the current account lacks write access, the old version is also kept — in that case rerun the latest <code>Awam-Setup.exe</code>.',
+      'q5': 'Why does SmartScreen or antivirus warn on first run?',
+      'a5': 'Current builds are not Authenticode code-signed, so a new unsigned executable may trigger SmartScreen or antivirus alerts on Windows. Download only from <a href="https://github.com/mrsealhh/awam/releases" target="_blank" rel="noopener">GitHub Releases</a> and verify the file with SHA-256.',
+      'q6': 'Where are settings, history and logs stored?',
+      'a6': 'Preferences are stored in <code>%LOCALAPPDATA%\\Awam\\preferences.txt</code>, history in <code>%LOCALAPPDATA%\\Awam\\history</code>, update cache in <code>%LOCALAPPDATA%\\Awam\\updates</code> and logs in <code>%LOCALAPPDATA%\\Awam\\logs\\</code>. Settings → Sampling &amp; performance → Logs &amp; diagnostics lets you copy the log path, open the log folder or export diagnostics; <code>--no-history</code> disables local history writes.',
+      'q7': 'Do desktop pets and AI analysis upload data? Are add-ons on by default?',
+      'a7': 'Add-on mode, the desktop pet and theme background opacity are <b>off by default</b> and must be enabled manually; enabling them warns about a small performance and memory cost, and they can be turned off at any time. Only when you configure an AI endpoint and trigger analysis does it send the current performance summary and the Top 8 processes by usage to the endpoint you set; on Windows the API key is encrypted at rest with system DPAPI in the local <code>preferences.txt</code>. Beyond that there is no account, telemetry or cloud sync.',
+      'q8': 'How do I enable the local read-only MCP? Does it listen on a port?',
+      'a8': 'Only when explicitly started with <code>Awam.exe --mcp</code> does it serve a JSON-RPC read-only service over stdio with 13 read-only tools; normal GUI launch does not enable it, and it <b>listens on no network port</b> and offers no modifying operations. Paths, accounts, command-line arguments and remote addresses are redacted by default; raw values are returned only when <code>includeSensitive: true</code> is passed explicitly. File-lock queries combine Restart Manager with a user-mode handle scan.',
+
+      'footer.copy': 'Awam · Pulse through your system · MITNC-1.0 · Independent C# / AwAUI implementation',
+      'footer.feedback': 'Feedback'
+    }
+  };
+
+  var currentLang = 'zh';
+
+  function detectLang() {
+    try {
+      var saved = window.localStorage.getItem(STORAGE_KEY);
+      if (saved === 'zh' || saved === 'en') return saved;
+    } catch (e) { /* file:// or privacy mode: storage may be unavailable */ }
+    var list = (navigator.languages && navigator.languages.length) ? navigator.languages : [navigator.language || 'en'];
+    var primary = String(list[0] || 'en').toLowerCase();
+    return primary.indexOf('zh') === 0 ? 'zh' : 'en';
+  }
+
+  function applyLang(lang, persist) {
+    if (lang !== 'zh' && lang !== 'en') lang = 'zh';
+    currentLang = lang;
+    var dict = I18N[lang] || I18N.zh;
+    var meta = META[lang] || META.zh;
+
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    document.title = meta.title;
+    var descEl = document.getElementById('meta-desc');
+    if (descEl) descEl.setAttribute('content', meta.desc);
+    var ogTitleEl = document.getElementById('meta-og-title');
+    if (ogTitleEl) ogTitleEl.setAttribute('content', meta.ogTitle);
+    var ogDescEl = document.getElementById('meta-og-desc');
+    if (ogDescEl) ogDescEl.setAttribute('content', meta.ogDesc);
+
+    var nodes = document.querySelectorAll('[data-i18n]');
+    for (var i = 0; i < nodes.length; i++) {
+      var key = nodes[i].getAttribute('data-i18n');
+      var val = dict[key];
+      if (val == null) val = I18N.zh[key];
+      if (val != null) nodes[i].innerHTML = val;
+    }
+    var altNodes = document.querySelectorAll('[data-i18n-alt]');
+    for (var j = 0; j < altNodes.length; j++) {
+      var altKey = altNodes[j].getAttribute('data-i18n-alt');
+      var altVal = dict[altKey];
+      if (altVal == null) altVal = I18N.zh[altKey];
+      if (altVal != null) altNodes[j].setAttribute('alt', altVal);
+    }
+    var ariaNodes = document.querySelectorAll('[data-i18n-aria]');
+    for (var k = 0; k < ariaNodes.length; k++) {
+      var ariaKey = ariaNodes[k].getAttribute('data-i18n-aria');
+      var ariaVal = dict[ariaKey];
+      if (ariaVal == null) ariaVal = I18N.zh[ariaKey];
+      if (ariaVal != null) ariaNodes[k].setAttribute('aria-label', ariaVal);
+    }
+
+    var btns = document.querySelectorAll('.lang-switch button');
+    for (var b = 0; b < btns.length; b++) {
+      btns[b].setAttribute('aria-pressed', btns[b].getAttribute('data-lang') === lang ? 'true' : 'false');
+    }
+
+    if (persist) {
+      try { window.localStorage.setItem(STORAGE_KEY, lang); } catch (e) { /* ignore */ }
+    }
+  }
+
+  currentLang = detectLang();
+  applyLang(currentLang, false);
+
+  var switches = document.querySelectorAll('.lang-switch button');
+  for (var s = 0; s < switches.length; s++) {
+    switches[s].addEventListener('click', function () {
+      var target = this.getAttribute('data-lang');
+      if (target === 'zh' || target === 'en') applyLang(target, true);
+    });
+  }
+})();
+</script>
 </body>
 </html>

@@ -11,57 +11,34 @@
 
 ![Awam process page in the default light theme](docs/images/processes-light.png)
 
+Awam is a cross-platform native task manager built with C# 15 and AwAUI. It combines professional process control, real-time performance monitoring and history, hardware and system diagnostics, desktop accessories and an optional read-only MCP server in one lightweight, offline-ready app.
+
 ## Why Awam
 
-- **Native and lightweight**: C# 15 + a pure code-first AwAUI interface, published with NativeAOT as a single executable / app bundle that works offline out of the box.
-- **Serious process control**: 13 optional columns, app grouping, real exe icons, drag-to-reorder and resize with persisted layout, multi-select end/priority/efficiency-mode/copy-selected, startup rules and Explorer restart; the local hardware panel shows CPU cores/threads, memory speed/slots/spec, disk brand/model with SSD/HDD + SATA/NVMe type, and all GPUs with VRAM.
-- **Performance and history**: real-time CPU / memory / GPU / disk / network monitoring, dynamic CPU frequency, automatic primary discrete GPU selection, CPU temperature, Argus-parity GPU temperature (WDDM D3DKMT) and NVIDIA / AMD / Intel power (NVML / ADL2 / IGCL with PCI matching), per-GPU views; NVMe / ATA drive health, temperature, power-on hours and cumulative writes when available; the history page live-updates with CPU and duration rankings, 30-day local history and CSV export.
-- **Desktop-ready experience**: fit-to-width tables that avoid horizontal scrollbars by default, soft pill top tabs, Bento tray hover card with top-3 memory apps, desktop widget, six frosted-glass themes, light and dark themes, seven UI languages (简体中文 / 繁體中文 / English / 日本語 / 한국어 / Deutsch / Español), and 85%–130% UI font scaling; customizable global show/hide and double-tap quick-open hotkeys, follow Windows personalization accent color, and optional Windows 11 Mica backdrop; Ctrl+Alt+Esc, Shift+Space and in-window shortcuts work without replacing Task Manager.
-- **System diagnostics**: Run new task (standard / UAC administrator / SYSTEM / TrustedInstaller / another-user credential prompt), service descriptions with the Argus-style service context menu (start/stop/restart, start type, recovery-policy presets and advanced custom actions, go to process, open location, copy, delete) and detail panel, startup checkboxes with context menu (including non-system Scheduled Task XML enumeration, enable/disable and delete), connection context menu (go to process, end process, disconnect, copy endpoints), the process detail Ports/Files tab, recursive file/folder scanning (drop anywhere on the window, up to 512 files / 8 levels), **Restart Manager + user-mode handle scan** (shared opens and directory handles), process handles and file fingerprints, leak hints, optional Windows Task Manager replacement, update-package Authenticode verification (invalid/untrusted signatures are rejected; unsigned packages require a second confirmation), and an opt-in local read-only MCP server started only with `--mcp` (stdio JSON-RPC, 13 read-only tools, off by default, no listening port and no mutating actions).
-- **Accessories mode**: a clean high-resolution transparent frame-animated desktop pet with no black edge halo, multi-monitor roaming and off-screen-safe dragging, custom appearance import with an AI prompt, and background AI threshold analysis; Settings and Accessories share the refreshed card-workbench layout.
+- **Native and lightweight**: pure code-first AwAUI interface published with NativeAOT as a single executable / app bundle; works offline on Windows, macOS and Linux.
+- **Serious process control**: 13 optional columns, app grouping, real exe icons, drag-to-reorder with persisted column layout, multi-select batch actions, startup rules and Explorer restart.
+- **Real-time performance and history**: CPU / memory / GPU / disk / network monitoring, dynamic CPU frequency, CPU and GPU temperatures, GPU board power, NVMe/ATA drive health, 30-day local history and CSV export.
+- **Hardware and system diagnostics**: CPU/memory/disk/GPU hardware panel; services, startup items, connections and Ports/Files tabs; recursive file scan with Restart Manager + handle scan, leak hints, optional Task Manager replacement, signed update verification and one-command diagnostics export.
+- **Desktop-ready experience in 7 UI languages**: six frosted-glass themes, light and dark modes, pill tabs, Bento tray card, desktop widget, global hotkeys, 85%–130% font scaling and Windows 11 Mica; UI in 简体中文 / 繁體中文 / English / 日本語 / 한국어 / Deutsch / Español.
+- **Accessories mode**: high-resolution transparent frame-animated desktop pet with multi-monitor roaming and off-screen-safe dragging, custom appearance import with AI prompt, and background AI threshold analysis.
+- **Optional read-only MCP**: starts only when launched with `--mcp`, serves 13 read-only stdio JSON-RPC tools (including history metrics), redacts sensitive fields by default, listens on no port and never mutates the system.
 
 ## Download
 
-Get the latest build from **[Releases](https://github.com/mrsealhh/awam/releases/latest)**:
+Latest version **v0.26.2** — get it from **[GitHub Releases](https://github.com/mrsealhh/awam/releases/latest)**:
 
 | Platform | Asset | Notes |
 | --- | --- | --- |
-| Windows 10 22H2+ / 11 (x64) | [`Awam-Setup.exe`](https://github.com/mrsealhh/awam/releases/latest/download/Awam-Setup.exe) | Inno Setup installer: per-user install, Start Menu / optional desktop shortcut and uninstall entry; in-app updates use this installer too |
+| Windows 10 22H2+ / 11 (x64) | [`Awam-Setup.exe`](https://github.com/mrsealhh/awam/releases/latest/download/Awam-Setup.exe) | Inno Setup installer: per-user install, Start Menu / optional desktop shortcut, uninstall entry; in-app updates use it too |
+| Windows (bridge) | [`Awam.exe`](https://github.com/mrsealhh/awam/releases/latest/download/Awam.exe) | Temporary same-version bridge asset for v0.25.2 auto-update compatibility, removed once legacy users migrate; can also be run directly |
 
-> Releases use the Windows installer `Awam-Setup.exe`; a matching `Awam.exe` bridge asset is temporarily included so v0.25.2 can auto-update (removed once legacy users have migrated). Linux / macOS / Windows ARM64 builds are produced by the CI `platforms` workflow. Windows has the full feature set. Linux samples `/proc` directly (no GPU or temperature; Services / Startup / Connections / Files show an unsupported notice). Public macOS distribution still requires Developer ID signing and notarization.
-
-## Screenshots
-
-| Performance monitoring | Process page (dark theme) |
-| --- | --- |
-| ![Performance monitoring](docs/images/performance-cpu.png) | ![Dark theme](docs/images/processes-dark.png) |
-
-| Accessories center | Settings page (card refresh) |
-| --- | --- |
-| ![Accessories center](docs/images/plugins.png) | ![Settings page](docs/images/settings.png) |
-
-| Transparent animated desktop pet | Bento tray hover card |
-| --- | --- |
-| ![Desktop pet](docs/images/plugin-pet.png) | ![Tray card](docs/images/tray-card.png) |
+> Linux / macOS / Windows ARM64 builds come from the CI `platforms` workflow. Windows has the full feature set; Linux samples `/proc` directly (no GPU or temperature; Services / Startup / Connections / Files show read-only notices); public macOS distribution still requires Developer ID signing and notarization.
 
 ## Quick start
 
-### Run a release build
+Run a release build: on Windows run `Awam-Setup.exe` to install or launch `Awam.exe` directly; on Linux extract and run `./Awam`; on macOS unzip and open `Awam.app`.
 
-- **Windows**: run `Awam-Setup.exe` to install, or double-click the portable `Awam.exe`. You can also run `powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -Source <path to Awam.exe>` to install per-user with a Start Menu shortcut and uninstall registration (`-Uninstall` removes it).
-- **Linux**: `tar -xzf Awam-linux-x64.tar.gz && ./Awam`.
-- **macOS**: unzip and open `Awam.app`.
-- **Read-only MCP (optional)**: run `Awam.exe --mcp` to serve newline-delimited JSON-RPC read-only tools on stdio, now 13 tools including history metrics/series/events/moment queries; paths, accounts, command arguments and remote addresses are redacted by default unless `includeSensitive: true` is passed; normal UI launches never start it and it listens on no network port.
-
-### Issue reports and logs
-
-- Logs folder: `%LOCALAPPDATA%\Awam\logs\` (`errors.log`, `awaui-win32.log` and exported diagnostics).
-- Settings → Sampling & performance → Logs & diagnostics has buttons to copy the log path, open the logs folder, or export diagnostics.
-- If the window cannot open, run `Awam.exe --export-diagnostics` to write `%LOCALAPPDATA%\Awam\logs\awam-diagnostics.txt` (or pass an output path), then attach that file and the logs folder to the issue.
-
-### Run from source
-
-Requires the **.NET 11 SDK** (C# 15, targeting `net10.0`); on macOS also install Xcode Command Line Tools (`xcode-select --install`).
+Building from source requires the **.NET 11 SDK** (C# 15, targeting `net10.0`), plus `xcode-select --install` on macOS:
 
 ```sh
 git clone https://github.com/mrsealhh/awam.git
@@ -69,9 +46,7 @@ cd awam
 dotnet run --project src/Awam.App -c Release -- --demo
 ```
 
-Common flags: `--demo` demo data · `--lang zh|en|ko` UI language · `--gpu` enable D3D11 · `--software` force software rendering · `--no-history` disable local history writes.
-
-### Build and verify
+Common flags: `--lang zh|en|ko` UI language · `--gpu` / `--software` rendering mode · `--no-history` disable local history · `--export-diagnostics` write diagnostics to `%LOCALAPPDATA%\Awam\logs\`.
 
 ```powershell
 dotnet build src/Awam.App/Awam.App.csproj -c Release
@@ -80,28 +55,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/verify.ps1
 dotnet publish src/Awam.App/Awam.App.csproj -c Release -r win-x64 -p:PublishAot=true -o artifacts/publish-aot
 ```
 
-- macOS package: `./scripts/package-macos.sh`
-- Linux publish: `dotnet publish src/Awam.App -c Release -r linux-x64 -p:PublishAot=true`
-- Current quality gate: **486 / 486 tests passed** in Release / Debug with 0 warnings and 0 errors; `scripts/verify.ps1` also runs the allocation budget gate and renders **50 headless screenshots** (all 0 warnings, 0 errors).
+## Docs
 
-## Tech stack and layout
+- [Platform matrix](docs/PLATFORM_MATRIX.md) · [Project site](docs/index.html) · [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md)
+- [Releases](https://github.com/mrsealhh/awam/releases) · Feedback via [Issues](https://github.com/mrsealhh/awam/issues)
 
-`C# 15` · `.NET 10` · `AwAUI 0.2.22` · `AwA.Arc 0.1.9` · `NativeAOT` · `xUnit`
-
-```text
-src/Awam.Core/        sampling, history journal, leak detection, catalogs, localization, updates
-src/Awam.App/         pure C# AwAUI UI, themes, charts, tray card, accessories pet
-src/Awam.Core/MacOS/  Objective-C bridge (Mach / libproc / network / icons)
-tests/Awam.Tests/     xUnit core tests + event-level UI tests
-tools/Awam.Preview/   deterministic headless screenshot renderer
-tools/Awam.Bench/     performance probe and allocation benchmarks
-scripts/              verify / screenshots / perf gate / macOS packaging
-```
-
-## Notice and acknowledgements
+## License & credits
 
 Awam is an independent C# / AwAUI project inspired by the public product shape and interaction of [Argus](https://github.com/Ray-lea/Argus); it is not affiliated with Argus or the AwAUI team and contains no Argus Rust source, icons or image assets. Argus is licensed under AGPL-3.0-or-later; Awam is released under the [MITNC-1.0 (MIT + NO CLAUDE) License](LICENSE), MIT-style terms that exclude Anthropic and its affiliates plus Claude and related systems (source-available, not OSI open source).
 
 - UI framework: [AwAUI](https://awaui.com/) · [AwA.Arc](https://awaui.com/arc/llms.txt) · icons: Lucide and project-drawn SVG
 - Pet animation assets: MIT, see [`LICENSE.txt`](src/Awam.App/Assets/Pet/Anims/LICENSE.txt) and [`NOTICE.txt`](src/Awam.App/Assets/Pet/Anims/NOTICE.txt)
-- Further reading: [Argus comparison](docs/ARGUS_COMPARISON.md) · [PerfProbe stress review](docs/PERF_PROBE_STRESS_REVIEW.md) · [Release notes](https://github.com/mrsealhh/awam/releases)
